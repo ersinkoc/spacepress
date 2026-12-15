@@ -1261,8 +1261,13 @@ trait JsDynamic {
 			throw new JsError( 'Search argument must not be a regular expression', 'TypeError' ); }
 		$search = is_string( $search ) ? $search : self::str( $search );
 		if ( JsUndefined::Value !== $position ) {
-			$position = max( 0, self::toNumber( $position ) );
-			$source   = 'endsWith' === $method ? self::slice( $source, 0, $position ) : self::slice( $source, $position );
+			$position = self::toNumber( $position );
+			if ( 'includes' === $method ) {
+				return self::indexOf( $source, $search, $position ) >= 0; }
+			$source = self::units( $source );
+			$search = self::units( $search );
+			$offset = 2 * self::clampIndex( $position, intdiv( strlen( $source ), 2 ) );
+			$source = 'endsWith' === $method ? substr( $source, 0, $offset ) : substr( $source, $offset );
 		}
 		return match ( $method ) {
 			'includes' => str_contains( $source, $search ),

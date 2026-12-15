@@ -1222,7 +1222,8 @@ trait JsDynamic {
 			for ( $i = 0; $i < count( $source->a ); $i++ ) {
 				$value       = $source->a[ $i ];
 				$result->a[] = null === $callback ? $value : $callback( $value, $i ); }
-		} elseif ( $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator ) {
+		} elseif ( $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
+			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData ) {
 			$i = 0;
 			foreach ( self::dynamicIterator( $source ) as $value ) {
 				$result->a[] = null === $callback ? $value : $callback( $value, $i );

@@ -30,6 +30,8 @@ final class RegExp implements \Stringable {
 	private array $names    = array();
 	private int $groupCount = 0; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 
+	private bool $has_named_capture = false;
+
 	// translation state
 	private string $src;
 	private int $pos;
@@ -389,9 +391,11 @@ final class RegExp implements \Stringable {
 	}
 
 	private function translate(): string {
-		$this->groupCount = preg_match_all( '/\((?!\?)|\(\?<(?![=!])/', preg_replace( '/\\\\.|\[(?:\\\\.|[^\]\\\\])*\]/s', '', $this->src ) ?? '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-		$out              = '';
-		$len              = strlen( $this->src );
+		$group_source = preg_replace( '/\\\\.|\[(?:\\\\.|[^\]\\\\])*\]/s', '', $this->src ) ?? '';
+		$this->groupCount = preg_match_all( '/\((?!\?)|\(\?<(?![=!])/', $group_source, $groups ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		$this->has_named_capture = in_array( '(?<', $groups[0], true );
+		$out = '';
+		$len = strlen( $this->src );
 		while ( $this->pos < $len ) {
 			$c = $this->src[ $this->pos++ ];
 			if ( '.' === $c ) {
@@ -497,20 +501,17 @@ final class RegExp implements \Stringable {
 			case 'u':
 				return $this->unicode_escape( $in_class );
 			case 'k':
+				if ( ! $this->unicode && ! $this->has_named_capture ) {
+					return 'k'; }
 				if ( $in_class ) {
-					if ( $this->unicode ) {
-						throw new JsError( 'Invalid class escape \\k', 'SyntaxError' ); }
-					return 'k';
-				}
+					throw new JsError( 'Invalid class escape \k', 'SyntaxError' ); }
 				if ( preg_match( '/\G<([^>]+)>/A', $this->src, $m, 0, $this->pos ) ) {
 					$this->pos += strlen( $m[0] );
 
 					return "(?:\\k<{$m[1]}>|(?(<{$m[1]}>)(?!)))";
 				}
 
-				if ( $this->unicode ) {
-					throw new JsError( 'Invalid Unicode named reference', 'SyntaxError' ); }
-				return 'k';
+				throw new JsError( 'Invalid named reference', 'SyntaxError' );
 			case 'p':
 			case 'P':
 				if ( $this->unicode ) {

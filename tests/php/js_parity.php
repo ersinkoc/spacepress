@@ -568,6 +568,20 @@ $cases = array(
 		'["a".replace("a", "$<a$$>"), "a".replace(/(a)/, "$<x$1>"), "ababa".replaceAll("a", "$<$$>"), "a".replace(/(?<a>a)/, "$<a>")]',
 		static fn () => array( Js::replace( 'a', 'a', '$<a$$>' ), Js::replace( 'a', $re( '(a)', '' ), '$<x$1>' ), Js::replaceAll( 'ababa', 'a', '$<$$>' ), Js::replace( 'a', $re( '(?<a>a)', '' ), '$<a>' ) ),
 	),
+	array(
+		'(() => { const k = String.fromCharCode(92) + "k"; return [k + "<word>", k + "(?<x>a)", "[" + k + "](?<x>a)"].map(pattern => { try { return new RegExp(pattern).test("k<word>"); } catch (error) { return error.name; } }); })()',
+		static function () use ( $re ) {
+			return array_map(
+				static function ( $pattern ) use ( $re ) {
+					try {
+						return $re( $pattern, '' )->test( 'k<word>' );
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( '\k<word>', '\k(?<x>a)', '[\k](?<x>a)' )
+			);
+		},
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

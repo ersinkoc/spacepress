@@ -214,3 +214,14 @@ export function typedSetArrayLikeBounds() {
   const empty = { length: -5, 0: 99 };
   return [caught(() => values.set(empty, 2)), caught(() => values.set(empty, 3)), values.join()].join("|");
 }
+
+export function liveTypedArrayIterators() {
+  const values = Uint8Array.of(7, 8);
+  const view = values.subarray(1);
+  const iterator = view.values();
+  const entries = view.entries();
+  const keys = view.keys();
+  values[1] = 9;
+  return [iterator.next().value, iterator.next().done, [...iterator].length,
+    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done].join(",");
+}

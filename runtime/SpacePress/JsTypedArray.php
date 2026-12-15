@@ -333,6 +333,16 @@ final class JsTypedArray {
 		return 'includes' === $method ? false : -1;
 	}
 
+	private function iterate( string $kind ): \Generator {
+		for ( $i = 0; $i < $this->length; $i++ ) {
+			yield match ( $kind ) {
+				'keys'    => $i,
+				'values'  => $this->at( $i ),
+				'entries' => new JsArray( array( $i, $this->at( $i ) ) ),
+			};
+		}
+	}
+
 	public function call( string $name, array $a ): mixed {
 		if ( 'valueOf' === $name ) {
 			return $this; }
@@ -369,11 +379,9 @@ final class JsTypedArray {
 			case 'toString':
 				return implode( ',', array_map( Js::numStr( ... ), $this->values() ) );
 			case 'keys':
-				return new JsArray( array_keys( $this->values() ) );
 			case 'values':
-				return new JsArray( $this->values() );
 			case 'entries':
-				return new JsArray( array_map( static fn ( $i, $v ) => new JsArray( array( $i, $v ) ), array_keys( $this->values() ), $this->values() ) );
+				return new JsIterator( $this->iterate( $name ), 'Array Iterator' );
 			case 'reverse':
 				$values = array_reverse( $this->values() );
 				foreach ( $values as $i => $v ) {

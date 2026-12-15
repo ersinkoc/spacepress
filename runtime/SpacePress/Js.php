@@ -1744,17 +1744,14 @@ final class Js {
 		return self::dynamicBinary( '+', $missing ? JsUndefined::Value : $a, $b );
 	}
 
-	/** A fixed-length walk may read only elements that still exist. */
-	private static function element( JsArray $a, int $index ): mixed {
-		if ( $index >= count( $a->a ) ) {
-			throw new JsError( 'Array shrank while being iterated', 'RangeError' );
-		}
-		return $a->a[ $index ];
+	/** Find-family callbacks visit removed indices as undefined and preserve explicit null. */
+	private static function element_or_undefined( JsArray $a, int $index ): mixed {
+		return array_key_exists( $index, $a->a ) ? $a->a[ $index ] : JsUndefined::Value;
 	}
 
 	public static function find( JsArray $a, \Closure $f ): mixed {
 		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+			$value = self::element_or_undefined( $a, $i );
 			if ( self::truthy( $f( $value, $i, $a ) ) ) {
 				return $value; }
 		}
@@ -1763,7 +1760,7 @@ final class Js {
 
 	public static function findIndex( JsArray $a, \Closure $f ): int { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+			$value = self::element_or_undefined( $a, $i );
 			if ( self::truthy( $f( $value, $i, $a ) ) ) {
 				return $i; }
 		}
@@ -1772,7 +1769,7 @@ final class Js {
 
 	public static function findLast( JsArray $a, \Closure $f ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		for ( $i = count( $a->a ) - 1; $i >= 0; $i-- ) {
-			$value = self::element( $a, $i );
+			$value = self::element_or_undefined( $a, $i );
 			if ( self::truthy( $f( $value, $i, $a ) ) ) {
 				return $value; }
 		}
@@ -1781,7 +1778,7 @@ final class Js {
 
 	public static function findLastIndex( JsArray $a, \Closure $f ): int { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		for ( $i = count( $a->a ) - 1; $i >= 0; $i-- ) {
-			$value = self::element( $a, $i );
+			$value = self::element_or_undefined( $a, $i );
 			if ( self::truthy( $f( $value, $i, $a ) ) ) {
 				return $i; }
 		}
@@ -1789,12 +1786,16 @@ final class Js {
 	}
 
 	public static function some( JsArray $a, \Closure $f ): bool {
-		return self::findIndex( $a, $f ) !== -1;
+		for ( $i = 0, $len = count( $a->a ); $i < $len && $i < count( $a->a ); $i++ ) {
+			if ( self::truthy( $f( $a->a[ $i ], $i, $a ) ) ) {
+				return true; }
+		}
+		return false;
 	}
 
 	public static function every( JsArray $a, \Closure $f ): bool {
-		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+		for ( $i = 0, $len = count( $a->a ); $i < $len && $i < count( $a->a ); $i++ ) {
+			$value = $a->a[ $i ];
 			if ( ! self::truthy( $f( $value, $i, $a ) ) ) {
 				return false; }
 		}
@@ -1803,8 +1804,8 @@ final class Js {
 
 	public static function filter( JsArray $a, \Closure $f ): JsArray {
 		$out = new JsArray();
-		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+		for ( $i = 0, $len = count( $a->a ); $i < $len && $i < count( $a->a ); $i++ ) {
+			$value = $a->a[ $i ];
 			if ( self::truthy( $f( $value, $i, $a ) ) ) {
 				$out->a[] = $value; }
 		}
@@ -1814,16 +1815,17 @@ final class Js {
 	public static function map( JsArray $a, \Closure $f ): JsArray {
 		$out = new JsArray();
 		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value    = self::element( $a, $i );
-			$out->a[] = $f( $value, $i, $a );
+			if ( $i >= count( $a->a ) ) {
+				throw new JsError( 'Array shrank while being iterated', 'RangeError' ); }
+			$out->a[] = $f( $a->a[ $i ], $i, $a );
 		}
 		return $out;
 	}
 
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function forEach( JsArray $a, \Closure $f ): JsUndefined {
-		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+		for ( $i = 0, $len = count( $a->a ); $i < $len && $i < count( $a->a ); $i++ ) {
+			$value = $a->a[ $i ];
 			$f( $value, $i, $a );
 		}
 		return JsUndefined::Value;
@@ -2076,8 +2078,8 @@ final class Js {
 		if ( array() === $init && 0 === $len ) {
 			throw new JsError( 'Reduce of empty array with no initial value', 'TypeError' ); }
 		$acc = array() === $init ? $a->a[0] : $init[0];
-		for ( $i = array() === $init ? 1 : 0; $i < $len; $i++ ) {
-			$value = self::element( $a, $i );
+		for ( $i = array() === $init ? 1 : 0; $i < $len && $i < count( $a->a ); $i++ ) {
+			$value = $a->a[ $i ];
 			$acc   = $f( $acc, $value, $i, $a );
 		}
 		return $acc;
@@ -2099,8 +2101,8 @@ final class Js {
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function flatMap( JsArray $a, \Closure $f ): JsArray {
 		$out = new JsArray();
-		for ( $i = 0, $len = count( $a->a ); $i < $len; $i++ ) {
-			$value  = self::element( $a, $i );
+		for ( $i = 0, $len = count( $a->a ); $i < $len && $i < count( $a->a ); $i++ ) {
+			$value  = $a->a[ $i ];
 			$mapped = $f( $value, $i, $a );
 			if ( $mapped instanceof JsArray ) {
 				foreach ( $mapped->a as $item ) {

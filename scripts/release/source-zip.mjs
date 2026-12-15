@@ -6,6 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
+import { shouldSkip } from './runtime-archive.mjs';
 import { releaseVersion, root } from './version.mjs';
 
 const REPOSITORY = 'spacefast/spacepress';
@@ -14,7 +15,6 @@ const DOS_DATE_1980 = 0x0021; // 1980-01-01
 const UTF8_FLAG = 0x0800;
 const MODE_FILE = 0o100644;
 const MODE_EXEC = 0o100755;
-const NOTICE_FILE = /^(?:LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|AUTHORS)(?:[.-].*)?$/i;
 
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -84,21 +84,7 @@ export function includeSourcePath(name) {
   if (!name.startsWith('runtime/')) return false;
   const parts = name.slice(8).split('/');
   if (parts[0] === 'client' && name.endsWith('.test.ts')) return false;
-  return !parts.some(
-    (part) =>
-      (part.startsWith('.') && part !== '.manifest.json') ||
-      [
-        'vendor',
-        'node_modules',
-        'apps',
-        'composer.json',
-        'composer.lock',
-        'vendor.sh',
-        'vendor-metadata.php',
-      ].includes(part) ||
-      (parts.includes('vendor-prefixed') &&
-        (['tests', 'docs'].includes(part.toLowerCase()) || (/\.md$/i.test(part) && !NOTICE_FILE.test(part)))),
-  );
+  return !parts.some((part) => shouldSkip(name, part));
 }
 
 /** Remove the root `[workspace]` section so the crate can join a downstream Cargo workspace. */

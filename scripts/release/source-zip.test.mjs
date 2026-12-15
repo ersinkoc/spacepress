@@ -55,6 +55,7 @@ test('includeSourcePath keeps compiler/runtime inputs and drops site, docs, and 
     'runtime/vendor/autoload.php',
     'runtime/composer.json',
     'runtime/admin/.gitignore',
+    'runtime/admin/upstream-inventory.json',
     'runtime/SpacePress/vendor-prefixed/pkg/README.md',
     'runtime/SpacePress/vendor-prefixed/pkg/tests/FooTest.php',
     'runtime/client/index.test.ts',

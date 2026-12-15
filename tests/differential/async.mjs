@@ -40,6 +40,14 @@ export async function adoption() {
   return log;
 }
 
+class LoggedThenable {
+  constructor(history) { this.history = history; }
+  get then() {
+    this.history.push("lookup");
+    return resolve => { this.history.push("settle thenable"); resolve(10); };
+  }
+}
+
 // Combinators with mixed values and rejection propagation.
 export async function combinators() {
   const log = [];
@@ -78,22 +86,16 @@ export async function combinators() {
     log.push(error.name + ":" + error.message);
   }
   try { await Promise.reject("plain"); } catch (value) { log.push("non-error:" + typeof value + ":" + value); }
-  class Thenable {
-    get then() {
-      log.push("lookup");
-      return resolve => { log.push("settle thenable"); resolve(10); };
-    }
-  }
-  function* iterable(throwOnSecond) {
-    log.push("first item");
-    yield new Thenable();
-    log.push("second item");
+  function* iterable(history, throwOnSecond) {
+    history.push("first item");
+    yield new LoggedThenable(history);
+    history.push("second item");
     if (throwOnSecond) throw new RangeError("iterator failed");
     yield 11;
   }
-  log.push((await Promise.all(iterable(false))).join(","));
+  log.push((await Promise.all(iterable(log, false))).join(","));
   try {
-    await Promise.race(iterable(true));
+    await Promise.race(iterable(log, true));
   } catch (error) {
     log.push(error.name);
   }
@@ -181,6 +183,13 @@ async function* search(log, prefix, max) {
     log.push("search-finally");
   }
 }
+function* syncCleanup(history) {
+  try {
+    yield 1;
+  } finally {
+    yield Promise.resolve().then(() => history.push("sync cleanup"));
+  }
+}
 export async function pagination() {
   const log = [];
   for await (const file of listAll(2)) log.push(file.key + ":" + file.size);
@@ -210,14 +219,7 @@ export async function pagination() {
   } catch (error) {
     log.push(error.message);
   }
-  function* syncCleanup() {
-    try {
-      yield 1;
-    } finally {
-      yield Promise.resolve().then(() => log.push("sync cleanup"));
-    }
-  }
-  for await (const ignored of syncCleanup()) {
+  for await (const ignored of syncCleanup(log)) {
     break;
   }
   log.push("after sync cleanup");

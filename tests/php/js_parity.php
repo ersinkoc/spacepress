@@ -933,6 +933,26 @@ foreach ( $walks as $method ) {
 		);
 	}
 }
+$deviations[] = array(
+	'AbortSignal runs dependent listeners before reporting the original listener error',
+	static function () {
+		$source = new \SpacePress\JsAbortSignal();
+		$next   = \SpacePress\JsAbortSignal::any( array( $source ) );
+		$seen   = array();
+		$source->addEventListener( 'abort', static function () {
+			throw new JsError( 'source-error' );
+		} );
+		$next->addEventListener( 'abort', static function () use ( &$seen ) {
+			$seen[] = 'dependent';
+		} );
+		try {
+			$source->signalAbort( 'reason' );
+		} catch ( JsError $error ) {
+			$seen[] = $error->getMessage(); }
+		return $seen;
+	},
+	array( 'dependent', 'source-error' ),
+);
 $deviations[] = array( 'past-end writes reject sparse arrays', fn () => Js::setAt( new JsArray( array( 1 ) ), 2, 9 ), array( '$err' => 'RangeError' ) );
 $deviations[] = array(
 	'compound index write rejects a sparse result',

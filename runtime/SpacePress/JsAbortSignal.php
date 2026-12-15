@@ -148,7 +148,9 @@ final class JsAbortSignal {
 		// (there as an uncaught exception, which ends the process; here it ends the request).
 		$error = $this->dispatch();
 		foreach ( $dependents as $dependent ) {
-			$error ??= $dependent->dispatch(); }
+			$dependent_error = $dependent->dispatch();
+			$error         ??= $dependent_error;
+		}
 		if ( null !== $error ) {
 			throw $error; }
 	}

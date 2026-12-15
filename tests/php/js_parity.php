@@ -543,56 +543,6 @@ $cases = array(
 			$e = new \SpacePress\RegExp( 'a*', 'g' );
 			return array( $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $y->test( 'ba' ), $y->lastIndex, $y->test( 'a' ), $y->lastIndex, Js::dynamicRegExpExec( $y, 'a' ), $y->lastIndex, $e->test( 'b' ), $e->lastIndex, Js::dynamicGet( Js::dynamicRegExpExec( $e, 'b' ), 'index' ), $e->lastIndex ); },
 	),
-	array(
-		'AbortSignal.any([AbortSignal.abort("early"), null]).reason',
-		static fn () => \SpacePress\JsAbortSignal::any( array( \SpacePress\JsAbortSignal::aborted( 'early' ), null ) )->reason,
-	),
-	array(
-		'(() => { const c = new AbortController(); let event; let during; c.signal.addEventListener("abort", e => { event = e; during = event.currentTarget === c.signal; }); c.abort(); return [during, event.target === c.signal, event.currentTarget]; })()',
-		static function () {
-			$c      = new \SpacePress\JsAbortController();
-			$event  = null;
-			$during = false;
-			$c->signal->addEventListener(
-				'abort',
-				static function ( $e ) use ( $c, &$event, &$during ) {
-					$event  = $e;
-					$during = Js::dynamicGet( $e, 'currentTarget' ) === $c->signal;
-				}
-			);
-			$c->abort();
-			return array( $during, Js::dynamicGet( $event, 'target' ) === $c->signal, Js::dynamicGet( $event, 'currentTarget' ) );
-		},
-	),
-	array(
-		'["1", null, 1.5, Infinity, 4294967296].map(value => { try { return AbortSignal.timeout(value).aborted; } catch (error) { return error.name; } })',
-		static function () {
-			return array_map(
-				static function ( $value ) {
-					try {
-						return \SpacePress\JsAbortSignal::timeout( $value )->aborted;
-					} catch ( JsError $error ) {
-						return $error->jsName; }
-				},
-				array( '1', null, 1.5, INF, 4294967296 )
-			);
-		},
-	),
-	array(
-		'["reason", 5, null, {}].map(reason => { try { AbortSignal.abort(reason).throwIfAborted(); } catch (error) { return error === reason; } })',
-		static function () {
-			return array_map(
-				static function ( $reason ) {
-					try {
-						\SpacePress\JsAbortSignal::aborted( $reason )->throwIfAborted();
-					} catch ( JsError $error ) {
-						return Js::thrownValue( $error ) === $reason; }
-					return false;
-				},
-				array( 'reason', 5, null, new JsObject() )
-			);
-		},
-	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',
@@ -739,6 +689,58 @@ $cases = array(
 		),
 	),
 
+
+	// ---- AbortSignal
+	array(
+		'AbortSignal.any([AbortSignal.abort("early"), null]).reason',
+		static fn () => \SpacePress\JsAbortSignal::any( array( \SpacePress\JsAbortSignal::aborted( 'early' ), null ) )->reason,
+	),
+	array(
+		'(() => { const c = new AbortController(); let event; let during; c.signal.addEventListener("abort", e => { event = e; during = event.currentTarget === c.signal; }); c.abort(); return [during, event.target === c.signal, event.currentTarget]; })()',
+		static function () {
+			$c      = new \SpacePress\JsAbortController();
+			$event  = null;
+			$during = false;
+			$c->signal->addEventListener(
+				'abort',
+				static function ( $e ) use ( $c, &$event, &$during ) {
+					$event  = $e;
+					$during = Js::dynamicGet( $e, 'currentTarget' ) === $c->signal;
+				}
+			);
+			$c->abort();
+			return array( $during, Js::dynamicGet( $event, 'target' ) === $c->signal, Js::dynamicGet( $event, 'currentTarget' ) );
+		},
+	),
+	array(
+		'["1", null, 1.5, Infinity, 4294967296].map(value => { try { return AbortSignal.timeout(value).aborted; } catch (error) { return error.name; } })',
+		static function () {
+			return array_map(
+				static function ( $value ) {
+					try {
+						return \SpacePress\JsAbortSignal::timeout( $value )->aborted;
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( '1', null, 1.5, INF, 4294967296 )
+			);
+		},
+	),
+	array(
+		'["reason", 5, null, {}].map(reason => { try { AbortSignal.abort(reason).throwIfAborted(); } catch (error) { return error === reason; } })',
+		static function () {
+			return array_map(
+				static function ( $reason ) {
+					try {
+						\SpacePress\JsAbortSignal::aborted( $reason )->throwIfAborted();
+					} catch ( JsError $error ) {
+						return Js::thrownValue( $error ) === $reason; }
+					return false;
+				},
+				array( 'reason', 5, null, new JsObject() )
+			);
+		},
+	),
 	// ---- JSON
 	array(
 		'JSON.stringify({a: [1, {b: 2}], c: "x/é \"", d: 1.0, e: NaN, f: -0, g: [], h: 1e21, i: () => 1, j: [() => 1, Infinity]}, null, 2)',

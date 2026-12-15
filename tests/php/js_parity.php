@@ -981,6 +981,21 @@ $cases[] = array(
 		$loop->close();
 	},
 );
+$cases[] = array(
+	'(() => { let i = 0; const iterator = { next() { if (++i === 1) this.next = () => ({ done: true }); return i <= 2 ? { value: i } : { done: true }; } }; return [...{ [Symbol.iterator]: () => iterator }]; })()',
+	static function () {
+		$source   = new JsObject();
+		$iterator = new JsObject();
+		$i        = 0;
+		$iterator->p['next'] = static function () use ( $iterator, &$i ) {
+			if ( 1 === ++$i ) {
+				$iterator->p['next'] = static fn () => new JsObject( array( 'done' => true ) ); }
+			return new JsObject( $i <= 2 ? array( 'value' => $i ) : array( 'done' => true ) );
+		};
+		$source->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => $iterator );
+		return Js::dynamicIterable( $source );
+	},
+);
 $cases[]      = array(
 	'(() => { const a = [1,2]; return [a.map((v,i) => { if (i === 1) a.pop(); return v; }), a]; })()',
 	static function () {

@@ -15,6 +15,7 @@ final class JsIter {
 	public mixed $value         = JsUndefined::Value;
 	private ?\Generator $native = null;
 	private mixed $iterator     = null;
+	private mixed $next_method  = null;
 	private bool $done          = false;
 	private bool $fromSync      = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 
@@ -40,7 +41,7 @@ final class JsIter {
 				return;
 			}
 			if ( null !== $method ) {
-				$this->iterator = self::iterator_from( $method, $iterable );
+				$this->init_custom( $method, $iterable );
 				return;
 			}
 			$this->fromSync = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
@@ -51,18 +52,20 @@ final class JsIter {
 		}
 		$method = self::wellKnownMethod( $iterable, 'iterator' );
 		if ( null !== $method ) {
-			$this->iterator = self::iterator_from( $method, $iterable );
+			$this->init_custom( $method, $iterable );
 			return;
 		}
 		$this->native = Js::dynamicIterator( $iterable );
 	}
 
-	private static function iterator_from( \Closure $method, mixed $receiver ): mixed {
+	private function init_custom( \Closure $method, mixed $receiver ): void {
 		$iterator = Js::invokeWithReceiver( $method, $receiver, array() );
 		if ( ! self::is_iterator_object( $iterator ) ) {
 			throw new JsError( 'Result of the Symbol.iterator method is not an object', 'TypeError' );
 		}
-		return $iterator;
+		$this->iterator = $iterator;
+		if ( ! $iterator instanceof JsGenerator && ! $iterator instanceof JsAsyncGenerator ) {
+			$this->next_method = Js::dynamicGet( $iterator, 'next' ); }
 	}
 
 	private static function is_iterator_object( mixed $value ): bool {
@@ -105,7 +108,7 @@ final class JsIter {
 			return true;
 		}
 		try {
-			$result = self::call( $this->iterator, 'next', array() );
+			$result = $this->next_result( array() );
 			if ( $this->async && ! $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				$result = JsJobs::await( $result ); }
 		} catch ( \Throwable $error ) {
@@ -175,6 +178,12 @@ final class JsIter {
 			throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' ); }
 	}
 
+	private function next_result( array $args ): mixed {
+		if ( $this->iterator instanceof JsGenerator || $this->iterator instanceof JsAsyncGenerator ) {
+			return $this->iterator->call( 'next', $args ); }
+		return Js::invokeWithReceiver( $this->next_method, $this->iterator, $args );
+	}
+
 	private static function call( mixed $iterator, string $method, array $args ): mixed {
 		if ( $iterator instanceof JsGenerator || $iterator instanceof JsAsyncGenerator ) {
 			return $iterator->call( $method, $args );
@@ -218,7 +227,9 @@ final class JsIter {
 					throw new JsGeneratorReturn( $received );
 				}
 			}
-			$result = self::call( $iterator, $mode, array( $received ) );
+			$result = 'next' === $mode
+				? $iter->next_result( array( $received ) )
+				: self::call( $iterator, $mode, array( $received ) );
 			if ( $async && ! $iter->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				$result = JsJobs::await( $result ); }
 			if ( ! self::is_iterator_object( $result ) ) {

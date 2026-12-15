@@ -112,14 +112,14 @@ final class JsIter {
 			$this->done = true;
 			throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' );
 		}
-		if ( Js::truthy( Js::dynamicGet( $result, 'done' ) ) ) {
-			$this->done = true;
-			return false;
+		$done = Js::truthy( Js::dynamicGet( $result, 'done' ) );
+		if ( ! $done || $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+			$this->value = Js::dynamicGet( $result, 'value' );
+			if ( $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				$this->value = $this->await_step( $this->value ); }
 		}
-		$this->value = Js::dynamicGet( $result, 'value' );
-		if ( $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-			$this->value = $this->await_step( $this->value ); }
-		return true;
+		$this->done = $done;
+		return ! $done;
 	}
 
 	private bool $started = false;

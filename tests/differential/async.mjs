@@ -200,6 +200,16 @@ export async function pagination() {
   }
   const delegate = delegateValues();
   log.push(["sync delegate", (await delegate.next()).value, (await delegate.next()).value].join(":"));
+  function* syncReturnsRejection() {
+    if (false) yield null;
+    return Promise.reject(new Error("final return"));
+  }
+  try {
+    for await (const ignored of syncReturnsRejection()) log.push(ignored);
+    log.push("unexpected completion");
+  } catch (error) {
+    log.push(error.message);
+  }
   return log;
 }
 

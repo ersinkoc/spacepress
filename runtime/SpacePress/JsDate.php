@@ -482,16 +482,14 @@ final class JsDate {
 		$timestamp  = null;
 		for ( $i = 0; $i < $arg_count; $i++ ) {
 			$v = (float) Js::toNumber( $args[ $i ] );
-			// Node's UTC hour setter reads the base time after optional component coercion.
-			if ( 0 === $i && ( ! $utc || 3 !== $start_slot ) ) {
+			if ( 0 === $i ) {
 				$timestamp = $this->milliseconds; }
 			if ( ! is_finite( $v ) ) {
 				$all_finite = false;
 			}
 			$given[] = $v;
 		}
-		$timestamp ??= $this->milliseconds;
-		$dt          = $this->to_datetime( $utc, $timestamp );
+		$dt = $this->to_datetime( $utc, $timestamp );
 		if ( null === $dt ) {
 			if ( ! $allow_from_nan ) {
 				$this->milliseconds = NAN;

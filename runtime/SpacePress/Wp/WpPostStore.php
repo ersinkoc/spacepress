@@ -31,6 +31,9 @@ final class WpPostStore implements Store {
 
 	/** @var array<string, Source> */
 	private array $sources = array();
+	/** Only during an exact-ID editor read, before the first Save draft. */
+	private ?array $auto_draft = null;
+
 	/** Trashed posts are read too ({@see withTrash()}). */
 	private bool $trashVisible = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 	/** While set, password visibility is decided in SQL only ({@see withSqlVisibility()}). */
@@ -105,11 +108,27 @@ final class WpPostStore implements Store {
 		$use_shadow = $this->shadow->is_ready( $collection );
 		$key        = $this->db->prefix() . ':' . $collection . ( $this->trashVisible ? ':trash' : '' ) . ( $use_shadow ? ':shadow' : ':meta' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		$source     = $this->sources[ $key ] ??= $this->build_source( $collection, $this->trashVisible, $use_shadow ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		if ( ( $this->auto_draft[0] ?? null ) === $collection ) {
+			$type  = addslashes( $this->schema->collection( $collection )['wp']['postType'] );
+			$draft = "{a}.post_type = '$type' AND {a}.post_status = 'auto-draft' AND {a}.ID = " . $this->auto_draft[1];
+			return new Source( $source->table, $draft, $source->columns );
+		}
 		if ( ! $this->trashVisible ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			return $source;
 		}
 
 		return new Source( $source->table, str_replace( "NOT IN ('trash', ", 'NOT IN (', $source->baseWhere ), $source->columns ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+	}
+
+	/** Read one new document through normal collection and field access before it becomes a draft. */
+	public function with_auto_draft( string $collection, int $id, callable $read ): mixed {
+		$previous         = $this->auto_draft;
+		$this->auto_draft = array( $collection, $id );
+		try {
+			return $read();
+		} finally {
+			$this->auto_draft = $previous;
+		}
 	}
 
 	/**

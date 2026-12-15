@@ -8,10 +8,59 @@ use SpacePress\FieldAccess;
 use SpacePress\HttpError;
 
 /**
- * Bind a block to a text field on the post currently being edited. The binding
- * stores only the key. Core's entity save still owns authorization and revisions.
+ * Bind editor controls to fields on the current post. A binding stores only
+ * the key. Core's entity save still owns authorization and revisions.
  */
 final class FieldBindings {
+
+	private const IMAGE_FIELDS = array(
+		'src'    => 'text',
+		'alt'    => 'text',
+		'width'  => 'integer',
+		'height' => 'integer',
+	);
+
+	/**
+	 * The canvas route already checks read_post and edit_post for this record.
+	 * A media selection replaces the whole group, so every member must be editable.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function image_fields( string $post_type, bool $creating = false ): array {
+		$collection = CoreAccess::collection( $post_type );
+		$viewer     = CoreAccess::viewer();
+		if ( null === $collection || null === $viewer?->user || ! current_user_can( 'upload_files' ) ) {
+			return array();
+		}
+		$spec = Plugin::instance()->schema->collection( $collection );
+		$keys = array();
+		foreach ( PostMeta::fields( $spec ) as $key => $def ) {
+			if ( ! in_array( $def['type'], array( 'media', 'group' ), true ) || ! self::editable( $def ) || FieldAccess::mayHide( $def, $viewer ) || FieldAccess::unwritable( $creating ? 'create' : 'update', $def, $viewer ) ) {
+				continue;
+			}
+			if ( 'media' === $def['type'] ) {
+				if ( 'image' === ( $def['accept'] ?? null ) ) {
+					$keys[ $key ] = 'media';
+				}
+				continue;
+			}
+			$fields = $def['fields'];
+			if ( count( $fields ) !== count( self::IMAGE_FIELDS ) ) {
+				continue;
+			}
+			foreach ( self::IMAGE_FIELDS as $name => $type ) {
+				if ( ( $fields[ $name ]['type'] ?? null ) !== $type || ! self::editable( $fields[ $name ] ) ) {
+					continue 2;
+				}
+			}
+			$keys[ $key ] = 'group';
+		}
+		return $keys;
+	}
+
+	private static function editable( array $def ): bool {
+		return ! isset( $def['onUpdate'] ) && empty( $def['readOnly'] ) && empty( $def['hidden'] ) && empty( $def['derived'] ) && empty( $def['system'] );
+	}
 
 	public static function register(): void {
 		register_block_bindings_source(

@@ -152,8 +152,17 @@ final class RegExp implements \Stringable {
 		if ( ! $this->unicode && $this->requiresUnitMatching && preg_match( '/[\x{10000}-\x{10FFFF}]/u', $s ) === 1 ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			throw new JsError( 'This RegExp on astral text requires the u flag', 'RangeError' );
 		}
-		$byte_offset = strlen( Js::slice( $s, 0, $offset ) );
-		$match       = $this->matchAt( $s, $byte_offset, $this->sticky );
+		if ( $this->unicode && $offset > 0 ) {
+			$units = mb_convert_encoding( $s, 'UTF-16LE', 'UTF-8' );
+			$end   = 2 * (int) $offset;
+			// A Unicode match started on a low surrogate begins at its code point.
+			if ( isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
+				$end -= 2; }
+			$byte_offset = strlen( mb_convert_encoding( substr( $units, 0, $end ), 'UTF-8', 'UTF-16LE' ) );
+		} else {
+			$byte_offset = 0 === $offset ? 0 : strlen( Js::slice( $s, 0, $offset ) );
+		}
+		$match = $this->matchAt( $s, $byte_offset, $this->sticky );
 		if ( $stateful ) {
 			$this->lastIndex = null === $match ? 0 : Js::length( substr( $s, 0, $match[1] ) ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		return $match;

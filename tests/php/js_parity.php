@@ -551,6 +551,19 @@ $cases = array(
 			$e = new \SpacePress\RegExp( 'a*', 'g' );
 			return array( $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $y->test( 'ba' ), $y->lastIndex, $y->test( 'a' ), $y->lastIndex, Js::dynamicRegExpExec( $y, 'a' ), $y->lastIndex, $e->test( 'b' ), $e->lastIndex, Js::dynamicGet( Js::dynamicRegExpExec( $e, 'b' ), 'index' ), $e->lastIndex ); },
 	),
+	array(
+		'[/./uy, /a/gu].map(r => { r.lastIndex = 1; const match = r.exec("🙂a"); return [match[0], match.index, r.lastIndex]; })',
+		static function () use ( $re ) {
+			return array_map(
+				static function ( $regex ) {
+					$regex->lastIndex = 1;
+					$match            = Js::dynamicRegExpExec( $regex, '🙂a' );
+					return array( $match->a[0], $match->p['index'], $regex->lastIndex );
+				},
+				array( $re( '.', 'uy' ), $re( 'a', 'gu' ) )
+			);
+		},
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

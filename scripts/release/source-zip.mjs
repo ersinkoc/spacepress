@@ -14,6 +14,7 @@ const DOS_DATE_1980 = 0x0021; // 1980-01-01
 const UTF8_FLAG = 0x0800;
 const MODE_FILE = 0o100644;
 const MODE_EXEC = 0o100755;
+const NOTICE_FILE = /^(?:LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|AUTHORS)(?:[.-].*)?$/i;
 
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -96,7 +97,7 @@ export function includeSourcePath(name) {
         'vendor-metadata.php',
       ].includes(part) ||
       (parts.includes('vendor-prefixed') &&
-        (['tests', 'docs'].includes(part.toLowerCase()) || part.endsWith('.md'))),
+        (['tests', 'docs'].includes(part.toLowerCase()) || (/\.md$/i.test(part) && !NOTICE_FILE.test(part)))),
   );
 }
 
@@ -228,7 +229,6 @@ export async function packageSourceZip({
   if (!output || !/^[a-f0-9]{40}$/.test(revision ?? '')) {
     throw new Error('Usage: source-zip.mjs <output-directory> <source-revision>');
   }
-  const resolvedVersion = version ?? (await releaseVersion());
   const rawTree = execFileSync('git', ['-C', checkout, 'ls-tree', '-rz', revision], {
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
@@ -252,6 +252,9 @@ export async function packageSourceZip({
     throw new Error(`Revision ${revision} has no src/host.rs host entry.`);
   }
 
+  const resolvedVersion = version ?? await releaseVersion(undefined, (file) => (
+    execFileSync('git', ['-C', checkout, 'show', `${revision}:${file}`], { encoding: 'utf8' })
+  ));
   const blobs = readGitBlobs(checkout, selected);
   const entries = selected.map((entry, index) => {
     const data =

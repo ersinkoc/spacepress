@@ -112,6 +112,10 @@ test('packageSourceZip emits a deterministic, unzippable trimmed archive with SO
     await readFile(path.join(extracted, 'types/spacepress/stubs/app.mjs'), 'utf8');
     await readFile(path.join(extracted, 'scripts/dev/studio-download.mjs'), 'utf8');
     await readFile(path.join(extracted, 'runtime/SpacePress/Wp/Plugin.php'), 'utf8');
+    const vendor = path.join(extracted, 'runtime/SpacePress/vendor-prefixed/wp-php-toolkit/markdown');
+    await readFile(path.join(vendor, 'LICENSE.md'), 'utf8');
+    await readFile(path.join(vendor, 'vendor-patched/nette/utils/license.md'), 'utf8');
+    await assert.rejects(readFile(path.join(vendor, 'README.md'), 'utf8'), { code: 'ENOENT' });
     await assert.rejects(readFile(path.join(extracted, 'CONTRIBUTING.md'), 'utf8'));
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -143,17 +147,22 @@ test('packageSourceZip strips the workspace, normalizes file modes and rejects s
         },
       });
     git(['init', '-q']);
+    for (const dir of ['packages/cli', 'packages/create-spacepress']) {
+      await mkdir(path.join(repo, dir), { recursive: true });
+      await writeFile(path.join(repo, dir, 'package.json'), JSON.stringify({ version: '0.3.2' }));
+    }
     git(['add', '.']);
-    git(['commit', '-q', '-m', 'base']);
+    git(['commit', '-q', '-m', 'release manifests']);
     const cleanRev = git(['rev-parse', 'HEAD']).trim();
+    await writeFile(path.join(repo, 'Cargo.toml'), (pkg + workspace + dependencies).replace('0.3.2', '0.3.3'));
 
     const cleanOut = path.join(dir, 'out-clean');
     const clean = await packageSourceZip({
       output: cleanOut,
       revision: cleanRev,
       checkout: repo,
-      version: '0.3.2',
     });
+    assert.equal(clean.version, '0.3.2');
     const manifest = execFileSync('unzip', ['-p', clean.archivePath, 'Cargo.toml'], { encoding: 'utf8' });
     assert.equal(manifest, pkg + dependencies);
     const modes = execFileSync('unzip', ['-Z', clean.archivePath], { encoding: 'utf8' });

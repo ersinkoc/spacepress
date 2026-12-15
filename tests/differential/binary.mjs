@@ -93,7 +93,8 @@ export async function nativeBlobEndings() {
 }
 export async function blobConversionOrder() {
   const trace = [];
-  const parts = [{ toString() { trace.push("part"); parts.push("new"); return "first"; } }];
+  const parts = [];
+  parts.push({ toString() { trace.push("part"); parts.push("new"); return "first"; } });
   const tagged = (name, value) => ({ toString() { trace.push(name); return value; } });
   const result = new File(parts, tagged("name", "f.txt"), {
     endings: tagged("endings", "transparent"),

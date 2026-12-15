@@ -994,6 +994,8 @@ final class Prebuilt {
 			foreach ( self::files( $path ) as $file ) {
 				@unlink( $file );
 			}
+			// Keep refreshed markers at the end so the cap evicts the oldest writes.
+			unset( $marks[ $path ] );
 			$marks[ $path ] = microtime( true );
 		}
 		update_option( self::MARKS, array_slice( $marks, -500, null, true ), false );

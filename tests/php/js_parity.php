@@ -949,6 +949,24 @@ $deviations[] = array(
 	array( '$err' => 'RangeError' ),
 );
 $deviations[] = array( 'fractional writes reject named array properties', fn () => Js::setAt( new JsArray( array( 1 ) ), 0.5, 9 ), array( '$err' => 'RangeError' ) );
+$cases[] = array(
+	'(() => { const iterable = { [Symbol.iterator]() { let i = 0; return { next: () => i++ === 0 ? { value: 7 } : { done: true } }; } }; return [...iterable]; })()',
+	static function () {
+		$source = new JsObject();
+		$source->define_symbol(
+			\SpacePress\JsSymbol::wellKnown( 'iterator' ),
+			static function () {
+				$i = 0;
+				return new JsObject(
+					array( 'next' => static function () use ( &$i ) {
+						return new JsObject( 0 === $i++ ? array( 'value' => 7 ) : array( 'done' => true ) );
+					} )
+				);
+			}
+		);
+		return Js::dynamicIterable( $source );
+	},
+);
 $cases[]      = array(
 	'(() => { const a = [1,2]; return [a.map((v,i) => { if (i === 1) a.pop(); return v; }), a]; })()',
 	static function () {

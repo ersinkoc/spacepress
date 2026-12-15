@@ -77,8 +77,9 @@ final class JsIter {
 		if ( $value instanceof JsGenerator && 'iterator' === $name || $value instanceof JsAsyncGenerator && 'asyncIterator' === $name ) {
 			return static fn () => $value;
 		}
-		if ( $value instanceof JsObject && method_exists( Js::class, 'symbolMethod' ) ) {
-			return Js::symbolMethod( $value, $name );
+		if ( $value instanceof JsObject ) {
+			$method = Js::dynamicGet( $value, JsSymbol::wellKnown( $name ) );
+			return Js::isNullish( $method ) ? null : Js::callback( $method );
 		}
 		return null;
 	}

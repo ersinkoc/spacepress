@@ -7,7 +7,9 @@
  */
 
 use SpacePress\Wp\AppRouter;
+use SpacePress\Wp\CoreAccess;
 use SpacePress\Wp\Editing;
+use SpacePress\Wp\FieldBindings;
 use SpacePress\Wp\RevisionVersions;
 
 /** Translate a browser pathname to the local path expected by editing-describe. */
@@ -63,9 +65,10 @@ function sp_admin_page_canvas( WP_REST_Request $request ): WP_REST_Response {
 		$response->header( 'Cache-Control', 'private, no-store' );
 		return $response;
 	}
-	$router = AppRouter::instance();
-	$path   = 'page' === $type && method_exists( AppRouter::class, 'page_layout_path' ) ? $router?->page_layout_path( $id ) : null;
-	if ( null === $path && is_callable( array( Editing::class, 'describe' ) ) ) {
+	$router     = AppRouter::instance();
+	$path       = 'page' === $type && method_exists( AppRouter::class, 'page_layout_path' ) ? $router?->page_layout_path( $id ) : null;
+	$collection = null === $path && method_exists( AppRouter::class, 'item_canvas' ) ? CoreAccess::collection( $type ) : null;
+	if ( null === $collection && null === $path && is_callable( array( Editing::class, 'describe' ) ) ) {
 		$permalink = get_permalink( $id );
 		$path      = $permalink ? sp_admin_app_path( $permalink ) : null;
 		$record    = null === $path ? null : Editing::describe( $path )['current'];
@@ -75,21 +78,29 @@ function sp_admin_page_canvas( WP_REST_Request $request ): WP_REST_Response {
 	}
 	$layout = null;
 	$styles = array();
-	if ( null !== $router && null !== $path ) {
+	if ( null !== $router ) {
 		try {
-			$styles = $router->editing_styles( $path, $id );
-			$layout = $router->editing_layout( $path );
+			if ( null !== $collection ) {
+				$canvas = $router->item_canvas( get_post( $id ), $collection );
+				$styles = $canvas['styles'] ?? array();
+				$layout = $canvas['layout'] ?? null;
+			} elseif ( null !== $path ) {
+				$styles = $router->editing_styles( $path, $id );
+				$layout = $router->editing_layout( $path );
+			}
 		} catch ( Throwable ) {
 			// A layout can depend on a front-end request. The document is still editable.
 			$layout = null;
 		}
 	}
+	$creating = 'auto-draft' === get_post_status( $id );
 	$response = new WP_REST_Response(
 		array(
 			'versionId'   => $version,
 			'postId'      => (string) $id,
 			'postType'    => $type,
 			'layout'      => $layout,
+			'imageFields' => is_callable( array( FieldBindings::class, 'image_fields' ) ) ? FieldBindings::image_fields( $type, $creating ) : array(),
 			'styles'      => $styles,
 			'canCopyPage' => 'page' === $type && sp_admin_can_copy_page( $id ),
 		)

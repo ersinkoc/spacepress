@@ -1,6 +1,5 @@
 // The site's bundled browser script, loaded via metadata.scripts in layout.tsx.
 import "./ui.js";
-import "./journey.js";
 
 try {
   const theme = localStorage.getItem("sd-theme");
@@ -69,7 +68,7 @@ const nearby = typeof IntersectionObserver === "undefined" ? null : new Intersec
   if (entries.some((entry) => entry.isIntersecting && entry.target.isConnected)) loadWidgets();
 });
 
-const widgets = "sp-play, sp-sandbox, sp-live, sp-example, sp-diff, sp-tree, sp-code:not(.sp-cmd-code, sp-live sp-code), .sp-prose pre";
+const widgets = "sp-play, sp-sandbox, sp-example, sp-diff, sp-tree, sp-code:not(.sp-cmd-code), .sp-prose pre";
 function watchWidget(widget) {
   if (warning) showWarning();
   else if (widget.closest("sp-sandbox, sp-example")) return;

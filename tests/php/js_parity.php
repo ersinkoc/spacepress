@@ -694,6 +694,10 @@ $cases = array(
 			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString() );
 		},
 	),
+	array(
+		'new URLSearchParams(["ab"]).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsArray( array( 'ab' ) ) )->toString(),
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

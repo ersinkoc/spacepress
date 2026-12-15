@@ -25,7 +25,7 @@ final class JsUrlSearchParams implements \Stringable {
 			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray ) {
 			$pairs = array();
 			foreach ( Js::dynamicIterator( $init ) as $pair ) {
-				$items = iterator_to_array( Js::dynamicIterator( $pair ), false );
+				$items = is_object( $pair ) ? iterator_to_array( Js::dynamicIterator( $pair ), false ) : array();
 				if ( count( $items ) !== 2 ) {
 					throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' ); }
 				$pairs[] = array( Js::str( $items[0] ), Js::str( $items[1] ) );

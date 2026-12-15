@@ -967,6 +967,20 @@ $cases[] = array(
 		return Js::dynamicIterable( $source );
 	},
 );
+$cases[] = array(
+	'(() => { const iterable = { [Symbol.iterator]() { return { next: () => [], return: () => null }; } }; for (const value of iterable) break; })()',
+	static function () {
+		$source = new JsObject();
+		$source->define_symbol(
+			\SpacePress\JsSymbol::wellKnown( 'iterator' ),
+			static fn () => new JsObject( array( 'next' => static fn () => new JsArray(), 'return' => static fn () => null ) )
+		);
+		$loop = \SpacePress\JsIter::open( $source );
+		if ( ! $loop->step() ) {
+			throw new RuntimeException( 'Expected the iterator to yield' ); }
+		$loop->close();
+	},
+);
 $cases[]      = array(
 	'(() => { const a = [1,2]; return [a.map((v,i) => { if (i === 1) a.pop(); return v; }), a]; })()',
 	static function () {

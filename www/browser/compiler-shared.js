@@ -47,7 +47,7 @@ function startCompiler() {
       event.preventDefault();
       stop(new Error(event.message || "The compiler worker failed to start."));
     };
-    worker.onmessageerror = () => stop(new Error("Could not read the compiler response."));
+    worker.addEventListener("messageerror", () => stop(new Error("Could not read the compiler response.")));
   });
 }
 

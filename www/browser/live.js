@@ -6,19 +6,28 @@ let worker, sequence = 0;
 const waiting = new Map();
 function run(chapter, files, state) {
   if (!worker) {
-    worker = new Worker(new URL("preview-worker.js", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data: { id, error, value } }) => {
+    const active = new Worker(new URL("preview-worker.js", import.meta.url), { type: "module" });
+    worker = active;
+    active.onmessage = ({ data: { id, error, value } }) => {
+      if (worker !== active) return;
       const job = waiting.get(id);
+      if (!job) return;
       waiting.delete(id);
       if (error) job.reject(new Error(error));
       else job.resolve(value);
     };
-    worker.onerror = () => {
+    const fail = () => {
+      if (worker !== active) return;
       for (const job of waiting.values()) job.reject(new Error("Couldn’t load the preview. Try again."));
       waiting.clear();
-      worker.terminate();
+      active.terminate();
       worker = undefined;
     };
+    active.onerror = (event) => {
+      event.preventDefault();
+      fail();
+    };
+    active.addEventListener("messageerror", fail);
   }
   return new Promise((resolve, reject) => {
     const id = ++sequence;

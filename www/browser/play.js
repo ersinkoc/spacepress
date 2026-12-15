@@ -131,6 +131,13 @@ class Play extends HTMLElement {
     } catch (error) {
       if (this.isConnected && this.startToken === token) {
         this.say("failed", `Could not load the example: ${error}`);
+        const retry = el("button", { type: "button", textContent: "Retry example" });
+        retry.onclick = () => {
+          if (!this.isConnected || this.startToken !== token) return;
+          this.status.remove();
+          return this.start();
+        };
+        this.status.append(" ", retry);
       }
       return;
     }
@@ -717,7 +724,10 @@ class Play extends HTMLElement {
   }
 
   async shareEdit() {
-    const changed = Object.fromEntries(Object.entries(this.files).filter(([file, text]) => text !== this.currentExample.files[file]));
+    const files = this.files;
+    const share = this.shareRequest = {};
+    const isCurrent = () => this.files === files && this.shareRequest === share;
+    const changed = Object.fromEntries(Object.entries(files).filter(([file, text]) => text !== this.currentExample.files[file]));
     this.sharedNote.hidden = false;
     if (Object.keys(changed).length === 0) { this.sharedNote.textContent = "Nothing to share yet — edit any file first."; return; }
     this.sharedNote.textContent = "Saving share link…";
@@ -725,13 +735,18 @@ class Play extends HTMLElement {
       const response = await fetch("/wp-json/spacepress/v1/actions/share", { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ example: this.name, files: changed }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body?.error?.message ?? body?.message ?? `HTTP ${response.status}`);
+      if (!isCurrent()) return;
       const url = new URL(`/play?s=${body.data.key}`, location.href).href;
       this.keepAddress = true;
       history.replaceState(null, "", url);
       const link = el("a", { href: url, textContent: url });
       this.sharedNote.replaceChildren("Saved! Share this link to open your version: ", link);
-      navigator.clipboard?.writeText(url).then(() => this.sharedNote.append(" (copied)"), () => {});
-    } catch (error) { this.sharedNote.textContent = `Could not save share link: ${error.message}`; }
+      navigator.clipboard?.writeText(url).then(() => {
+        if (isCurrent()) this.sharedNote.append(" (copied)");
+      }, () => {});
+    } catch (error) {
+      if (isCurrent()) this.sharedNote.textContent = `Could not save share link: ${error.message}`;
+    }
   }
 
   runInWordPress() {

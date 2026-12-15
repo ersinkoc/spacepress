@@ -133,7 +133,32 @@ final class Editing {
 			$collection = null;
 		}
 		$post = $id > 0 ? get_post( $id ) : null;
-		if ( ! $post instanceof \WP_Post || in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) || ! current_user_can( 'read_post', $id ) || ! current_user_can( 'edit_post', $id ) ) {
+		return $post instanceof \WP_Post && 'auto-draft' !== $post->post_status
+			? self::record( $plugin, $viewer, $post, $collection, $destinations )
+			: null;
+	}
+
+	/** Resolve the editor's record directly, even before WordPress assigns a permalink. */
+	public static function canvas_path( \WP_Post $post, string $collection, Viewer $viewer ): ?string {
+		$plugin = Runtime::plugin();
+		$urls   = KindUrls::instance();
+		if ( null === $plugin || null !== $plugin->unavailable() || null === $urls || null === $viewer->user
+			|| null !== AgentScope::current() || null !== $plugin->schema->frontend() ) {
+			return null;
+		}
+		$plugin->app();
+		$record = self::record( $plugin, $viewer, $post, $collection, self::destinations( $plugin, $viewer ) );
+		$spec   = $plugin->schema->collection( $collection );
+		if ( empty( $record['inplace'] ) || ! isset( $spec['url'] ) || ! KindUrls::patternReadable( $spec, $viewer ) ) {
+			return null;
+		}
+		$path = $urls->path( $collection, $post, canvas: true );
+		return null !== $path && self::valid_path( $path ) && ! Feeds::owns_path( $path ) ? $path : null;
+	}
+
+	private static function record( Plugin $plugin, Viewer $viewer, \WP_Post $post, ?string $collection, array $destinations ): ?array {
+		$id = $post->ID;
+		if ( in_array( $post->post_status, array( 'trash', 'inherit' ), true ) || ! current_user_can( 'read_post', $id ) || ! current_user_can( 'edit_post', $id ) ) {
 			return null;
 		}
 		foreach ( $destinations as $entry ) {
@@ -145,8 +170,15 @@ final class Editing {
 				$spec = $plugin->schema->collection( $name );
 				if ( ( null !== $collection && $name !== $collection ) || ! ( $spec['api']['get'] ?? true ) || ! ( $spec['api']['update'] ?? true )
 					|| ! self::granted( $plugin, Register::kebab( $name ) . '-get' )
-					|| ! self::granted( $plugin, Register::kebab( $name ) . '-update' )
-					|| ! CoreAccess::covers( $name, 'read', $id, $viewer ) || ! CoreAccess::covers( $name, 'update', $id, $viewer ) ) {
+					|| ! self::granted( $plugin, Register::kebab( $name ) . '-update' ) ) {
+					return null;
+				}
+				// Add New belongs to the creator under the create rule until the first save.
+				if ( 'auto-draft' === $post->post_status ) {
+					if ( (int) $post->post_author !== $viewer->user['id'] || ! in_array( 'create', $entry['actions'], true ) ) {
+						return null;
+					}
+				} elseif ( ! CoreAccess::covers( $name, 'read', $id, $viewer ) || ! CoreAccess::covers( $name, 'update', $id, $viewer ) ) {
 					return null;
 				}
 				$collection = $name;

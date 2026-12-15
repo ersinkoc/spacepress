@@ -49,6 +49,7 @@ class Play extends HTMLElement {
   }
 
   teardown() {
+    this.invalidateShare();
     this.startToken = (this.startToken ?? 0) + 1;
     this.exampleToken = (this.exampleToken ?? 0) + 1;
     this.revision++;
@@ -340,7 +341,6 @@ class Play extends HTMLElement {
     this.previous = this.original = undefined;
     this.compiled = undefined;
     this.lastDiagnostics = this.lastLintWarnings = undefined;
-    this.sharedNote.hidden = true;
     this.clearMessages();
     this.outputTree.replaceChildren();
     this.showOutput();
@@ -376,6 +376,7 @@ class Play extends HTMLElement {
   }
 
   async loadExample(name, file) {
+    this.invalidateShare();
     const loadToken = (this.exampleToken = (this.exampleToken ?? 0) + 1);
     this.revision++;
     clearTimeout(this.pending);
@@ -541,6 +542,7 @@ class Play extends HTMLElement {
     const editor = new Editor("file", { onChange: ({ file }) => {
       if (this.editor !== editor || file.name !== this.source || this.files[file.name] === file.contents) return;
       this.files[file.name] = file.contents;
+      this.invalidateShare();
       this.requestBuild(true);
     } });
     this.detach = mountEditor(this.sourceView, editor, this.sourceBox, name, this.files[name], () => {
@@ -696,6 +698,7 @@ class Play extends HTMLElement {
       }
     }
     if (changed) {
+      this.invalidateShare();
       this.showSource();
       this.requestBuild();
     }
@@ -723,11 +726,15 @@ class Play extends HTMLElement {
     URL.revokeObjectURL(link.href);
   }
 
+  invalidateShare() {
+    this.shareRequest = undefined;
+    if (this.sharedNote) this.sharedNote.hidden = true;
+  }
+
   async shareEdit() {
-    const files = this.files;
     const share = this.shareRequest = {};
-    const isCurrent = () => this.files === files && this.shareRequest === share;
-    const changed = Object.fromEntries(Object.entries(files).filter(([file, text]) => text !== this.currentExample.files[file]));
+    const isCurrent = () => this.shareRequest === share;
+    const changed = Object.fromEntries(Object.entries(this.files).filter(([file, text]) => text !== this.currentExample.files[file]));
     this.sharedNote.hidden = false;
     if (Object.keys(changed).length === 0) { this.sharedNote.textContent = "Nothing to share yet — edit any file first."; return; }
     this.sharedNote.textContent = "Saving share link…";

@@ -1,0 +1,1 @@
+<?php return array('name' => 'collection-new', 'dependencies' => array('wp-core-data', 'wp-data'), 'moduleDependencies' => array('@spacepress-admin/schema', '@wordpress/route'), 'version' => 'c6fce70c8cd3d4499b9d');

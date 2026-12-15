@@ -20,7 +20,45 @@ test('edit the visible block, insert content, review revisions and return to the
   await mkdir(join(app, 'sp/app/about'), { recursive: true });
   await mkdir(join(app, 'sp/components'));
   await writeFile(join(app, 'spacepress.config.ts'), 'export default { name: "canvas" };');
-  await writeFile(join(app, 'sp/schema.ts'), 'export {};');
+  await writeFile(join(app, 'sp/schema.ts'), `
+    import { extend, f } from "spacepress";
+    export const posts = extend("posts", { fields: {
+      byline: f.text().optional(),
+      thumbnail: f.media({ accept: "image" }).optional(),
+      image: f.group({
+        src: f.text().optional(), alt: f.text().optional(),
+        width: f.integer().optional(), height: f.integer().optional(),
+      }).optional(),
+    } });
+  `);
+  await mkdir(join(app, 'sp/app/blog/[slug]'), { recursive: true });
+  await writeFile(join(app, 'sp/app/blog/[slug]/layout.tsx'), `
+    import { type LayoutProps, notFound } from "spacepress/app";
+    export default async function Layout({ children, params, db }: LayoutProps<"blog/[slug]">) {
+      const post = await db.posts.get({ slug: params.slug });
+      if (!post) notFound();
+      return <article>
+        <header>
+          <h1 data-sp-title="">{post.title}</h1>
+          <p>{post.byline || post.title} <time>Today</time></p>
+        </header>
+        {post.image && post.image.src
+          ? <img data-sp-image-field="image" src={post.image.src} alt={post.image.alt ?? ""} />
+          : <div data-sp-image-field="image" hidden />}
+        <div hidden data-sp-image-field="thumbnail" />
+        {children}
+      </article>;
+    }
+  `);
+  await writeFile(join(app, 'sp/app/blog/[slug]/page.tsx'), `
+    import { Content, notFound, type PageProps } from "spacepress/app";
+    export const canonical = "posts";
+    export default async function Post({ params, db }: PageProps<"blog/[slug]">) {
+      const post = await db.posts.get({ slug: params.slug });
+      if (!post) notFound();
+      return <Content value={post.content ?? ""} />;
+    }
+  `);
   await writeFile(join(app, 'sp/app/layout.tsx'), `
     import type { LayoutProps } from "spacepress/app";
     import "./page.css";
@@ -193,7 +231,7 @@ title: Grid example
   await action('Undo').first().click();
   await expect(canvas.locator('.slide')).toHaveCount(2);
   await focus.click();
-  await canvas.locator('.slide').last().evaluate((el) => el.closest('[data-block]').focus());
+  await canvas.locator('.is-root-container > [data-block]:has(.slide)').last().focus();
   await page.keyboard.press('ControlOrMeta+Shift+d');
   await expect(canvas.locator('.slide')).toHaveCount(3);
   const added = canvas.locator('.slide').last().getByText('Edited mission', { exact: true });
@@ -364,4 +402,146 @@ title: Grid example
   await expect(exit).toBeVisible();
   await exit.click();
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
+
+  const headers = { Authorization: 'Basic ' + Buffer.from(users.admin.appPassword).toString('base64') };
+  const upload = await fetch(url + '/wp-json/wp/v2/media?alt_text=New%20cover', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Disposition': 'attachment; filename="replacement.png"', 'Content-Type': 'image/png' },
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
+  });
+  assert.equal(upload.status, 201);
+  const media = await upload.json();
+  async function createPost(data) {
+    const created = await fetch(url + '/wp-json/wp/v2/posts', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    assert.equal(created.status, 201);
+    return created.json();
+  }
+  async function pickImage(editor) {
+    const library = editor.getByRole('dialog', { name: 'Media Library' });
+    await library.getByRole('option', { name: /replacement/i }).click();
+    await library.getByRole('button', { name: 'Select', exact: true }).click();
+  }
+
+  await t.test('edit the post title and cover in the layout without changing the body', async () => {
+    const meta = { byline: 'Editor', image: { src: '/wp-includes/images/blank.gif', alt: 'Original cover', width: 40, height: 20 } };
+    const body = '<!-- wp:paragraph -->\n<p>Article body</p>\n<!-- /wp:paragraph -->';
+    const post = await createPost({ title: 'Field notes', slug: 'field-notes', status: 'publish', content: body, meta });
+    await page.goto(url + '/blog/field-notes/');
+    await expect(page.getByAltText('Original cover')).toBeVisible();
+    await edit.click();
+    const title = canvas.locator('h1');
+    await expect(canvas.locator('time')).toHaveText('Today', { timeout: 30000 });
+    await expect(canvas.getByText('Editor Today')).toBeVisible();
+    await expect(canvas.locator('header a')).not.toHaveAttribute('href');
+    await expect(canvas.locator('footer')).toHaveText('Site footer');
+    await expect(title).toHaveText('Field notes');
+    await expect(title).toHaveAttribute('contenteditable', 'true');
+    const replace = canvas.getByRole('button', { name: 'Replace image' });
+    await expect(replace).toBeVisible();
+    await expect(canvas.locator('h1, time, img, .is-root-container p')).toHaveText(['Field notes', 'Today', '', 'Article body']);
+    await title.fill('Updated notes');
+    // At phone widths the full editor must still receive clicks above the list view.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await replace.click();
+    await pickImage(host);
+    await expect(canvas.locator('img')).toHaveAttribute('src', media.source_url);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await canvas.getByRole('button', { name: 'Add image' }).click();
+    await pickImage(host);
+    await expect(replace.getByAltText('New cover')).toHaveCount(2);
+    await action('Save').first().click();
+    await host.getByText('updated.', { exact: false }).first().waitFor();
+    await styles.click();
+    await expect(replace).toHaveCount(0);
+    await styles.click();
+    await expect(replace.getByAltText('New cover').first()).toHaveAttribute('src', media.source_url);
+    await nav.getByRole('button', { name: 'Back to page' }).click();
+    await expect(page.locator('h1')).toHaveText('Updated notes');
+    await expect(page.getByAltText('New cover')).toHaveAttribute('src', media.source_url);
+    const saved = await fetch(url + '/wp-json/wp/v2/posts/' + post.id + '?context=edit', { headers });
+    assert.equal(saved.status, 200);
+    const record = await saved.json();
+    assert.deepEqual(record.meta.image, { src: media.source_url, alt: 'New cover', width: 1, height: 1 });
+    assert.equal(record.meta.thumbnail, media.id);
+    assert.equal(record.meta.byline, meta.byline);
+    assert.equal(record.content.raw, post.content.raw);
+  });
+
+  await t.test('a slugless draft uses its own post layout before publication', async () => {
+    const post = await createPost({
+      title: 'New field notes', status: 'draft', meta: { byline: 'Draft author' },
+      content: '<!-- wp:paragraph -->\n<p>Draft body</p>\n<!-- /wp:paragraph -->',
+    });
+    assert.equal(post.slug, '');
+    await page.goto(url + '/wp-admin/new/collections/posts/' + post.id);
+    const editor = page.frameLocator('iframe[name="editor-canvas"]');
+    await expect(editor.locator('header a')).toHaveText('Site navigation', { timeout: 30000 });
+    await expect(editor.getByText('Draft author Today')).toBeVisible();
+    await expect(editor.locator('footer')).toHaveText('Site footer');
+    await expect(editor.locator('h1')).toHaveText('New field notes');
+    const title = editor.getByRole('textbox', { name: 'Add title', exact: true });
+    await title.fill('Unpublished notes');
+    await editor.getByText('Draft body', { exact: true }).fill('Unpublished body');
+    await editor.getByRole('button', { name: 'Add image' }).first().click();
+    await pickImage(page);
+    await expect(editor.getByAltText('New cover')).toHaveAttribute('src', media.source_url);
+    const saved = page.waitForResponse(response =>
+      new URL(response.url()).pathname.endsWith('/wp/v2/posts/' + post.id) &&
+      ['POST', 'PUT'].includes(response.request().method()));
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    assert.equal((await saved).status(), 200);
+    const postUrl = url + '/wp-json/wp/v2/posts/' + post.id;
+    const persisted = await fetch(postUrl + '?context=edit', { headers });
+    assert.equal(persisted.status, 200);
+    const record = await persisted.json();
+    assert.equal(record.status, 'draft');
+    assert.equal(record.title.raw, 'Unpublished notes');
+    assert.match(record.content.raw, /Unpublished body/);
+    assert.equal(record.meta.image.src, media.source_url);
+    assert.equal(record.meta.byline, 'Draft author');
+    assert.equal((await fetch(postUrl)).status, 404);
+    assert.equal((await fetch(url + '/wp-json/spacepress-admin/v1/page-canvas/' + post.id)).status, 401);
+  });
+
+  await t.test('a draft sharing a slug with a published post keeps its own byline', async () => {
+    // Core's REST endpoint suffixes duplicate slugs even on drafts. The collection API lets WordPress keep one.
+    const created = await fetch(url + '/wp-json/spacepress/v1/posts', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Private notes', slug: 'field-notes', status: 'draft', byline: 'Another author' }),
+    });
+    assert.equal(created.status, 201);
+    const { data: draft } = await created.json();
+    assert.equal(draft.slug, 'field-notes');
+    assert.equal(draft.status, 'draft');
+    await page.goto(url + '/wp-admin/new/collections/posts/' + draft.id);
+    const editor = page.frameLocator('iframe[name="editor-canvas"]');
+    await expect(editor.getByText('Another author Today')).toBeVisible({ timeout: 30000 });
+    await expect(editor.locator('h1')).toHaveText('Private notes');
+    const published = await fetch(url + '/blog/field-notes/', { redirect: 'manual' });
+    assert.equal(published.status, 200);
+    const html = await published.text();
+    assert.match(html, /Updated notes/);
+    assert.doesNotMatch(html, /Another author|Private notes/);
+  });
+
+  await t.test('New Post opens a blank Gutenberg title and cover inside the post layout', async () => {
+    await page.goto(url + '/wp-admin/new/collections/posts');
+    await page.getByRole('button', { name: 'New Post', exact: true }).click();
+    const editor = page.frameLocator('iframe[name="editor-canvas"]');
+    await expect(editor.locator('header a')).toHaveText('Site navigation', { timeout: 30000 });
+    const title = editor.getByRole('textbox', { name: 'Add title', exact: true });
+    await expect(title).toHaveText('');
+    await expect(title).toBeEditable();
+    await expect(editor.getByRole('button', { name: 'Add image' }).first()).toBeVisible();
+    await expect(editor.locator('footer')).toHaveText('Site footer');
+    const styles = await editor.locator('head link[rel="stylesheet"][href*="spacepress-app-"]').first().elementHandle();
+    await title.fill('First save');
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(editor.getByText('First save Today')).toBeVisible({ timeout: 15000 });
+    await expect(title).toHaveText('First save');
+    assert.equal(await styles.evaluate(sheet => sheet.isConnected), true, 'the saved layout keeps its loaded stylesheet');
+  });
 });

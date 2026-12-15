@@ -39,6 +39,7 @@ function startCompiler() {
       if (data.ready) return resolve({ compile });
       if (data.id === undefined) return stop(new Error(data.error));
       const job = pending.get(data.id);
+      if (!job) return;
       pending.delete(data.id);
       if (data.error) job.reject(new Error(data.error));
       else job.resolve(data.result);

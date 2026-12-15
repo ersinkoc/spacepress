@@ -8,6 +8,8 @@
 	"license": "GPL-2.0-or-later",
 	"dependencies": {
 		"@spacepress-admin/schema": "workspace:*",
+		"@wordpress/core-data": "catalog:",
+		"@wordpress/data": "catalog:",
 		"@wordpress/route": "catalog:"
 	}
 }

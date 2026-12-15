@@ -296,11 +296,13 @@ final class JsTypedArray {
 	}
 
 	/** indexOf/lastIndexOf/includes with a numeric search value (strict equality, NaN only for includes). */
-	public function search( string $method, mixed $value, mixed $from ): int|bool {
+	public function search( string $method, mixed $value, mixed ...$from ): int|bool {
 		$length = $this->length;
+		if ( 0 === $length ) {
+			return 'includes' === $method ? false : -1; }
 		if ( 'lastIndexOf' === $method ) {
-			$k = JsUndefined::Value === $from ? $length - 1 : Js::toInteger( Js::toNumber( $from ) );
-			$k = $k < 0 ? $length + $k : min( $k, $length - 1 );
+			$k = array() === $from ? $length - 1 : Js::toInteger( Js::toNumber( $from[0] ) );
+			$k = $k < 0 ? max( -1, $length + $k ) : min( $k, $length - 1 );
 			if ( ! is_int( $value ) && ! is_float( $value ) ) {
 				return -1; }
 			for ( $i = (int) $k; $i >= 0; $i-- ) {
@@ -309,13 +311,13 @@ final class JsTypedArray {
 			}
 			return -1;
 		}
-		$k   = Js::toInteger( Js::toNumber( JsUndefined::Value === $from ? 0 : $from ) );
+		$k   = array() === $from ? 0 : Js::toInteger( Js::toNumber( $from[0] ) );
 		$k   = $k < 0 ? max( $length + $k, 0 ) : $k;
 		$nan = 'includes' === $method && is_float( $value ) && is_nan( $value );
-		if ( ! is_int( $value ) && ! is_float( $value ) ) {
+		if ( $k >= $length || ( ! is_int( $value ) && ! is_float( $value ) ) ) {
 			return 'includes' === $method ? false : -1; }
 		if ( ( 'Uint8Array' === $this->kind || 'Uint8ClampedArray' === $this->kind ) && ! $nan ) {
-			if ( ! is_int( $value ) && ! ( is_float( $value ) && floor( $value ) === $value ) || $value < 0 || $value > 255 || $k >= $length ) {
+			if ( ! is_int( $value ) && ! ( is_float( $value ) && floor( $value ) === $value ) || $value < 0 || $value > 255 ) {
 				return 'includes' === $method ? false : -1;
 			}
 			$hit   = strpos( $this->buffer->bytes, chr( (int) $value ), $this->offset + (int) $k );
@@ -355,7 +357,7 @@ final class JsTypedArray {
 			case 'indexOf':
 			case 'lastIndexOf':
 			case 'includes':
-				return $this->search( $name, $get( 0 ), count( $a ) < 2 && 'lastIndexOf' === $name ? JsUndefined::Value : $get( 1 ) );
+				return $this->search( $name, $get( 0 ), ...array_slice( $a, 1, 1 ) );
 			case 'at':
 				$i = Js::toInteger( Js::toNumber( $get( 0 ) ) );
 				$i = $i < 0 ? $this->length + $i : $i;

@@ -200,3 +200,11 @@ export function nullTypedArrayArguments() {
   const b = new ArrayBuffer(3);
   return [new Uint8Array(b, 1, null).length, new Uint16Array(b, 0, null).length, caught(() => Uint8Array.from([1], null))].join(",");
 }
+
+export function typedSearchBounds() {
+  const values = Uint16Array.of(7, 7);
+  const empty = new Uint16Array();
+  const from = { valueOf() { throw new TypeError("unexpected conversion"); } };
+  return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
+    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from)].join(",");
+}

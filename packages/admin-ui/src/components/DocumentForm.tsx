@@ -106,6 +106,7 @@ export function DocumentForm({
     role: client.role,
   });
   const dirty = Object.keys(changes).length > 0;
+  const useRecordRevision = Boolean(collection) && !("_rev" in fields);
   const canSchedule = fields.status?.system && fields.publishedAt?.system;
   const scheduleError = useCallback(
     (row: Row, patch: Row) => {
@@ -175,6 +176,12 @@ export function DocumentForm({
     setError("");
     setSaved(false);
     const submitted = { ...changesRef.current };
+    // A background read can replace initial while this draft is open. Only a
+    // successful save advances the revision that these changes are based on.
+    const revision = valuesRef.current._rev;
+    if (editingRef.current && useRecordRevision && typeof revision === "string") {
+      submitted._rev = revision;
+    }
     const payload = editingRef.current ? submitted : { ...valuesRef.current };
     try {
       const result = await submitRef.current(payload);
@@ -201,7 +208,7 @@ export function DocumentForm({
       saving.current = false;
       setBusy(false);
     }
-  }, [scheduleError]);
+  }, [scheduleError, useRecordRevision]);
 
   useClientLayoutEffect(() => {
     onChangeStateRef.current?.({

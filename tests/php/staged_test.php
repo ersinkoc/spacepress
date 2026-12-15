@@ -13,6 +13,8 @@ declare(strict_types=1);
 use SpacePress\App;
 use SpacePress\HttpError;
 use SpacePress\Viewer;
+use SpacePress\Wp\Connection;
+use SpacePress\Wp\DbError;
 use SpacePress\Wp\Facade;
 use SpacePress\Wp\Staged;
 
@@ -98,16 +100,20 @@ putenv( 'SP_HOOK_SECRET=whsec_test' );
 $functions = file_get_contents( dirname( __DIR__ ) . '/fixtures/blog/functions.php' ) . <<<'PHP'
 
 /** Every update of a post leaves one comment naming the change and who made it. */
-/** Editors only; and a rule that is handed `bio: "boom"` throws, as a buggy rule might. */
+/** Requires a proposed bio. A rule handed `bio: "boom"` throws, as a buggy rule might. */
 function riddles__access__update(\SpacePress\JsObject $ctx)
 {
     $data = \SpacePress\Js::prop($ctx, 'data');
+    if ($data !== null && \SpacePress\Js::prop($data, 'bio') === 'Scheduled' && doing_action('publish_future_post')) {
+        throw new \SpacePress\Wp\DbError('Lock timeout checking the update rule', 1205);
+    }
     if ($data !== null && \SpacePress\Js::prop($data, 'bio') === 'boom') {
         throw new \RuntimeException('the rule could not read this data');
     }
     $user = \SpacePress\Js::prop($ctx, 'user');
 
-    return $user !== null && in_array(\SpacePress\Js::prop($user, 'role'), ['editor', 'admin'], true);
+    return $data !== null && is_string(\SpacePress\Js::prop($data, 'bio'))
+        && $user !== null && in_array(\SpacePress\Js::prop($user, 'role'), ['editor', 'admin'], true);
 }
 
 function posts__afterUpdate(\SpacePress\JsObject $ctx)
@@ -117,6 +123,9 @@ function posts__afterUpdate(\SpacePress\JsObject $ctx)
     $user = \SpacePress\Js::prop($ctx, 'user');
     \SpacePress\db()->insert('comments', ['postId' => $row->p['id'], 'name' => 'afterUpdate',
         'body' => $previous->p['title'] . ' -> ' . $row->p['title'] . ' by ' . ($user === null ? 'nobody' : \SpacePress\Js::prop($user, 'name'))]);
+    if (isset($GLOBALS['staged_update_errno'])) {
+        throw new \SpacePress\Wp\DbError('Database failure during promotion', $GLOBALS['staged_update_errno']);
+    }
 }
 PHP;
 $site      = wpSite(
@@ -535,23 +544,64 @@ isProblem( 'a link lives a day at most', api( 'POST', "/posts/$pid/staged/previe
 
 isProblem( 'a scheduled promote needs a future time', api( 'POST', "/posts/$pid/staged/promote", array( 'at' => '2001-01-01T00:00:00Z' ), 'admin' ), 422, 'invalid_input', '/at' );
 isProblem( 'a scheduler who could not promote now is refused', api( 'POST', "/posts/$pid/staged/promote", array( 'at' => '2099-01-01T00:00:00Z' ), 'ed' ), 403, 'forbidden', '/memo' );
+$same = array( 'authorId' => $profile['id'], 'excerpt' => 'Staged excerpt' );
+api( 'PATCH', "/posts/$pid/staged", $same, 'admin' );
+$unscheduled   = get_post_meta( $staged['id'] );
 $at            = gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7200 );
+$refuse_event = static fn ( $pre, $event ) => 'publish_future_post' === $event->hook ? false : $pre;
+add_filter( 'pre_schedule_event', $refuse_event, 10, 2 );
+try {
+	isProblem( 'a refused cron event fails the schedule request', api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at ), 'admin' ), 503, 'unavailable' );
+} finally {
+	remove_filter( 'pre_schedule_event', $refuse_event );
+}
+eq( 'a failed enqueue leaves no promotion time', api( 'GET', "/posts/$pid/staged", as: 'admin' )[1]['promoteAt'], null );
 [, $scheduled] = api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at ), 'admin' );
 eq( 'an admin schedules the promote', array( $scheduled['promoteAt'], wp_next_scheduled( 'publish_future_post', array( $staged['id'] ) ) ), array( $at, strtotime( $at ) ) );
 eq( 'scheduling changed nothing live', $db->findFirst( 'posts', array( 'where' => array( 'id' => $pid ) ) )['title'], 'Live title' );
-api( 'PATCH', "/posts/$pid/staged", array( 'excerpt' => 'Staged excerpt, again' ), 'ed' );
-eq( 'staging more keeps the schedule and its cron event', array( api( 'GET', "/posts/$pid/staged", as: 'ed' )[1]['promoteAt'], wp_next_scheduled( 'publish_future_post', array( $staged['id'] ) ) ), array( $at, strtotime( $at ) ) );
+[, $unchanged] = api( 'PATCH', "/posts/$pid/staged", $same, 'admin' );
+eq( 'saving the same content keeps the reviewed version and its schedule', array( $unchanged['_rev'], $unchanged['promoteAt'] ), array( $scheduled['_rev'], $at ) );
 do_action( 'publish_future_post', $staged['id'] );
 eq( 'the cron event before its time promotes nothing', array( $db->findFirst( 'posts', array( 'where' => array( 'id' => $pid ) ) )['title'], $staged_posts( $pid ) ), array( 'Live title', array( $staged['id'] ) ) );
+
+// Cron may have read the revision and its metadata just before another request saved a change.
+$pending = get_post( $scheduled['id'] );
+$cached  = get_post_meta( $pending->ID );
+wp_cache_set( $pending->ID, $unscheduled, 'post_meta' ); // Editor loaded the draft before it was scheduled.
+[, $staged] = api( 'PATCH', "/posts/$pid/staged", array( 'excerpt' => 'Staged excerpt, again' ), 'ed' );
+eq( 'editing scheduled content clears the schedule and its cron event', array( $staged['promoteAt'], wp_next_scheduled( 'publish_future_post', array( $pending->ID ) ) ), array( null, false ) );
+eq( 'the reviewed version stays in history', api( 'GET', "/posts/$pid/revisions/{$pending->ID}", as: 'admin' )[1]['excerpt'], 'Staged excerpt' );
+eq( 'the old preview cannot show the newer edit', Staged::previewed( 'posts', $pid, $link['token'] ), null );
+wp_cache_set( $pending->ID, $cached, 'post_meta' );
+putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', strtotime( $at ) + 1 ) );
+Staged::due( $pending );
+putenv( 'SP_NOW' );
+wp_cache_delete( $pending->ID, 'post_meta' );
+eq( 'the stale cron event cannot publish the new edit', array( $db->findFirst( 'posts', array( 'where' => array( 'id' => $pid ) ) )['title'], $staged_posts( $pid ) ), array( 'Live title', array( $staged['id'] ) ) );
+isProblem( 'scheduling from the previous review fails', api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at, '_rev' => $scheduled['_rev'] ), 'admin' ), 409, 'stale_revision', '/_rev' );
+[, $rescheduled] = api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at, '_rev' => $staged['_rev'] ), 'admin' );
+eq( 'reviewing the new version allows a fresh schedule', wp_next_scheduled( 'publish_future_post', array( $rescheduled['id'] ) ), strtotime( $at ) );
+[, $link]     = api( 'POST', "/posts/$pid/staged/preview", as: 'ed' );
+$cached       = get_post_meta( $rescheduled['id'] );
 [, $cancelled] = api( 'POST', "/posts/$pid/staged/promote", array( 'at' => null ), 'ed' );
 eq( '`at: null` cancels the schedule and its cron event', array( $cancelled['promoteAt'], wp_next_scheduled( 'publish_future_post', array( $staged['id'] ) ) ), array( null, false ) );
 
+wp_cache_set( $rescheduled['id'], $cached, 'post_meta' );
+putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', strtotime( $at ) + 1 ) );
+do_action( 'publish_future_post', $rescheduled['id'] );
+putenv( 'SP_NOW' );
+eq( 'cron rechecks a cancelled schedule even when it cached the same revision', $staged_posts( $pid ), array( $rescheduled['id'] ) );
+
 // A scheduled promote runs as its scheduler, under the rules as they are when it runs.
-api( 'PATCH', "/posts/{$other['id']}/staged", array( 'title' => 'Scheduled by Alice' ), 'admin' );
+[, $draft] = api( 'PATCH', "/posts/{$other['id']}/staged", array( 'title' => 'Scheduled by Alice' ), 'admin' );
+$before_schedule = get_post_meta( $draft['id'] );
 $db->update( 'posts', array( 'authorId' => $profile['id'] ), array( 'id' => $other['id'] ) );
 [, $hers] = api( 'POST', "/posts/{$other['id']}/staged/promote", array( 'at' => $at ), 'alice' );
 $db->update( 'posts', array( 'authorId' => null ), array( 'id' => $other['id'] ) ); // the post is no longer hers
 putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7201 ) );
+// Core consumes the event before dispatch. A cached draft must not hide a due schedule.
+wp_unschedule_event( strtotime( $at ), 'publish_future_post', array( $hers['id'] ) );
+wp_cache_set( $hers['id'], $before_schedule, 'post_meta' );
 do_action( 'publish_future_post', $hers['id'] );
 putenv( 'SP_NOW' );
 [, $stuck] = api( 'GET', "/posts/{$other['id']}/staged", as: 'ed' );
@@ -633,7 +683,94 @@ check( '… and find it by its new text', str_contains( $live['api search'], 'St
 api( 'PATCH', "/posts/$pid/staged", array( 'title' => 'Promoted by cron' ), 'ed' );
 [, $due] = api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at ), 'ed' );
 putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7201 ) );
-do_action( 'publish_future_post', $due['id'] );
+// WordPress consumes each one-shot event before dispatch.
+$dispatch = static function () use ( $due ): void {
+	$args = array( $due['id'] );
+	$next = wp_next_scheduled( 'publish_future_post', $args );
+	if ( false !== $next ) {
+		wp_unschedule_event( $next, 'publish_future_post', $args );
+	}
+	do_action( 'publish_future_post', $due['id'] );
+};
+Connection::$observer = static function ( string $sql ): void {
+	if ( str_ends_with( $sql, ' FOR UPDATE' ) ) {
+		throw new DbError( 'Lock wait timeout exceeded', 1205 );
+	}
+};
+try {
+	$dispatch();
+} finally {
+	Connection::$observer = null;
+}
+$retry = wp_next_scheduled( 'publish_future_post', array( $due['id'] ) );
+eq( 'the retry is queued for the same unpromoted revision', array( is_int( $retry ), $staged_posts( $pid ) ), array( true, array( $due['id'] ) ) );
+// A database failure inside the promotion must roll the update back before the next attempt.
+$fail_update = static function ( int $errno ) use ( $dispatch, $pid ): array {
+	$GLOBALS['staged_update_errno'] = $errno;
+	try {
+		$dispatch();
+	} finally {
+		unset( $GLOBALS['staged_update_errno'] );
+	}
+	return api( 'GET', "/posts/$pid/staged", as: 'ed' )[1];
+};
+$duplicate_key = $fail_update( 1062 );
+eq( 'a duplicate key ends the schedule with an error', array( $duplicate_key['promoteAt'], $duplicate_key['error']['code'] ?? null, wp_next_scheduled( 'publish_future_post', array( $due['id'] ) ) ), array( null, 'internal', false ) );
+putenv( 'SP_NOW' );
+api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at ), 'ed' );
+putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7201 ) );
+// A vetoed retry must identify the affected revision without writing to an unlocked draft.
+add_filter( 'pre_schedule_event', $refuse_event, 10, 2 );
+try {
+	$waiting = $fail_update( 1205 );
+} finally {
+	remove_filter( 'pre_schedule_event', $refuse_event );
+}
+eq(
+	'a rejected retry is logged and preserves the reviewed draft',
+	array( $waiting['promoteAt'], wp_next_scheduled( 'publish_future_post', array( $due['id'] ) ), str_contains( $site->debugLog(), 'could not schedule promotion for revision ' . $due['id'] ) ),
+	array( $at, false, true )
+);
+putenv( 'SP_NOW' );
+api( 'POST', "/posts/$pid/staged/promote", array( 'at' => $at ), 'ed' );
+putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7201 ) );
+$waiting = $fail_update( 1213 );
+$retry   = wp_next_scheduled( 'publish_future_post', array( $due['id'] ) );
+eq( 'a deadlock during the update preserves the schedule and queues a retry', array( $waiting['promoteAt'], is_int( $retry ), get_post( $pid )->post_title ), array( $at, true, 'Staged title' ) );
+// Simulate wpdb replacing the transaction's primary handle just before commit.
+$disconnect = static function () use ( $site ): void {
+	$connection = $site->connection();
+	$connection->beforeCommit(
+		static function () use ( $connection ): void {
+			( new ReflectionProperty( Connection::class, 'handle' ) )->setValue( $connection, new stdClass() );
+		}
+	);
+};
+add_action( 'rest_insert_sp_posts', $disconnect );
+try {
+	$dispatch();
+} finally {
+	remove_action( 'rest_insert_sp_posts', $disconnect );
+}
+$retry = wp_next_scheduled( 'publish_future_post', array( $due['id'] ) );
+eq( 'a lost primary at commit rolls back and requeues the original revision', array( get_post( $pid )->post_title, $staged_posts( $pid ), is_int( $retry ), get_current_user_id() ), array( 'Staged title', array( $due['id'] ), true, 0 ) );
+// A failed delivery cannot undo publication or prevent later callbacks from running.
+$delivered = null;
+$delivery = static function () use ( &$delivered, $site ): void {
+	\SpacePress\Extensions::afterCommit( static fn () => throw new RuntimeException( 'Delivery failed' ) );
+	\SpacePress\Extensions::afterCommit(
+		static function () use ( &$delivered, $site ): void {
+			$delivered = array( get_current_user_id(), $site->connection()->inTransaction() );
+		}
+	);
+};
+add_action( 'rest_insert_sp_posts', $delivery );
+try {
+	$dispatch();
+} finally {
+	remove_action( 'rest_insert_sp_posts', $delivery );
+}
+eq( 'later deliveries run as the scheduler after commit without requeuing publication', array( $delivered, wp_next_scheduled( 'publish_future_post', array( $due['id'] ) ) ), array( array( $users['ed']['id'], false ), false ) );
 putenv( 'SP_NOW' );
 eq( 'a due scheduled promote makes the staged version live', array( $db->findFirst( 'posts', array( 'where' => array( 'id' => $pid ) ) )['title'], $staged_posts( $pid ), get_current_user_id() ), array( 'Promoted by cron', array(), 0 ) );
 eq( '… as an update by its scheduler, hooks included', array_slice( $notes( $pid ), -1 ), array( 'Staged title -> Promoted by cron by ' . $users['ed']['name'] ) );
@@ -1097,8 +1234,11 @@ $item_token     = api( 'GET', "/posts/$rev", as: 'ed' )[1]['_rev'];
 );
 eq( 'with nothing staged, the item\'s own _rev starts a stage', array( $code, is_string( $first['_rev'] ?? null ) ), array( 200, true ) );
 eq( 'staging leaves the item\'s _rev as it was, for every reader', array( api( 'GET', "/posts/$rev", as: 'ed' )[1]['_rev'], api( 'GET', "/posts/$rev" )[1]['_rev'] ), array( $item_token, $item_token ) );
+[, $reviewed] = api( 'POST', "/posts/$rev/staged/promote", array( 'at' => $at ), 'ed' );
+eq( 'the first edit is scheduled', $reviewed['promoteAt'], $at );
 [$code, $second] = api( 'PATCH', "/posts/$rev/staged", array( 'excerpt' => 'staged two' ), 'admin' );
-eq( '… but the staged _rev moves when someone else stages', array( $code, ( $second['_rev'] ?? null ) !== $first['_rev'] ), array( 200, true ) );
+eq( 'replacing a scheduled draft leaves the live revision unchanged', api( 'GET', "/posts/$rev", as: 'ed' )[1]['_rev'], $item_token );
+eq( 'the staged _rev moves when someone else stages', array( $code, ( $second['_rev'] ?? null ) !== $first['_rev'] ), array( 200, true ) );
 [$code, $conflict] = api( 'POST', "/posts/$rev/staged/promote", array( '_rev' => $first['_rev'] ), 'ed' );
 eq( 'a promote with the staged _rev of an older read is refused, saying the staged version changed', array( $code, $conflict['code'] ?? null, $conflict['changed']['staged'] ?? null ), array( 409, 'stale_revision', true ) );
 eq( '… and promotes nothing', $db->findFirst( 'posts', array( 'where' => array( 'id' => $rev ) ) )['excerpt'], 'four' );
@@ -1254,10 +1394,13 @@ $at                 = gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7200 );
 eq( 'an anonymous caller schedules a promote of what it staged', array( $code, $scheduled['promoteAt'] ?? null ), array( 200, $at ) );
 $rid = $staged_posts( $guest )[0];
 eq( '… recorded as anonymous, never as the trusted CLI', json_decode( (string) get_post_meta( $rid, Staged::META, true ), true )['promoteBy'] ?? null, 'anonymous' );
-// Before it runs, trusted code stages the admin-only field into the same version. The anonymous
-// promote must refuse it rather than make it live with the system's authority.
+// Trusted edits must also cancel the schedule. Simulate an older installation that kept it
+// when the trusted CLI added an admin-only field, to exercise the scheduler's field rules.
 $site->cli( 'staged', 'stage', 'guestbook', (string) $guest, '{"mood":"furious"}' );
-eq( '… the schedule survives the trusted stage', json_decode( (string) get_post_meta( $rid, Staged::META, true ), true )['promoteBy'] ?? null, 'anonymous' );
+$rid  = $staged_posts( $guest )[0];
+$meta = json_decode( (string) get_post_meta( $rid, Staged::META, true ), true );
+eq( 'a CLI edit also clears the schedule and its actor', array( $meta['promoteAt'] ?? null, $meta['promoteBy'] ?? null ), array( null, null ) );
+update_metadata( 'post', $rid, Staged::META, wp_slash( json_encode( $meta + array( 'promoteAt' => $at, 'promoteBy' => 'anonymous' ) ) ) );
 $due = static function () use ( $rid ): void {
 	putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', time() + 7201 ) );
 	do_action( 'publish_future_post', $rid );
@@ -1374,6 +1517,60 @@ eq(
 	array( $plain[0], $plain[1]['code'] ?? null )
 );
 eq( '… which is the 404', $with_throw[0], 404 );
+
+// An editor may update this row only when the rule receives the proposed bio.
+$path = "/riddles/$riddle/staged";
+[, $reviewed] = api( 'PATCH', $path, array( 'bio' => 'First' ), 'ed' );
+[, $changed] = api( 'PATCH', $path, array( 'bio' => 'Second' ), 'admin' );
+$stale = array( '_rev' => $reviewed['_rev'] );
+// Change the row between the snapshot and the lock. The transaction rolls this update back.
+$change_at_lock = static function ( string $sql ) use ( $riddle ): void {
+	if ( str_ends_with( $sql, ' FOR UPDATE' ) ) {
+		Connection::$observer = null;
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_title' => 'Changed while opening' ), array( 'ID' => $riddle ) );
+	}
+};
+try {
+	Connection::$observer = static function ( string $sql ): void {
+		if ( str_ends_with( $sql, ' FOR UPDATE' ) ) {
+			throw new DbError( 'A denied caller attempted to lock the row', 1205 );
+		}
+	};
+	isProblem( 'a reader is denied before taking a lock', api( 'POST', "$path/promote", $stale, 'sub' ), 404, 'not_found' );
+	Connection::$observer = $change_at_lock;
+	isProblem( 'an authorized editor sees the concurrent change', api( 'POST', "$path/promote", $stale, 'ed' ), 409, 'conflict' );
+} finally {
+	Connection::$observer = null;
+}
+isProblem( 'a reader cannot probe the revision', api( 'POST', "$path/promote", $stale, 'sub' ), 404, 'not_found' );
+isProblem( 'a data-dependent update rule still checks the schedule token', api( 'POST', "$path/promote", $stale + array( 'at' => $at ), 'ed' ), 409, 'stale_revision', '/_rev' );
+isProblem( '… and the promote token', api( 'POST', "$path/promote", $stale, 'ed' ), 409, 'stale_revision', '/_rev' );
+isProblem( '… and the discard token', api( 'DELETE', $path, as: 'ed', query: $stale ), 409, 'stale_revision', '/_rev' );
+eq( 'the current review still promotes the latest bio', api( 'POST', "$path/promote", array( '_rev' => $changed['_rev'] ), 'ed' )[1]['bio'] ?? null, 'Second' );
+
+// A timeout evaluating the scheduler's update rule is not a permanent denial.
+api( 'PATCH', $path, array( 'bio' => 'Scheduled' ), 'ed' );
+[, $pending_rule] = api( 'POST', "$path/promote", array( 'at' => $at ), 'ed' );
+$rule_args = array( $pending_rule['id'] );
+wp_unschedule_event( strtotime( $at ), 'publish_future_post', $rule_args );
+putenv( 'SP_NOW=' . gmdate( 'Y-m-d\TH:i:s.000\Z', strtotime( $at ) + 1 ) );
+do_action( 'publish_future_post', $pending_rule['id'] );
+putenv( 'SP_NOW' );
+[, $pending_rule] = api( 'GET', $path, as: 'ed' );
+eq( 'cron retries a lock conflict in the access rule', array( $pending_rule['promoteAt'], $pending_rule['error'] ?? null, is_int( wp_next_scheduled( 'publish_future_post', $rule_args ) ) ), array( $at, null, true ) );
+
+// A superseded draft was never live. Its hidden values still require write permission.
+$archive_id = $db->insert( 'posts', array( 'title' => 'Original', 'slug' => 'review-history', 'memo' => 'Live' ), true )[0]['id'];
+$archive_path = "/posts/$archive_id";
+api( 'PATCH', "$archive_path/staged", array( 'title' => 'Reviewed', 'memo' => 'Private' ), 'admin' );
+[, $snapshot] = api( 'POST', "$archive_path/staged/promote", array( 'at' => $at ), 'admin' );
+api( 'PATCH', "$archive_path/staged", array( 'memo' => 'Withdrawn' ), 'admin' );
+$restore = "$archive_path/revisions/{$snapshot['id']}/restore";
+isProblem( 'a restore cannot bypass the staged field rule', api( 'POST', $restore, as: 'ed' ), 403, 'forbidden', '/memo' );
+$unchanged = api( 'GET', $archive_path, as: 'admin' )[1];
+eq( 'the refused restore leaves both fields untouched', array( $unchanged['title'], $unchanged['memo'] ), array( 'Original', 'Live' ) );
+eq( 'an authorized admin can still restore the historical snapshot', api( 'POST', $restore, as: 'admin' )[1]['memo'] ?? null, 'Private' );
 
 // 5. A promote fires the REST hooks an API update fires.
 $rest_seen = array();

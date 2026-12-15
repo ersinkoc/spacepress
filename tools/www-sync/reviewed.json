@@ -91,9 +91,9 @@
   },
   "content/docs/operations/cli-and-deploy.md": {
     "uid": "zr_3f4039830d3c09ef98d3",
-    "before": "sha256:b56ff8bdec8c15334e05f1fd6edec3e00bc7f57444882c9e96a176a9cd8a2bd6",
-    "after": "sha256:7efd802310f2c9abf09d048521066930a7f36cd1b95d2549b75390edfd9f0a48",
-    "source": "sha256:774124acfbd5626ea78eb3ff58cbc874a444626d429fbd64487cd65d74045f0c"
+    "before": "sha256:7efd802310f2c9abf09d048521066930a7f36cd1b95d2549b75390edfd9f0a48",
+    "after": "sha256:09eab33fc2f6057f9e30732743a305e443cafd8427a04744bf99ab49b6613b70",
+    "source": "sha256:f42bd23358a6ef13dafb1f40126cf17d2deeb534c40838d922c5fb76c753d279"
   },
   "content/docs/operations/deploy-self-hosted.md": {
     "uid": "zr_41c9d0b1a28e7f34c004",

@@ -78,6 +78,25 @@ export async function combinators() {
     log.push(error.name + ":" + error.message);
   }
   try { await Promise.reject("plain"); } catch (value) { log.push("non-error:" + typeof value + ":" + value); }
+  class Thenable {
+    get then() {
+      log.push("lookup");
+      return resolve => { log.push("settle thenable"); resolve(10); };
+    }
+  }
+  function* iterable(throwOnSecond) {
+    log.push("first item");
+    yield new Thenable();
+    log.push("second item");
+    if (throwOnSecond) throw new RangeError("iterator failed");
+    yield 11;
+  }
+  log.push((await Promise.all(iterable(false))).join(","));
+  try {
+    await Promise.race(iterable(true));
+  } catch (error) {
+    log.push(error.name);
+  }
   return log;
 }
 

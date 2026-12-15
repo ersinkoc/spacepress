@@ -252,12 +252,6 @@ final class JsPromise {
 	/** PerformPromiseAll / AllSettled / Any. Each element goes through Promise.resolve, then `then`. */
 	private static function combine( string $method, mixed $iterable ): self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP parameter name.
 		$result = new self();
-		try {
-			$items = Js::dynamicIterable( $iterable )->a;
-		} catch ( JsError $error ) {
-			$result->reject( Js::thrownValue( $error ) );
-			return $result;
-		}
 		$values    = array();
 		$remaining = 1;
 		$finish    = static function () use ( &$values, &$remaining, $result, $method ): void {
@@ -272,45 +266,51 @@ final class JsPromise {
 			}
 			$result->resolve( new JsArray( array_values( $values ) ) );
 		};
-		foreach ( $items as $index => $item ) {
-			++$remaining;
-			$values[ $index ] = JsUndefined::Value;
-			// A fresh flag per element: a by-reference capture would otherwise be shared by the loop.
-			unset( $called );
-			$called       = false;
-			$on_fulfilled = static function ( $value ) use ( &$values, &$called, $index, $method, $finish, $result ) {
-				if ( $called ) {
-					return JsUndefined::Value; }
-				$called = true;
-				if ( 'any' === $method ) {
-					$result->resolve( $value );
-					return JsUndefined::Value; }
-				$values[ $index ] = 'allSettled' === $method ? new JsObject(
-					array(
-						'status' => 'fulfilled',
-						'value'  => $value,
-					)
-				) : $value;
-				$finish();
-				return JsUndefined::Value;
-			};
-			$on_rejected  = static function ( $reason ) use ( &$values, &$called, $index, $method, $finish, $result ) {
-				if ( $called ) {
-					return JsUndefined::Value; }
-				$called = true;
-				if ( 'all' === $method ) {
-					$result->reject( $reason );
-					return JsUndefined::Value; }
-				$values[ $index ] = 'allSettled' === $method ? new JsObject(
-					array(
-						'status' => 'rejected',
-						'reason' => $reason,
-					)
-				) : $reason;
-				$finish();
-				return JsUndefined::Value;
-			};
-			self::from( $item )->then( $on_fulfilled, $on_rejected );
+		try {
+			$iterator = JsIter::open( $iterable );
+			for ( $index = 0; $iterator->step(); $index++ ) {
+				++$remaining;
+				$values[ $index ] = JsUndefined::Value;
+				// A fresh flag per element: a by-reference capture would otherwise be shared by the loop.
+				unset( $called );
+				$called       = false;
+				$on_fulfilled = static function ( $value ) use ( &$values, &$called, $index, $method, $finish, $result ) {
+					if ( $called ) {
+						return JsUndefined::Value; }
+					$called = true;
+					if ( 'any' === $method ) {
+						$result->resolve( $value );
+						return JsUndefined::Value; }
+					$values[ $index ] = 'allSettled' === $method ? new JsObject(
+						array(
+							'status' => 'fulfilled',
+							'value'  => $value,
+						)
+					) : $value;
+					$finish();
+					return JsUndefined::Value;
+				};
+				$on_rejected  = static function ( $reason ) use ( &$values, &$called, $index, $method, $finish, $result ) {
+					if ( $called ) {
+						return JsUndefined::Value; }
+					$called = true;
+					if ( 'all' === $method ) {
+						$result->reject( $reason );
+						return JsUndefined::Value; }
+					$values[ $index ] = 'allSettled' === $method ? new JsObject(
+						array(
+							'status' => 'rejected',
+							'reason' => $reason,
+						)
+					) : $reason;
+					$finish();
+					return JsUndefined::Value;
+				};
+				self::from( $iterator->value )->then( $on_fulfilled, $on_rejected );
+			}
+		} catch ( JsError $error ) {
+			$result->reject( Js::thrownValue( $error ) );
+			return $result;
 		}
 		$finish();
 		return $result;
@@ -319,13 +319,11 @@ final class JsPromise {
 	private static function race( mixed $iterable ): self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP parameter name.
 		$result = new self();
 		try {
-			$items = Js::dynamicIterable( $iterable )->a;
+			$iterator = JsIter::open( $iterable );
+			while ( $iterator->step() ) {
+				self::from( $iterator->value )->then( static fn ( $v ) => $result->resolve( $v ), static fn ( $r ) => $result->reject( $r ) ); }
 		} catch ( JsError $error ) {
 			$result->reject( Js::thrownValue( $error ) );
-			return $result;
-		}
-		foreach ( $items as $item ) {
-			self::from( $item )->then( static fn ( $v ) => $result->resolve( $v ), static fn ( $r ) => $result->reject( $r ) );
 		}
 		return $result;
 	}

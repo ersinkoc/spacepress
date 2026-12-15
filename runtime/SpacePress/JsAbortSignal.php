@@ -54,15 +54,19 @@ final class JsAbortSignal {
 	/** @param iterable<mixed> $signals */
 	public static function any( iterable $signals ): self {
 		$signals = is_array( $signals ) ? $signals : iterator_to_array( $signals, false );
-		$result  = new self();
+		$result        = new self();
+		$first_aborted = null;
 		foreach ( $signals as $signal ) {
 			if ( ! $signal instanceof self ) {
 				throw new JsError( "Failed to execute 'any' on 'AbortSignal': Failed to convert value to 'AbortSignal'.", 'TypeError' ); }
 			if ( $signal->aborted ) {
-				$result->aborted = true;
-				$result->reason  = $signal->reason;
-				return $result;
+				$first_aborted ??= $signal;
 			}
+		}
+		if ( null !== $first_aborted ) {
+			$result->aborted = true;
+			$result->reason  = $first_aborted->reason;
+			return $result;
 		}
 		// https://dom.spec.whatwg.org/#create-a-dependent-abort-signal: a composite follows the
 		// sources of its composite inputs, so nested AbortSignal.any folds flatten to the roots.

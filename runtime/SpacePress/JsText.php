@@ -23,7 +23,9 @@ final class JsText {
 			throw new JsError( 'The "' . $label . '" encoding is not supported by compiled code; only UTF-8 is', 'TypeError' );
 		}
 		$options = $a[1] ?? JsUndefined::Value;
-		$read    = static fn ( string $key ): bool => ! Js::isNullish( $options ) && Js::truthy( Js::dynamicGet( $options, $key ) );
+		if ( ! Js::isNullish( $options ) && ! in_array( Js::typeOf( $options ), array( 'object', 'function' ), true ) ) {
+			throw new JsError( 'TextDecoder options must be an object', 'TypeError' ); }
+		$read = static fn ( string $key ): bool => ! Js::isNullish( $options ) && Js::truthy( Js::dynamicGet( $options, $key ) );
 		return new self( true, $read( 'fatal' ), $read( 'ignoreBOM' ) );
 	}
 

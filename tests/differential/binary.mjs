@@ -107,6 +107,10 @@ export function fileTimestampNumber() {
   const result = values.map(lastModified => new File([], "x", { lastModified }).lastModified);
   return [result.join(","), 1 / result[5]].join("|");
 }
+export function decoderOptionsShape() {
+  const values = [true, "options", Symbol.iterator, null, {}, { fatal: true }];
+  return values.map(options => caught(() => new TextDecoder("utf-8", options).fatal)).join(",");
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [

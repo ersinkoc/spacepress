@@ -134,6 +134,11 @@ final class JsIter {
 		}
 	}
 
+	private function await_sync_cleanup( mixed $result ): void {
+		if ( $this->fromSync && is_object( $result ) && in_array( Js::typeOf( $result ), array( 'object', 'function' ), true ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+			JsJobs::await( Js::dynamicGet( $result, 'value' ) ); }
+	}
+
 	/** The loop threw: close the iterator, and let the loop's own error win over return()'s. */
 	public function abrupt(): void {
 		if ( $this->done ) {
@@ -161,11 +166,13 @@ final class JsIter {
 			return null; }
 		if ( $this->iterator instanceof JsGenerator || $this->iterator instanceof JsAsyncGenerator ) {
 			$result = $this->iterator->call( 'return', array() );
+			$this->await_sync_cleanup( $result );
 		} else {
 			$method = Js::dynamicGet( $this->iterator, 'return' );
 			if ( Js::isNullish( $method ) ) {
 				return null; }
 			$result = Js::invokeWithReceiver( $method, $this->iterator, array() );
+			$this->await_sync_cleanup( $result );
 		}
 		return $this->async && ! $this->fromSync ? JsJobs::await( $result ) : $result; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 	}

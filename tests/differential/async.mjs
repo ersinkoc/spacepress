@@ -210,6 +210,17 @@ export async function pagination() {
   } catch (error) {
     log.push(error.message);
   }
+  function* syncCleanup() {
+    try {
+      yield 1;
+    } finally {
+      yield Promise.resolve().then(() => log.push("sync cleanup"));
+    }
+  }
+  for await (const ignored of syncCleanup()) {
+    break;
+  }
+  log.push("after sync cleanup");
   return log;
 }
 

@@ -87,6 +87,10 @@ export function buffers() {
 export function nullBlobSequence() {
   return [caught(() => new Blob(null)), caught(() => new File(null, "x")), new Blob().size, new File(undefined, "x").size].join(",");
 }
+export async function nativeBlobEndings() {
+  const blob = new Blob(["A\rB\r\nC", { toString() { return "D\r\nE"; } }, Uint8Array.of(13, 10)], { endings: "native" });
+  return blob.text();
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [

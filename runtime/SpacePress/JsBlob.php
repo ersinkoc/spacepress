@@ -54,8 +54,7 @@ final class JsBlob {
 				array_push( $parts, ...$part->parts );
 				$bytes .= $part->bytes;
 				continue; }
-			// Native endings rewrite string parts only, to this host's line separator, as Node does.
-			$chunk = 'native' === $endings && is_string( $part ) ? preg_replace( '/\r\n|\r|\n/', PHP_EOL, $part ) : self::part( $part );
+			$chunk = self::part( $part, 'native' === $endings );
 			if ( '' !== $chunk ) {
 				$parts[] = strlen( $chunk );
 				$bytes  .= $chunk; }
@@ -81,12 +80,13 @@ final class JsBlob {
 		return $out;
 	}
 
-	private static function part( mixed $part ): string {
-		return match ( true ) {
-			$part instanceof JsArrayBuffer => $part->bytes,
-			$part instanceof JsTypedArray, $part instanceof JsDataView => $part->bytes(),
-			default => Js::str( $part ),
-		};
+	private static function part( mixed $part, bool $native_endings ): string {
+		if ( $part instanceof JsArrayBuffer ) {
+			return $part->bytes; }
+		if ( $part instanceof JsTypedArray || $part instanceof JsDataView ) {
+			return $part->bytes(); }
+		$text = Js::str( $part );
+		return $native_endings ? preg_replace( '/\r?\n/', PHP_EOL, $text ) : $text;
 	}
 
 	/** The type is lowercased; any character outside U+0020..U+007E makes it empty. */

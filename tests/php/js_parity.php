@@ -505,6 +505,7 @@ $cases = array(
 	array( '["ab".repeat(2.9), "x".repeat(0)]', fn () => array( Js::repeat( 'ab', 2.9 ), Js::repeat( 'x', 0 ) ) ),
 	array( '"x".repeat(-1)', fn () => Js::repeat( 'x', -1 ) ),
 
+	array( '["".repeat(1e19), "".repeat(1e100), "x".repeat(3)]', fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( 'x', 3 ) ) ),
 	// ---- replace / replaceAll
 	array(
 		'["aaa".replace("a", "b"), "abc".replace("b", "[$&|$`|$\'|$$|$1]"), "abc".replace("x", "y"), "abc".replace("", "_")]',

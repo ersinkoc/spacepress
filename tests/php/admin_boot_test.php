@@ -5,6 +5,17 @@ declare(strict_types=1);
 require __DIR__ . '/wp.php';
 require __DIR__ . '/harness.php';
 
+$image = array(
+	'type'   => 'group',
+	'fields' => array(
+		'src'    => array( 'type' => 'text' ),
+		'alt'    => array( 'type' => 'text' ),
+		'width'  => array( 'type' => 'integer' ),
+		'height' => array( 'type' => 'integer' ),
+	),
+);
+$restricted = $image;
+$restricted['fields']['alt']['access'] = array( 'update' => array( 'role' => 'admin' ) );
 $admin = var_export( dirname( __DIR__, 2 ) . '/runtime/admin/spacepress-admin.php', true );
 $site  = wpSite(
 	'admin-boot',
@@ -22,12 +33,21 @@ $site  = wpSite(
 				'articles' => array(
 					'primaryKey' => 'id',
 					'title'      => 'title',
-					'wp'         => array( 'postType' => 'sp_articles', 'metaPrefix' => 'sp_', 'fieldKeyPrefix' => 'sp_' ),
+					'content'    => 'body',
+					'wp'         => array( 'postType' => 'sp_articles', 'groupKey' => 'group_sp_articles', 'metaPrefix' => 'sp_', 'fieldKeyPrefix' => 'sp_' ),
 					'drafts'     => true,
 					'api'        => array( 'list' => true, 'get' => true, 'create' => true, 'update' => true, 'delete' => true ),
 					'columns'    => array(
 						'id'          => array( 'type' => 'integer', 'autoIncrement' => true ),
 						'title'       => array( 'type' => 'text', 'notNull' => true ),
+						'body'        => array( 'type' => 'richText' ),
+						'picture'     => $image,
+						'thumbnail'   => array( 'type' => 'media', 'accept' => 'image', 'access' => array( 'create' => array( 'role' => 'admin' ) ) ),
+						'file'        => array( 'type' => 'media', 'accept' => 'any' ),
+						'limited'     => $restricted,
+						'locked'      => $image + array( 'readOnly' => true ),
+						'private'     => $image + array( 'access' => array( 'read' => array( 'role' => 'admin' ) ) ),
+						'other'       => array( 'type' => 'group', 'fields' => array( 'src' => array( 'type' => 'text' ) ) ),
 						'status'      => array( 'type' => 'text', 'enum' => array( 'draft', 'published' ) ),
 						'secretToken' => array( 'type' => 'text', 'hidden' => true ),
 						'publishedAt' => array( 'type' => 'timestamp', 'system' => true ),
@@ -189,7 +209,7 @@ eq( 'Kinds::describe_admin does not mint sp_runtime_site_id option via INSERT IG
 
 // End-to-end render of admin.php for /collections/articles verifies lightweight inlined schema, no stale collection preload, and route modulepreload.
 wp_set_current_user( 1 );
-$site->plugin()->db()->insert( 'articles', array( 'title' => 'First Article', 'status' => 'published' ) );
+$article = $site->plugin()->db()->insert( 'articles', array( 'title' => 'First Article', 'status' => 'published' ), true )[0];
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 $_GET['page']           = 'spacepress-admin';
 $_GET['p']              = '/wp-admin/new/collections/articles';
@@ -211,5 +231,20 @@ check( 'collection route does not flash the admin home', ! str_contains( $admin_
 // Lazy build/index.php and field-collection loading: rest_api_init does not eagerly include the 68 field files.
 eq( 'rest_api_init does not eagerly include field collections', has_action( 'rest_api_init', 'wp_plugin_build_apps_register_field_collections' ), false );
 check( 'sp_admin_get_field_collections resolves built-in collections on demand', count( sp_admin_get_field_collections( 'postType', 'post' ) ) >= 1 );
+
+$canvas = '/spacepress-admin/v1/page-canvas/' . $article['id'];
+$site->actAs( 'editor' );
+eq( 'the canvas only offers image groups this editor can read and replace in full', rest_do_request( $canvas )->get_data()['imageFields'], array( 'picture' => 'group', 'thumbnail' => 'media' ) );
+$new_article = wp_insert_post( array( 'post_type' => 'sp_articles', 'post_status' => 'auto-draft', 'post_title' => 'Auto Draft' ) );
+eq( 'before the first save image controls follow create permissions', rest_do_request( '/spacepress-admin/v1/page-canvas/' . $new_article )->get_data()['imageFields'], array( 'picture' => 'group', 'limited' => 'group' ) );
+$picture = array( 'src' => '/site/photo.jpg', 'alt' => 'Lake', 'width' => 960, 'height' => 640 );
+$update = new WP_REST_Request( 'POST', '/wp/v2/sp_articles/' . $article['id'] );
+$update->set_body_params( array( 'meta' => array( 'picture' => $picture ) ) );
+eq( 'the editor saves the image through the normal post endpoint', rest_do_request( $update )->get_status(), 200 );
+eq( 'the app reads the same image group', $site->plugin()->db()->editorRow( 'articles', $article['id'] )['picture'], $picture );
+wp_set_current_user( 1 );
+eq( 'an administrator can also replace the role-restricted image groups', rest_do_request( $canvas )->get_data()['imageFields'], array( 'picture' => 'group', 'thumbnail' => 'media', 'limited' => 'group', 'private' => 'group' ) );
+$site->actAs( null );
+eq( 'the signed-out viewer cannot load the canvas', rest_do_request( $canvas )->get_status(), 401 );
 
 finish( 'admin_boot' );

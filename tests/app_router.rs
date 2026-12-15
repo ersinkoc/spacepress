@@ -10758,8 +10758,12 @@ fn editing_describes_only_the_viewers_canonical_record() {
 export const notes = collection({ title: f.text(), slug: f.slug({ source: "title" }).optional() }, {
   title: "title", label: "Notes", access: { read: "anyone", create: "editor", update: "editor" },
 });
+export const memos = collection({
+  title: f.text(), slug: f.slug({ source: "title" }).optional(), body: f.richText().optional(),
+  section: f.text(), internal: f.text().optional().access({ read: "admin" }),
+}, { title: "title", content: "body", access: { read: "editor", create: "editor", update: "editor" } });
 export const restricted = table({ title: f.text() }, { access: { read: ({user}) => user?.role === "admin" } });
-export default defineConfig({ name: "journal", admin: false });"#,
+export default defineConfig({ name: "journal", admin: false, permalinks: { memos: "/memos/:section/:slug" } });"#,
         ),
         (
             "sp/app/page.tsx",
@@ -10774,6 +10778,24 @@ export const access = "admin";
 export default function Staff({ children }: LayoutProps) { return <article>{children}</article>; }"#,
         ),
         ("sp/app/staff/contact/page.md", "# Contact\n"),
+        (
+            "sp/app/memos/[section]/[slug]/layout.tsx",
+            r#"import type { LayoutProps } from "spacepress/app";
+export default async function Layout({ children, params, db }: LayoutProps<"memos/[section]/[slug]">) {
+  const memo = await db.memos.get({ slug: params.slug });
+  const published = await db.memos.get({ slug: params.slug, status: "published" });
+  return <article><h1>{memo?.title}</h1><p>{memo?.internal ?? "masked"}</p><p>{published?.title ?? "unlisted"}</p>{children}</article>;
+}"#,
+        ),
+        (
+            "sp/app/memos/[section]/[slug]/page.tsx",
+            r#"export const canonical = "memos";
+export default function Memo() { return <p>Page body</p>; }"#,
+        ),
+        (
+            "sp/app/memos/[section]/new/page.tsx",
+            "export default function Reserved() { return <p>Reserved</p>; }",
+        ),
         (
             "sp/app/notes/[slug]/page.tsx",
             r#"import { db } from "spacepress/server";

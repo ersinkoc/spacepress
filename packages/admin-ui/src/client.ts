@@ -50,7 +50,11 @@ export class AdminApiError extends Error {
   readonly body: unknown;
 
   constructor(status: number, body: unknown) {
-    super(formatErrorMessage(body));
+    super(
+      status === 409 && isRow(body) && body.code === "stale_revision"
+        ? "Someone changed this record. Copy your edits before reloading the latest version."
+        : formatErrorMessage(body),
+    );
     this.name = "AdminApiError";
     this.status = status;
     this.body = body;
@@ -353,8 +357,8 @@ export class SpacepressAdminClient {
     return result;
   }
 
-  /** Whether a record should open in Gutenberg instead of the schema form. */
-  usesNativeEditor(c: Collection, row: Row, editable: boolean): boolean {
+  /** A null row means Add New. No record exists yet to resolve conditional rules. */
+  usesNativeEditor(c: Collection, row: Row | null, editable: boolean): boolean {
     const role = this.currentRole;
     const isStaticWritableRule = (rule: unknown) =>
       (rule === undefined ||
@@ -370,15 +374,19 @@ export class SpacepressAdminClient {
         typeof c.route === "string" &&
         c.route.startsWith("/wp/v2/") &&
         isStaticWritableRule(c.access.update));
-    return Boolean(
-      isPostCollection &&
-        c.content &&
-        editable &&
-        [c.content, c.title, c.slug, "status", "publishedAt"].every(
-          (key) =>
-            !key || !c.columns[key] || (key in row && isStaticWritableRule(c.columns[key].write)),
-        ),
-    );
+    if (!isPostCollection || !c.content || !editable) return false;
+    if (row === null && ![c.access.create, c.access.read, c.access.update].every(isStaticWritableRule)) {
+      return false;
+    }
+    // Gutenberg submits the core fields together, so fall back to the form
+    // when any of them is masked, read-only or conditional.
+    return [c.content, c.title, c.slug, c.excerpt, "status", "publishedAt"].every((key) => {
+      if (!key || !c.columns[key]) return true;
+      const column = c.columns[key];
+      return row === null
+        ? [column.read, column.create, column.write].every(isStaticWritableRule)
+        : key in row && isStaticWritableRule(column.write);
+    });
   }
 
   async list(c: Collection, opts: ListOptions, signal?: AbortSignal): Promise<ListResult> {

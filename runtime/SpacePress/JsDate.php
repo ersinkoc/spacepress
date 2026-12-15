@@ -553,19 +553,23 @@ final class JsDate {
 		if ( 'UTC' === $tz->getName() ) {
 			return self::time_clip( $wall_ms );
 		}
-		$local_ms      = (int) $wall_ms;
-		$days          = intdiv( $local_ms, 86400000 ) - ( $local_ms % 86400000 < 0 ? 1 : 0 );
-		$rem           = $local_ms - $days * 86400000;
-		[$yr, $m, $dy] = self::civil_from_days( $days );
-		$hr            = intdiv( $rem, 3600000 );
-		$mn            = intdiv( $rem, 60000 ) % 60;
-		$sc            = intdiv( $rem, 1000 ) % 60;
-		$frac_ms       = $rem % 1000;
-		$dt            = ( new \DateTimeImmutable( '@0' ) )
-			->setTimezone( $tz )
-			->setDate( $yr, $m, $dy )
-			->setTime( $hr, $mn, $sc );
-		return self::time_clip( (float) ( $dt->getTimestamp() * 1000 + $frac_ms ) );
+		$wall_sec    = (int) floor( $wall_ms / 1000.0 );
+		$window      = 2 * 86400;
+		$transitions = $tz->getTransitions( $wall_sec - $window, $wall_sec + $window );
+		if ( false === $transitions ) {
+			$offset = $tz->getOffset( new \DateTimeImmutable( '@' . $wall_sec ) );
+		} else {
+			$offset = $transitions[0]['offset'];
+			for ( $i = 1, $length = count( $transitions ); $i < $length; $i++ ) {
+				$transition  = $transitions[ $i ];
+				$next_offset = $transition['offset'];
+				// Keep the pre-transition offset within a gap or an overlap.
+				if ( $wall_sec < $transition['ts'] + max( $offset, $next_offset ) ) {
+					break; }
+				$offset = $next_offset;
+			}
+		}
+		return self::time_clip( $wall_ms - $offset * 1000.0 );
 	}
 
 	private static function days_from_civil( int $y, int $m, int $d ): int {
@@ -578,17 +582,4 @@ final class JsDate {
 		return $era * 146097 + $doe - 719468;
 	}
 
-	/** @return array{int, int, int} */
-	private static function civil_from_days( int $z ): array {
-		$z  += 719468;
-		$era = intdiv( $z >= 0 ? $z : $z - 146096, 146097 );
-		$doe = $z - $era * 146097;
-		$yoe = intdiv( $doe - intdiv( $doe, 1460 ) + intdiv( $doe, 36524 ) - intdiv( $doe, 146096 ), 365 );
-		$doy = $doe - ( 365 * $yoe + intdiv( $yoe, 4 ) - intdiv( $yoe, 100 ) );
-		$mp  = intdiv( 5 * $doy + 2, 153 );
-		$d   = $doy - intdiv( 153 * $mp + 2, 5 ) + 1;
-		$m   = $mp + ( $mp < 10 ? 3 : -9 );
-
-		return array( $yoe + $era * 400 + ( $m <= 2 ? 1 : 0 ), $m, $d );
-	}
 }

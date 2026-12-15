@@ -814,6 +814,21 @@ $cases = array(
 			}
 		},
 	),
+	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "America/New_York"; try { return [new Date(2024, 10, 3, 1, 30).toISOString(), new Date("2024-03-10T02:30").toISOString()]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'America/New_York' );
+			try {
+				return array(
+					Js::dynamicConstruct( 'Date', new JsArray( array( 2024, 10, 3, 1, 30 ) ) )->toISOString(),
+					Js::iso( Js::dateParse( '2024-03-10T02:30' ) )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

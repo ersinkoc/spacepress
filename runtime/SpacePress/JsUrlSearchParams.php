@@ -32,9 +32,16 @@ final class JsUrlSearchParams implements \Stringable {
 			return new self( new WhatwgParams( $pairs ) );
 		}
 		if ( $init instanceof JsObject ) {
-			$params = new WhatwgParams();
-			foreach ( $init->p as $name => $value ) {
-				$params->append( (string) $name, Js::str( $value ) ); }
+			$params     = new WhatwgParams();
+			$symbol_ids = array_keys( $init->symbols );
+			foreach ( Js::ownKeys( $init->p ) as $name ) {
+				if ( array_key_exists( $name, $init->p ) ) {
+					$params->append( (string) $name, Js::str( $init->p[ $name ] ) ); }
+			}
+			foreach ( $symbol_ids as $id ) {
+				if ( $init->symbols[ $id ][2] ?? false ) {
+					throw new JsError( 'Cannot convert a Symbol value to a string', 'TypeError' ); }
+			}
 			return new self( $params );
 		}
 		return new self( new WhatwgParams( Js::str( $init ) ) );

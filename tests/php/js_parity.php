@@ -667,6 +667,18 @@ $cases = array(
 		'URL.parse({ toString() { throw new RangeError("conversion"); } })',
 		static fn () => \SpacePress\JsUrl::parse( new JsObject( array( 'toString' => static fn () => throw new JsError( 'conversion', 'RangeError' ) ) ) ),
 	),
+	array(
+		'new URLSearchParams({10: "a", 2: "b", z: "c"}).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsObject( array( 10 => 'a', 2 => 'b', 'z' => 'c' ) ) )->toString(),
+	),
+	array(
+		'new URLSearchParams({ [Symbol.toStringTag]: 1 }).toString()',
+		static function () {
+			$record = new JsObject();
+			$record->define_symbol( \SpacePress\JsSymbol::wellKnown( 'toStringTag' ), 1 );
+			return \SpacePress\JsUrlSearchParams::construct( $record )->toString();
+		},
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

@@ -1576,17 +1576,11 @@ final class Connection {
 			$this->stop_watching_statements();
 			// A deferred transaction that only read never reached the server: there is nothing to commit.
 			if ( ! $this->deferred ) {
-				// wpdb reconnects and retries a query after a lost connection: the server rolled the transaction
-				// back, and what ran after it (Action Scheduler's writes) committed on its own. Don't commit the rest.
-				if ( $this->active_primary_handle() !== $this->handle ) {
-					throw new \RuntimeException( 'Cannot commit: the database connection was lost and replaced during the transaction' );
-				}
+				// wpdb can replace the primary before COMMIT or while retrying COMMIT itself.
+				// A successful statement on a new handle cannot confirm the original transaction.
+				$this->assert_transaction_handle();
 				$this->tx_query( 'COMMIT' );
-				// wpdb may have reconnected for the COMMIT itself: the server rolled the transaction back and
-				// the new connection committed nothing. Report it as the failure it is.
-				if ( $this->active_primary_handle() !== $this->handle ) {
-					throw new \RuntimeException( 'Commit failed: the database connection was lost and replaced while committing' );
-				}
+				$this->assert_transaction_handle();
 			}
 		} catch ( \Throwable $e ) {
 			$this->rollback();

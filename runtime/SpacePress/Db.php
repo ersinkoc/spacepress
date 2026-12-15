@@ -2935,10 +2935,15 @@ final class Db {
 	 * drops retired columns, and fills columns added in later forward-only migrations with their defaults.
 	 */
 	public function revisionRow( string $collection, int|string $pk, int $revisionId, bool $byVersion = false ): array { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method name. Preserve the existing PHP variable name.
-		$rev = $this->current( fn () => $this->store->revision( $collection, $pk, $revisionId, $byVersion ) ) // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			?? throw HttpError::notFound( "No revision $revisionId for $collection $pk" ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.InterpolatedVariableNotSnakeCase -- Preserve the existing PHP variable name.
+		return $this->revision_snapshot( $collection, $pk, $revisionId, $byVersion )['row']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+	}
 
-		return self::decodeRevisionPayload( $this->schema->collection( $collection ), is_array( $rev['row'] ?? null ) ? $rev['row'] : array() );
+	private function revision_snapshot( string $collection, int|string $pk, int $revision_id, bool $by_version ): array {
+		$rev        = $this->current( fn () => $this->store->revision( $collection, $pk, $revision_id, $by_version ) )
+			?? throw HttpError::notFound( "No revision $revision_id for $collection $pk" );
+		$rev['row'] = self::decodeRevisionPayload( $this->schema->collection( $collection ), is_array( $rev['row'] ?? null ) ? $rev['row'] : array() );
+
+		return $rev;
 	}
 
 	/** Schema-aware decoding of a historical revision snapshot across forward-only migrations and column aliases. */
@@ -3012,18 +3017,18 @@ final class Db {
 	}
 
 	/**
-	 * Restore: the whole revision as stored, as $viewer, in one update. Fields the viewer can read are
-	 * its patch where the revision differs from the row, under every update and field rule. Fields
-	 * that may be hidden from it are written from the stored revision as trusted values, after its
-	 * rules pass: it sends nothing for them, so nothing about them can be probed, and a restore never
-	 * leaves part of the row at a later state. The answer is masked like every read.
+	 * Restore the whole revision in one update. Ordinary history supplies hidden values from
+	 * the stored row after the viewer's visible patch passes its rules. A staged snapshot may
+	 * contain unpublished edits, so every changed field must pass the viewer's write rules.
+	 * The result is masked like every read.
 	 */
 	public function restoreRevision( string $collection, int|string $pk, int $revisionId, ?Viewer $viewer = null, bool $byVersion = false ): array { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method name. Preserve the existing PHP variable name.
 		return $this->transaction(
 			function () use ( $collection, $pk, $revisionId, $viewer, $byVersion ): array { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 				$spec = $this->schema->collection( $collection );
 				$this->require_revisable( $collection, $pk, $viewer );
-				$row     = $this->revisionRow( $collection, $pk, $revisionId, $byVersion ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+				$snapshot = $this->revision_snapshot( $collection, $pk, $revisionId, $byVersion ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+				$row      = $snapshot['row'];
 				Media\Files::restore_references( $spec['columns'], $row, $viewer );
 				$opts    = array( 'where' => array( $spec['primaryKey'] => $pk ) );
 				$current = $this->select_decoded( $collection, $opts, '', null )[0] ?? throw HttpError::notFound( "No $collection row $pk" );
@@ -3036,7 +3041,7 @@ final class Db {
 					|| Js::jsonStringify( $row[ $name ] ?? null ) === Js::jsonStringify( $current[ $name ] ?? null ) ) {
 						continue;
 					}
-					if ( null !== $viewer && FieldAccess::mayHide( $col, $viewer ) ) {
+					if ( ! ( $snapshot['staged'] ?? false ) && null !== $viewer && FieldAccess::mayHide( $col, $viewer ) ) {
 						$hidden[ $name ] = $row[ $name ];
 					} else {
 						$patch[ $name ] = $row[ $name ];

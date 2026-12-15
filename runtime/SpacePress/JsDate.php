@@ -526,6 +526,10 @@ final class JsDate {
 	}
 
 	private static function make_utc_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
+		return self::time_clip( self::make_wall_ms( $y, $mo, $d, $h, $mi, $s, $ms ) );
+	}
+
+	private static function make_wall_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): float {
 		$ym = $y + floor( $mo / 12.0 );
 		$mn = (int) ( fmod( $mo, 12.0 ) );
 		if ( $mn < 0 ) {
@@ -536,18 +540,20 @@ final class JsDate {
 		}
 		$day  = (float) self::days_from_civil( (int) $ym, $mn + 1, 1 ) + $d - 1.0;
 		$time = ( ( $h * 60.0 + $mi ) * 60.0 + $s ) * 1000.0 + $ms;
-		return self::time_clip( $day * 86400000.0 + $time );
+		return $day * 86400000.0 + $time;
 	}
 
 	private static function make_local_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
-		$local_ms = self::make_utc_ms( $y, $mo, $d, $h, $mi, $s, $ms );
-		if ( is_float( $local_ms ) ) {
+		$wall_ms = self::make_wall_ms( $y, $mo, $d, $h, $mi, $s, $ms );
+		// A timezone offset can bring a wall time just outside the timestamp range within it.
+		if ( ! is_finite( $wall_ms ) || abs( $wall_ms ) > self::MAX_TIME + 86400000 ) {
 			return NAN;
 		}
 		$tz = self::local_tz();
 		if ( 'UTC' === $tz->getName() ) {
-			return $local_ms;
+			return self::time_clip( $wall_ms );
 		}
+		$local_ms      = (int) $wall_ms;
 		$days          = intdiv( $local_ms, 86400000 ) - ( $local_ms % 86400000 < 0 ? 1 : 0 );
 		$rem           = $local_ms - $days * 86400000;
 		[$yr, $m, $dy] = self::civil_from_days( $days );

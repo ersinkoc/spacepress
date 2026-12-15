@@ -800,6 +800,20 @@ $cases = array(
 			}
 		},
 	),
+	array(
+		'(() => { const old = process.env.TZ; try { process.env.TZ = "Etc/GMT-1"; const max = Date.parse("+275760-09-13T00:30"); process.env.TZ = "Etc/GMT+1"; return [max, Date.parse("-271821-04-19T23:30")]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			try {
+				date_default_timezone_set( 'Etc/GMT-1' );
+				$max = Js::dateParse( '+275760-09-13T00:30' );
+				date_default_timezone_set( 'Etc/GMT+1' );
+				return array( $max, Js::dateParse( '-271821-04-19T23:30' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

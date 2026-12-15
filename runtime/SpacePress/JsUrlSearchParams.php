@@ -21,7 +21,8 @@ final class JsUrlSearchParams implements \Stringable {
 			return new self( new WhatwgParams() ); }
 		if ( $init instanceof self ) {
 			return new self( new WhatwgParams( (string) $init->params ) ); }
-		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments || $init instanceof JsIterator ) {
+		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
+			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray ) {
 			$pairs = array();
 			foreach ( Js::dynamicIterator( $init ) as $pair ) {
 				$items = iterator_to_array( Js::dynamicIterator( $pair ), false );

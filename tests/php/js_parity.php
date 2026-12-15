@@ -679,6 +679,21 @@ $cases = array(
 			return \SpacePress\JsUrlSearchParams::construct( $record )->toString();
 		},
 	),
+	array(
+		'(() => { const f = new FormData(); f.append("x", "one"); f.append("x", "two"); const g = (function* () { yield ["q", "one"]; yield ["q", "two"]; })(); return [new URLSearchParams(f).toString(), new URLSearchParams(g).toString()]; })()',
+		static function () {
+			$form = new \SpacePress\JsFormData();
+			$form->append( 'x', 'one' );
+			$form->append( 'x', 'two' );
+			$generator = new \SpacePress\JsGenerator(
+				( static function () {
+					yield new JsArray( array( 'q', 'one' ) );
+					yield new JsArray( array( 'q', 'two' ) );
+				} )()
+			);
+			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString() );
+		},
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

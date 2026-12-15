@@ -748,6 +748,21 @@ $cases = array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
+	array(
+		'[1n, Symbol.iterator, { valueOf: () => 1n }].map(value => { try { return new Date(value).getTime(); } catch (error) { return error.name; } })',
+		static function () {
+			$big = \SpacePress\JsBigInt::of( '1' );
+			return array_map(
+				static function ( $value ) {
+					try {
+						return Js::dynamicConstruct( 'Date', new JsArray( array( $value ) ) )->getTime();
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( $big, \SpacePress\JsSymbol::wellKnown( 'iterator' ), new JsObject( array( 'valueOf' => static fn () => $big ) ) )
+			);
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

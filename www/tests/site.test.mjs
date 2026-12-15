@@ -57,6 +57,33 @@ test("handbook shows its contents and highlights the inline examples", async (t)
   assert.doesNotMatch(sql, /CREATE TABLE/);
 });
 
+test("a superseded API request keeps the active request’s button disabled", async (t) => {
+  const page = await open(t, "/");
+  const api = page.locator("#api sp-live");
+  await api.scrollIntoViewIfNeeded();
+  await api.getByText("200", { exact: true }).waitFor();
+  const result = await api.evaluate(async (widget) => {
+    const originalFetch = window.fetch;
+    const pending = [];
+    window.fetch = () => new Promise(resolve => pending.push(resolve));
+    const reply = () => new Response(JSON.stringify({ data: [] }));
+    const button = widget.querySelector(".demo-api button");
+    try {
+      const first = widget.request(null, {}, ++widget.revision);
+      const second = widget.request(null, {}, ++widget.revision);
+      pending[0](reply());
+      await first;
+      const during = button.disabled;
+      pending[1](reply());
+      await second;
+      return [during, button.disabled];
+    } finally {
+      window.fetch = originalFetch;
+    }
+  });
+  assert.deepEqual(result, [true, false]);
+});
+
 test("desktop Quick Start stays readable until keyboard activation starts the compiler worker", async (t) => {
   const page = await open(t, "/quick-start/", { viewport: { width: 1350, height: 940 } });
   const widget = page.locator("sp-sandbox");

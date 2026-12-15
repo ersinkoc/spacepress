@@ -268,6 +268,7 @@ class LiveExample extends HTMLElement {
     const status = this.querySelector(".demo-row span");
     const pre = this.querySelector("pre[role=status]");
     this.querySelector(".request-path span").textContent = path;
+    this.apiRequestRevision = revision;
     button.disabled = true;
     status.textContent = "Sending…";
     try {
@@ -288,7 +289,7 @@ class LiveExample extends HTMLElement {
       if (status.textContent === "Sending…") status.textContent = "Failed";
       pre.textContent = "Couldn’t load the posts. Try sending the request again.";
     } finally {
-      button.disabled = false;
+      if (this.apiRequestRevision === revision) button.disabled = false;
     }
   }
 }

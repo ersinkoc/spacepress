@@ -1218,25 +1218,14 @@ trait JsDynamic {
 		self::requirePresent( $source );
 		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper );
 		$result   = new JsArray();
-		if ( $source instanceof JsArray ) {
-			for ( $i = 0; $i < count( $source->a ); $i++ ) {
-				$value       = $source->a[ $i ];
-				$result->a[] = null === $callback ? $value : $callback( $value, $i ); }
-		} elseif ( $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
-			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData ) {
+		if ( $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
+			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
+			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {
 			$i = 0;
 			foreach ( self::dynamicIterator( $source ) as $value ) {
 				$result->a[] = null === $callback ? $value : $callback( $value, $i );
 				++$i;
 			}
-		} elseif ( $source instanceof JsArguments ) {
-			for ( $i = 0; $i < max( 0, self::toInteger( self::toNumber( $source->length ) ) ); $i++ ) {
-				$value       = self::dynamicGet( $source, (string) $i );
-				$result->a[] = null === $callback ? $value : $callback( $value, $i );
-			}
-		} elseif ( is_string( $source ) ) {
-			foreach ( self::from( $source )->a as $i => $value ) {
-				$result->a[] = null === $callback ? $value : $callback( $value, $i ); }
 		} else {
 			$length = min( 9007199254740991, max( 0, self::toInteger( self::toNumber( self::dynamicGet( $source, 'length' ) ) ) ) );
 			for ( $i = 0; $i < $length; $i++ ) {

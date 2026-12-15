@@ -50,7 +50,11 @@ export class AdminApiError extends Error {
   readonly body: unknown;
 
   constructor(status: number, body: unknown) {
-    super(formatErrorMessage(body));
+    super(
+      status === 409 && isRow(body) && body.code === "stale_revision"
+        ? "Someone changed this record. Copy your edits before reloading the latest version."
+        : formatErrorMessage(body),
+    );
     this.name = "AdminApiError";
     this.status = status;
     this.body = body;

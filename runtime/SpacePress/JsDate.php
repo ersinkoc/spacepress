@@ -441,8 +441,8 @@ final class JsDate {
 		return new \DateTimeZone( date_default_timezone_get() );
 	}
 
-	private function to_datetime( bool $utc ): ?\DateTimeImmutable {
-		$t = self::time_clip( (float) $this->milliseconds );
+	private function to_datetime( bool $utc, int|float|null $timestamp = null ): ?\DateTimeImmutable {
+		$t = self::time_clip( (float) ( $timestamp ?? $this->milliseconds ) );
 		if ( is_float( $t ) ) {
 			return null;
 		}
@@ -479,21 +479,27 @@ final class JsDate {
 		}
 		// Per ECMA-262, evaluate all provided arguments to numbers before checking validity.
 		$all_finite = true;
+		$timestamp  = null;
 		for ( $i = 0; $i < $arg_count; $i++ ) {
 			$v = (float) Js::toNumber( $args[ $i ] );
+			// Node's UTC hour setter reads the base time after optional component coercion.
+			if ( 0 === $i && ( ! $utc || 3 !== $start_slot ) ) {
+				$timestamp = $this->milliseconds; }
 			if ( ! is_finite( $v ) ) {
 				$all_finite = false;
 			}
 			$given[] = $v;
 		}
-		$dt = $this->to_datetime( $utc );
+		$timestamp ??= $this->milliseconds;
+		$dt          = $this->to_datetime( $utc, $timestamp );
 		if ( null === $dt ) {
 			if ( ! $allow_from_nan ) {
+				$this->milliseconds = NAN;
 				return NAN;
 			}
 			$parts = array( 1970.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 );
 		} else {
-			$t     = (int) self::time_clip( (float) $this->milliseconds );
+			$t     = (int) self::time_clip( (float) $timestamp );
 			$ms    = $t % 1000;
 			$ms    = $ms < 0 ? $ms + 1000 : $ms;
 			$parts = array(

@@ -776,6 +776,30 @@ $cases = array(
 			return array( Js::dateUTC( NAN, $month ), Js::dynamicConstruct( 'Date', new JsArray( array( NAN, $month ) ) )->getTime(), $seen );
 		},
 	),
+	array(
+		'["setHours", "setUTCHours", "setUTCMinutes"].map(method => { const date = new Date(0); return date[method](1, { valueOf() { date.setTime(Date.UTC(2010, 5, 12)); return 2; } }); })',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map(
+					static function ( $method ) {
+						$date   = new \SpacePress\JsDate( 0 );
+						$second = new JsObject(
+							array( 'valueOf' => static function () use ( $date ) {
+								$date->setTime( Js::dateUTC( 2010, 5, 12 ) );
+								return 2;
+							} )
+						);
+						return $date->$method( 1, $second );
+					},
+					array( 'setHours', 'setUTCHours', 'setUTCMinutes' )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

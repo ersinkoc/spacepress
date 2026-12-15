@@ -208,3 +208,9 @@ export function typedSearchBounds() {
   return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
     values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from)].join(",");
 }
+
+export function typedSetArrayLikeBounds() {
+  const values = Uint8Array.of(3, 5);
+  const empty = { length: -5, 0: 99 };
+  return [caught(() => values.set(empty, 2)), caught(() => values.set(empty, 3)), values.join()].join("|");
+}

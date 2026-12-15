@@ -277,7 +277,8 @@ final class JsTypedArray {
 				throw new JsError( 'offset is out of bounds', 'RangeError' ); }
 			return;
 		}
-		$length = is_string( $source ) ? Js::length( $source ) : Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) );
+		$length = is_string( $source ) ? Js::length( $source )
+			: max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) );
 		if ( $length + $target > $this->length ) {
 			throw new JsError( 'offset is out of bounds', 'RangeError' ); }
 		for ( $i = 0; $i < $length; $i++ ) {

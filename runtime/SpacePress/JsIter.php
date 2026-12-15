@@ -27,6 +27,16 @@ final class JsIter {
 		return $iter;
 	}
 
+	/** Select the custom synchronous iteration protocol without falling back to native iteration. */
+	public static function try_open_custom( mixed $iterable ): ?self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Match the iterator entry points.
+		$method = self::wellKnownMethod( $iterable, 'iterator' );
+		if ( null === $method ) {
+			return null; }
+		$iter = new self( false );
+		$iter->init_custom( $method, $iterable );
+		return $iter;
+	}
+
 	public static function openAsync( mixed $iterable ): self { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP method name. Preserve the existing PHP parameter name.
 		$iter = new self( true );
 		$iter->init( $iterable );

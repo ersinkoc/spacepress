@@ -1024,6 +1024,25 @@ $cases[] = array(
 		return $seen;
 	},
 );
+$cases[] = array(
+	'(() => { const seen = []; const generator = (function* () { try { yield 1; } finally { seen.push("closed"); } })(); try { Array.from(generator, () => { throw new RangeError("mapper"); }); } catch (error) { seen.push(error.name); } return [seen, generator.next().done]; })()',
+	static function () {
+		$seen   = array();
+		$source = static function () use ( &$seen ): \Generator {
+			try {
+				yield 1;
+			} finally {
+				$seen[] = 'closed';
+			}
+		};
+		$generator = new \SpacePress\JsGenerator( $source() );
+		try {
+			Js::dynamicStaticCall( 'Array', 'from', new JsArray( array( $generator, static fn () => throw new JsError( 'mapper', 'RangeError' ) ) ) );
+		} catch ( JsError $error ) {
+			$seen[] = $error->jsName; }
+		return array( $seen, $generator->next()->p['done'] );
+	},
+);
 $cases[]      = array(
 	'(() => { const a = [1,2]; return [a.map((v,i) => { if (i === 1) a.pop(); return v; }), a]; })()',
 	static function () {

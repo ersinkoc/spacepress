@@ -639,9 +639,8 @@ trait JsDynamic {
 		} elseif ( $value instanceof JsTypedArray ) {
 			for ( $i = 0; $i < $value->length; $i++ ) {
 				yield $value->at( $i ); }
-		} elseif ( $value instanceof JsGenerator || $value instanceof JsObject && JsIter::wellKnownMethod( $value, 'iterator' ) !== null ) {
-			// Spread, Array.from and the combinators follow the iterator protocol, closing on a throw.
-			$iter = JsIter::open( $value );
+		} elseif ( null !== ( $iter = JsIter::try_open_custom( $value ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Consume the selected iterator exactly once.
+			// Spread and the combinators use the custom iterator protocol.
 			try {
 				while ( $iter->step() ) {
 					yield $iter->value; }
@@ -1218,6 +1217,18 @@ trait JsDynamic {
 		self::requirePresent( $source );
 		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper );
 		$result   = new JsArray();
+		$iter     = JsIter::try_open_custom( $source );
+		if ( null !== $iter ) {
+			for ( $i = 0; $iter->step(); $i++ ) {
+				try {
+					$result->a[] = null === $callback ? $iter->value : $callback( $iter->value, $i );
+				} catch ( \Throwable $error ) {
+					$iter->abrupt();
+					throw $error;
+				}
+			}
+			return $result;
+		}
 		if ( $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
 			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
 			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {

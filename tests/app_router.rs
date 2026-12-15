@@ -6691,7 +6691,7 @@ fn modern_asset_pipeline_works_end_to_end_on_wordpress() {
     .unwrap();
     std::fs::write(
         project.join("sp/app/page.tsx"),
-        "import { Image } from \"spacepress/app\";\nimport \"./small.css\";\nimport \"./large.css\";\nimport heroUrl from \"./hero.png\";\nimport logo from \"./logo.png\";\nimport heroMeta from \"./hero.png?meta\";\nimport heroInline from \"./hero.png?inline\";\nimport rawNote from \"./note.txt?raw\";\nimport standaloneCssUrl from \"./standalone.css?url\";\nimport clientScriptUrl from \"./client.js?url\";\nimport iconUrl from \"../components/icon.svg\";\nimport { Badge } from \"../components/Badge\";\nexport const metadata = {\n  ogImage: heroUrl,\n  links: [{ rel: \"icon\", href: iconUrl, type: \"image/svg+xml\" }],\n  scripts: [clientScriptUrl],\n};\nexport default function Home() {\n  return (\n    <main data-raw={rawNote} data-css-url={standaloneCssUrl}>\n      <Image className=\"priority-img\" src={heroMeta} alt=\"Hero\" priority />\n      <Image className=\"lazy-img\" src={heroUrl} alt=\"Lazy\" />\n      <img className=\"plain-img\" src={heroUrl} alt=\"Plain\" />\n      <img className=\"inline-img\" src={heroInline} alt=\"Inline\" />\n      <Image className=\"logo\" src={logo} width={36} height={36} alt=\"\" priority />\n      <img className=\"responsive-logo\" src={logo} width={36} sizes=\"(max-width: 700px) 40px, 48px\" alt=\"\" />\n      <img className=\"full-logo\" src={logo} alt=\"\" />\n      <img className=\"custom-logo\" src={logo} width={36} srcSet=\"/custom.png 2x\" alt=\"\" />\n      <Badge />\n    </main>\n  );\n}\n",
+        "import { Image } from \"spacepress/app\";\nimport \"./small.css\";\nimport \"./large.css\";\nimport heroUrl from \"./hero.png\";\nimport logo from \"./logo.png\";\nimport heroMeta from \"./hero.png?meta\";\nimport heroInline from \"./hero.png?inline\";\nimport rawNote from \"./note.txt?raw\";\nimport standaloneCssUrl from \"./standalone.css?url\";\nimport clientScriptUrl from \"./client.js?url\";\nimport iconUrl from \"../components/icon.svg\";\nimport { Badge } from \"../components/Badge\";\nexport const metadata = {\n  ogImage: heroUrl,\n  links: [{ rel: \"icon\", href: iconUrl, type: \"image/svg+xml\" }],\n  scripts: [clientScriptUrl],\n};\nexport default function Home() {\n  return (\n    <main data-raw={rawNote} data-css-url={standaloneCssUrl}>\n      <Image className=\"priority-img\" src={heroMeta} alt=\"Hero\" priority />\n      <Image className=\"lazy-img\" src={heroUrl} alt=\"Lazy\" />\n      <img className=\"plain-img\" src={heroUrl} alt=\"Plain\" />\n      <img className=\"inline-img\" src={heroInline} alt=\"Inline\" />\n      <Image className=\"logo\" src={logo} width={36} height={36} alt=\"\" priority />\n      <img className=\"null-logo\" src={logo} width={36} sizes={null} alt=\"\" />\n      <img className=\"undefined-logo\" src={logo} width={36} sizes={undefined} alt=\"\" />\n      <img className=\"responsive-logo\" src={logo} width={36} sizes=\"(max-width: 700px) 40px, 48px\" alt=\"\" />\n      <img className=\"full-logo\" src={logo} alt=\"\" />\n      <img className=\"custom-logo\" src={logo} width={36} srcSet=\"/custom.png 2x\" alt=\"\" />\n      <Badge />\n    </main>\n  );\n}\n",
     )
     .unwrap();
 
@@ -6795,6 +6795,10 @@ fn modern_asset_pipeline_works_end_to_end_on_wordpress() {
     assert_eq!(imgs["logo"]["sizes"], "36px");
     assert_eq!(preload_for("logo-")["sizes"], "36px");
     assert_eq!(preload_for("logo-")["srcset"], logo_set);
+    for class in ["null-logo", "undefined-logo"] {
+        assert_eq!(imgs[class]["srcset"], logo_set);
+        assert_eq!(imgs[class]["sizes"], "36px");
+    }
     assert_eq!(imgs["responsive-logo"]["srcset"], logo_set);
     assert_eq!(imgs["responsive-logo"]["sizes"], "(max-width: 700px) 40px, 48px");
     assert_eq!(imgs["full-logo"]["srcset"], "");

@@ -763,6 +763,19 @@ $cases = array(
 			);
 		},
 	),
+	array(
+		'(() => { const seen = []; const month = { valueOf() { seen.push("month"); return 0; } }; return [Date.UTC(NaN, month), new Date(NaN, month).getTime(), seen]; })()',
+		static function () {
+			$seen  = array();
+			$month = new JsObject(
+				array( 'valueOf' => static function () use ( &$seen ) {
+					$seen[] = 'month';
+					return 0;
+				} )
+			);
+			return array( Js::dateUTC( NAN, $month ), Js::dynamicConstruct( 'Date', new JsArray( array( NAN, $month ) ) )->getTime(), $seen );
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

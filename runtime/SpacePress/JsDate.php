@@ -34,13 +34,9 @@ final class JsDate {
 		if ( array() === $args ) {
 			return NAN;
 		}
-		$n = array();
-		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( ! is_finite( $v ) ) {
-				return NAN;
-			}
-			$n[] = $v;
+		$n = self::coerce_components( $args );
+		if ( null === $n ) {
+			return NAN;
 		}
 		$y  = Js::trunc( $n[0] );
 		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
@@ -62,13 +58,9 @@ final class JsDate {
 	 * @param mixed ...$args
 	 */
 	public static function from_components( mixed ...$args ): self {
-		$n = array();
-		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( ! is_finite( $v ) ) {
-				return new self( NAN );
-			}
-			$n[] = $v;
+		$n = self::coerce_components( $args );
+		if ( null === $n ) {
+			return new self( NAN );
 		}
 		$y  = Js::trunc( $n[0] );
 		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
@@ -81,6 +73,18 @@ final class JsDate {
 			$y += 1900.0;
 		}
 		return new self( self::make_local_ms( $y, $mo, $d, $h, $mi, $s, $ms ) );
+	}
+
+	/** @return list<float>|null */
+	private static function coerce_components( array $args ): ?array {
+		$finite = true;
+		$result = array();
+		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
+			$value    = (float) Js::toNumber( $args[ $i ] );
+			$finite   = is_finite( $value ) && $finite;
+			$result[] = $value;
+		}
+		return $finite ? $result : null;
 	}
 
 	/**

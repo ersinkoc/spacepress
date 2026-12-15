@@ -663,6 +663,10 @@ $cases = array(
 		),
 	),
 	array( 'new URL("https://example.test/", null)', static fn () => Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/', null ) ) ) ),
+	array(
+		'URL.parse({ toString() { throw new RangeError("conversion"); } })',
+		static fn () => \SpacePress\JsUrl::parse( new JsObject( array( 'toString' => static fn () => throw new JsError( 'conversion', 'RangeError' ) ) ) ),
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

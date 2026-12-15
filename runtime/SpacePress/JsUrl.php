@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SpacePress;
 
+use SpacePress\Vendor\Rowbot\URL\Exception\TypeError as UrlParseError;
 use SpacePress\Vendor\Rowbot\URL\URL as WhatwgUrl;
 
 /**
@@ -20,15 +21,17 @@ final class JsUrl implements \Stringable {
 	public static function construct( mixed $url, mixed $base = JsUndefined::Value ): self {
 		try {
 			return new self( new WhatwgUrl( self::text( $url ), JsUndefined::Value === $base ? null : self::text( $base ) ) );
-		} catch ( \SpacePress\Vendor\Rowbot\URL\Exception\TypeError $e ) {
+		} catch ( UrlParseError $e ) {
 			throw new JsError( $e->getMessage(), 'TypeError' );
 		}
 	}
 
 	public static function parse( mixed $url, mixed $base = JsUndefined::Value ): self|null {
+		$url_text  = self::text( $url );
+		$base_text = JsUndefined::Value === $base ? null : self::text( $base );
 		try {
-			return self::construct( $url, $base );
-		} catch ( JsError ) {
+			return new self( new WhatwgUrl( $url_text, $base_text ) );
+		} catch ( UrlParseError ) {
 			return null; }
 	}
 
@@ -55,7 +58,7 @@ final class JsUrl implements \Stringable {
 			throw new JsError( 'Cannot assign to URL property ' . $name, 'TypeError' ); }
 		try {
 			$this->url->$name = self::text( $value );
-		} catch ( \SpacePress\Vendor\Rowbot\URL\Exception\TypeError $e ) {
+		} catch ( UrlParseError $e ) {
 			throw new JsError( $e->getMessage(), 'TypeError' );
 		}
 	}

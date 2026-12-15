@@ -188,3 +188,10 @@ export async function blobChunks() {
   out.push(new TextDecoder().decode(head.value));
   return out.join(",");
 }
+
+export function nullBinaryArguments() {
+  const b = new ArrayBuffer(8);
+  const view = new DataView(b);
+  view.setFloat64(0, null);
+  return [new DataView(b, 0, null).byteLength, b.slice(0, null).byteLength, view.getFloat64(0), b.slice(1).byteLength].join(",");
+}

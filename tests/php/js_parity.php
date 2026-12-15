@@ -654,6 +654,15 @@ $cases = array(
 	),
 	array( 'Array.from({length: 3}, (_, i) => i * i)', fn () => Js::range( 3, fn ( $_, $i ) => $i * $i ) ),
 
+	// ---- URL
+	array(
+		'[new URL(null, "https://example.test/").href, new URL("https://example.test/").href]',
+		static fn () => array(
+			Js::dynamicConstruct( 'URL', new JsArray( array( null, 'https://example.test/' ) ) )->toString(),
+			Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/' ) ) )->toString(),
+		),
+	),
+	array( 'new URL("https://example.test/", null)', static fn () => Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/', null ) ) ) ),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

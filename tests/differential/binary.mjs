@@ -102,6 +102,11 @@ export async function blobConversionOrder() {
   });
   return [await result.text(), trace.join(",")].join("|");
 }
+export function fileTimestampNumber() {
+  const values = [3.8, -1.7, Infinity, -Infinity, NaN, -0, null];
+  const result = values.map(lastModified => new File([], "x", { lastModified }).lastModified);
+  return [result.join(","), 1 / result[5]].join("|");
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [

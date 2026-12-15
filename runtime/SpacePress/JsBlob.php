@@ -54,10 +54,8 @@ final class JsBlob {
 		if ( ! $file ) {
 			return new self( $bytes, $type, null, 0, $parts ); }
 		$last_modified_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'lastModified' );
-		$lastModified      = JsUndefined::Value === $last_modified_arg ? null : Js::toNumber( $last_modified_arg ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		$lastModified ??= Js::now(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		$lastModified   = is_float( $lastModified ) && ! is_finite( $lastModified ) ? 0 : Js::toInteger( $lastModified ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		return new self( $bytes, $type, Js::str( $a[1] ), $lastModified, $parts ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+		$last_modified     = JsUndefined::Value === $last_modified_arg ? Js::now() : Js::toNumber( $last_modified_arg );
+		return new self( $bytes, $type, Js::str( $a[1] ), is_nan( (float) $last_modified ) ? 0 : $last_modified, $parts );
 	}
 
 	/** The part lengths that cover bytes [$from, $to). */

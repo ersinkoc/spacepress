@@ -20,7 +20,7 @@ final class JsBlob {
 		$file = 'File' === $constructor;
 		if ( $file && count( $a ) < 2 ) {
 			throw new JsError( "Failed to construct 'File': 2 arguments required", 'TypeError' ); }
-		$parts   = $a[0] ?? JsUndefined::Value;
+		$parts   = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 		$options = $a[ $file ? 2 : 1 ] ?? JsUndefined::Value;
 		$bytes   = '';
 		if ( JsUndefined::Value !== $parts ) {

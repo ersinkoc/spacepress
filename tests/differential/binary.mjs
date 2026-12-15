@@ -84,6 +84,9 @@ export function buffers() {
     new Uint8Array(b)[1], new Uint8Array(new Uint16Array([258]).buffer).join(),
   ].join(",");
 }
+export function nullBlobSequence() {
+  return [caught(() => new Blob(null)), caught(() => new File(null, "x")), new Blob().size, new File(undefined, "x").size].join(",");
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [

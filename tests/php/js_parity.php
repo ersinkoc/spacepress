@@ -564,6 +564,10 @@ $cases = array(
 			);
 		},
 	),
+	array(
+		'["a".replace("a", "$<a$$>"), "a".replace(/(a)/, "$<x$1>"), "ababa".replaceAll("a", "$<$$>"), "a".replace(/(?<a>a)/, "$<a>")]',
+		static fn () => array( Js::replace( 'a', 'a', '$<a$$>' ), Js::replace( 'a', $re( '(a)', '' ), '$<x$1>' ), Js::replaceAll( 'ababa', 'a', '$<$$>' ), Js::replace( 'a', $re( '(?<a>a)', '' ), '$<a>' ) ),
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

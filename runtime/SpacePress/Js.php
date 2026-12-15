@@ -1314,10 +1314,11 @@ final class Js {
 		if ( ! str_contains( $tpl, '$' ) ) {
 			return $tpl;
 		}
-		$m = count( $groups );
+		$m           = count( $groups );
+		$named_token = null === $names ? '' : '|<([^>]*)>';
 
 		return preg_replace_callback(
-			'/\$(?:(\$)|(&)|(`)|(\')|(\d\d?)|<([^>]*)>)/',
+			'/\$(?:(\$)|(&)|(`)|(\')|(\d\d?)' . $named_token . ')/',
 			static function ( array $x ) use ( $s, $start, $end, $groups, $names, $m, $between ): string {
 				$tok = $x[0];
 				return match ( true ) {
@@ -1325,7 +1326,7 @@ final class Js {
 					'$&' === $tok => substr( $s, $start, $end - $start ),
 					'$`' === $tok => $between ? self::loneSurrogate() : substr( $s, 0, $start ),
 					"\$'" === $tok => $between ? self::loneSurrogate() : substr( $s, $end ),
-					'<' === $tok[1] => null === $names ? $tok : ( $names[ $x[6] ] ?? '' ),
+					'<' === $tok[1] => $names[ $x[6] ] ?? '',
 					default => self::numberedGroup( $x[5], $groups, $m ),
 				};
 			},

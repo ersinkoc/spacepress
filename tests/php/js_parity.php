@@ -996,6 +996,34 @@ $cases[] = array(
 		return Js::dynamicIterable( $source );
 	},
 );
+$cases[] = array(
+	'(() => { const seen = []; const iterable = { [Symbol.iterator]: () => ({ next: () => ({ value: 1 }), return: () => { seen.push("closed"); return {}; } }) }; const generator = (function* () { yield* iterable; })(); generator.next(); try { generator.throw("error"); } catch (error) { seen.push(error.name); } return seen; })()',
+	static function () {
+		$source = new JsObject();
+		$seen   = array();
+		$source->define_symbol(
+			\SpacePress\JsSymbol::wellKnown( 'iterator' ),
+			static function () use ( &$seen ) {
+				return new JsObject(
+					array(
+						'next'   => static fn () => new JsObject( array( 'value' => 1 ) ),
+						'return' => static function () use ( &$seen ) {
+							$seen[] = 'closed';
+							return new JsObject();
+						},
+					)
+				);
+			}
+		);
+		$generator = new \SpacePress\JsGenerator( \SpacePress\JsIter::delegate( $source ) );
+		$generator->next();
+		try {
+			$generator->throw( 'error' );
+		} catch ( JsError $error ) {
+			$seen[] = $error->jsName; }
+		return $seen;
+	},
+);
 $cases[]      = array(
 	'(() => { const a = [1,2]; return [a.map((v,i) => { if (i === 1) a.pop(); return v; }), a]; })()',
 	static function () {

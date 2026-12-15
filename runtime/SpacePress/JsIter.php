@@ -184,13 +184,6 @@ final class JsIter {
 		return Js::invokeWithReceiver( $this->next_method, $this->iterator, $args );
 	}
 
-	private static function call( mixed $iterator, string $method, array $args ): mixed {
-		if ( $iterator instanceof JsGenerator || $iterator instanceof JsAsyncGenerator ) {
-			return $iterator->call( $method, $args );
-		}
-		return Js::invokeWithReceiver( Js::dynamicGet( $iterator, $method ), $iterator, $args );
-	}
-
 	/** `yield* iterable` in a generator: forwards next/throw/return to the inner iterator. */
 	public static function delegate( mixed $iterable ): \Generator { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP parameter name.
 		return self::delegation( $iterable, false );
@@ -221,15 +214,21 @@ final class JsIter {
 		$received = JsUndefined::Value;
 		$mode     = 'next';
 		while ( true ) {
-			if ( 'return' === $mode ) {
-				$method = $iterator instanceof JsGenerator || $iterator instanceof JsAsyncGenerator ? null : Js::dynamicGet( $iterator, 'return' );
-				if ( ! $iterator instanceof JsGenerator && ! $iterator instanceof JsAsyncGenerator && Js::isNullish( $method ) ) {
-					throw new JsGeneratorReturn( $received );
+			$args = array( $received );
+			if ( 'next' === $mode ) {
+				$result = $iter->next_result( $args );
+			} elseif ( $iterator instanceof JsGenerator || $iterator instanceof JsAsyncGenerator ) {
+				$result = $iterator->call( $mode, $args );
+			} else {
+				$method = Js::dynamicGet( $iterator, $mode );
+				if ( Js::isNullish( $method ) ) {
+					if ( 'return' === $mode ) {
+						throw new JsGeneratorReturn( $received ); }
+					$iter->close();
+					throw new JsError( "The iterator does not provide a 'throw' method", 'TypeError' );
 				}
+				$result = Js::invokeWithReceiver( $method, $iterator, $args );
 			}
-			$result = 'next' === $mode
-				? $iter->next_result( array( $received ) )
-				: self::call( $iterator, $mode, array( $received ) );
 			if ( $async && ! $iter->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				$result = JsJobs::await( $result ); }
 			if ( ! self::is_iterator_object( $result ) ) {

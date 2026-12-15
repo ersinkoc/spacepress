@@ -258,6 +258,23 @@ $cases = array(
 			return array( ...$values, Js::dynamicCallMethod( new JsArray( array( null ) ), 'find', new JsArray( array( static fn () => true ) ) ) === null, Js::dynamicGet( Js::dynamicStaticCall( 'Object', 'fromEntries', new JsArray( array( new JsArray( array( new JsArray( array( 'x' ) ) ) ) ) ) ), 'x' ) === Js::undefined(), Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( new JsArray(), 'length' ) ) ) ); },
 	),
 	array(
+		'(() => { const q = new URLSearchParams("q=1&q=2"); const f = new FormData(); f.append("x", "one"); f.append("x", "two"); return [Array.from(q), Array.from(f, ([k,v],i) => [k,v,i].join(":"))]; })()',
+		static function () {
+			$query = \SpacePress\JsUrlSearchParams::construct( 'q=1&q=2' );
+			$form  = new \SpacePress\JsFormData();
+			$form->append( 'x', 'one' );
+			$form->append( 'x', 'two' );
+			return array(
+				Js::dynamicStaticCall( 'Array', 'from', new JsArray( array( $query ) ) ),
+				Js::dynamicStaticCall(
+					'Array',
+					'from',
+					new JsArray( array( $form, static fn ( $pair, $i ) => implode( ':', $pair->a ) . ':' . $i ) )
+				),
+			);
+		},
+	),
+	array(
 		'[(() => {const a=[1,2]; return Array.from(a,(v,i)=>{if(i===0)a[1]=9;return v})})(), (() => {const a={0:1,1:2,length:2}; return Array.from(a,(v,i)=>{if(i===0)a[1]=9;return v})})()]',
 		function () {
 			return array_map(
@@ -852,30 +869,26 @@ foreach ( $phpCallables as $label => $callable ) {
 }
 $deviations[] = array( 'Js::callback passes a closure through', fn () => Js::map( new JsArray( array( 'a' ) ), Js::callback( static fn ( $v ) => "$v!" ) )->a, array( 'a!' ) );
 
-// Each fixed-length helper owns a separate shrink/growth row because its walk can fail independently.
+// Map retains its sparse-result refusal. The other walks can handle a missing tail.
+$deviations[] = array(
+	'map rejects a removed index that would leave a hole in the result',
+	static function () {
+		$a = new JsArray( array( 1, 2 ) );
+		return Js::map(
+			$a,
+			static function ( $value ) use ( $a ) {
+				Js::pop( $a );
+				return $value;
+			}
+		);
+	},
+	array( '$err' => 'RangeError' ),
+);
 $walks = array( 'map', 'filter', 'forEach', 'some', 'every', 'reduce', 'flatMap', 'find', 'findIndex', 'findLast', 'findLastIndex' );
 foreach ( $walks as $method ) {
-	$invoke       = static fn ( JsArray $a, callable $visit ) => 'reduce' === $method
+	$invoke = static fn ( JsArray $a, callable $visit ) => 'reduce' === $method
 		? Js::reduce( $a, static fn ( $acc, $v, $i, $source ) => $visit( $v, $i, $source ), 0 )
 		: Js::$method( $a, $visit );
-	$deviations[] = array(
-		"$method rejects a reached missing index",
-		static function () use ( $invoke, $method ) {
-			$a     = new JsArray( array( 1, 2, 3 ) );
-			$first = true;
-			$invoke(
-				$a,
-				static function ( $v ) use ( $a, &$first, $method ) {
-					if ( $first ) {
-						Js::pop( $a );
-						Js::pop( $a );
-						$first = false; }
-					return 'every' === $method;
-				}
-			);
-		},
-		array( '$err' => 'RangeError' ),
-	);
 	$jsCallback   = 'reduce' === $method ? '(acc, v, i, source)' : '(v, i, source)';
 	$truth        = 'every' === $method ? 'true' : 'false';
 	$extra        = 'reduce' === $method ? ', 0' : '';
@@ -895,6 +908,26 @@ foreach ( $walks as $method ) {
 			return array( $result, $seen, $a );
 		},
 	);
+	if ( 'map' !== $method ) {
+		$cases[] = array(
+			"(() => { const a = [null,2,3]; const seen = []; const result = a.$method($jsCallback => { if (!seen.length) { a.pop(); a.pop(); } seen.push([String(v),i,source === a]); return $truth; }$extra); return [result, seen, a]; })()",
+			static function () use ( $method, $invoke ) {
+				$a      = new JsArray( array( null, 2, 3 ) );
+				$seen   = array();
+				$result = $invoke(
+					$a,
+					static function ( $v, $i, $source ) use ( $a, &$seen, $method ) {
+						if ( array() === $seen ) {
+							Js::pop( $a );
+							Js::pop( $a ); }
+						$seen[] = array( Js::str( $v ), $i, $source === $a );
+						return 'every' === $method;
+					}
+				);
+				return array( $result, $seen, $a );
+			},
+		);
+	}
 }
 $deviations[] = array( 'past-end writes reject sparse arrays', fn () => Js::setAt( new JsArray( array( 1 ) ), 2, 9 ), array( '$err' => 'RangeError' ) );
 $deviations[] = array(

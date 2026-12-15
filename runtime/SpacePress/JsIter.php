@@ -221,6 +221,8 @@ final class JsIter {
 			}
 			$done  = Js::truthy( Js::dynamicGet( $result, 'done' ) );
 			$value = Js::dynamicGet( $result, 'value' );
+			if ( $iter->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				$value = $iter->await_step( $value ); }
 			if ( $done ) {
 				if ( 'return' === $mode ) {
 					throw new JsGeneratorReturn( $value ); }

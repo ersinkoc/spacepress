@@ -191,6 +191,15 @@ export async function pagination() {
   const pair = await Promise.all([it.next(), it.next()]);
   log.push("queued:" + pair[0].value.key + "," + pair[1].value.key);
   log.push(JSON.stringify(await it.return("stop")));
+  function* syncValues() {
+    yield Promise.resolve(7);
+    return Promise.resolve(9);
+  }
+  async function* delegateValues() {
+    return yield* syncValues();
+  }
+  const delegate = delegateValues();
+  log.push(["sync delegate", (await delegate.next()).value, (await delegate.next()).value].join(":"));
   return log;
 }
 

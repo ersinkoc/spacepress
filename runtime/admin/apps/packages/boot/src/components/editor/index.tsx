@@ -14,6 +14,7 @@ import { useMediaQuery, useMergeRefs, useRefEffect, usePrevious } from '@wordpre
 import '../media-modal';
 import './content-fields-panel';
 import './field-binding-revision';
+import { LayoutImage } from './layout-images';
 import { PageNavigation, usePageCanvas } from './page-canvas';
 import { InteractExit, useCanvasMode } from './canvas-mode';
 import './style.scss';
@@ -133,7 +134,7 @@ function SiteEditor( {
 		},
 		[ navigate, editLink, requestedEditLink ]
 	);
-	const { page, site, body, setBody, deck, styleRef, focusRef, revisionsRef, styled, setStyled } = usePageCanvas( postType, postId, isPreview );
+	const { page, site, images, body, setBody, deck, styleRef, focusRef, revisionsRef, styled, setStyled } = usePageCanvas( postType, postId, isPreview );
 	const canvas = useCanvasMode( body, postType, postId, isPreview );
 	const contentRef = useMergeRefs( [
 		styleRef,
@@ -238,6 +239,10 @@ function SiteEditor( {
 						</PageNavigation>
 					</BackButton>
 				) }
+				{ site && images.map( ( slot, index ) => (
+					<LayoutImage key={ postId + ':' + index } postId={ postId } postType={ postType }
+						slot={ slot } interact={ canvas.mode === 'interact' } />
+				) ) }
 				<PreferencesModal />
 			</Editor>
 			{ canvas.mode === 'interact' && <InteractExit body={ body } exit={ canvas.exit } /> }

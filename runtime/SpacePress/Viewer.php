@@ -8,6 +8,6 @@ namespace SpacePress;
 final class Viewer {
 
 	/** @param ?array{id: int, name: string, role: string} $user */
-	public function __construct( public readonly ?array $user ) {
+	public function __construct( public readonly ?array $user, public readonly ?Wp\CanvasItem $canvas = null ) {
 	}
 }

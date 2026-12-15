@@ -195,3 +195,8 @@ export function nullBinaryArguments() {
   view.setFloat64(0, null);
   return [new DataView(b, 0, null).byteLength, b.slice(0, null).byteLength, view.getFloat64(0), b.slice(1).byteLength].join(",");
 }
+
+export function nullTypedArrayArguments() {
+  const b = new ArrayBuffer(3);
+  return [new Uint8Array(b, 1, null).length, new Uint16Array(b, 0, null).length, caught(() => Uint8Array.from([1], null))].join(",");
+}

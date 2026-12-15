@@ -51,18 +51,19 @@ final class JsTypedArray {
 		$first = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 		$size  = self::KINDS[ $kind ][0];
 		if ( $first instanceof JsArrayBuffer ) {
-			$offset = JsArrayBuffer::byteCount( $a[1] ?? JsUndefined::Value );
+			$offset     = JsArrayBuffer::byteCount( $a[1] ?? JsUndefined::Value );
+			$length_arg = array_key_exists( 2, $a ) ? $a[2] : JsUndefined::Value;
 			if ( 0 !== $offset % $size ) {
 				throw new JsError( 'start offset of ' . $kind . ' should be a multiple of ' . $size, 'RangeError' ); }
 			$byteLength = $first->byteLength(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			if ( ( $a[2] ?? JsUndefined::Value ) === JsUndefined::Value ) {
+			if ( JsUndefined::Value === $length_arg ) {
 				if ( 0 !== $byteLength % $size ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 					throw new JsError( 'byte length of ' . $kind . ' should be a multiple of ' . $size, 'RangeError' ); }
 				if ( $offset > $byteLength ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 					throw new JsError( 'Start offset ' . $offset . ' is outside the bounds of the buffer', 'RangeError' ); }
 				return new self( $kind, $first, $offset, intdiv( $byteLength - $offset, $size ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 			}
-			$length = JsArrayBuffer::byteCount( $a[2] );
+			$length = JsArrayBuffer::byteCount( $length_arg );
 			if ( $offset + $length * $size > $byteLength ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 				throw new JsError( 'Invalid typed array length: ' . $length, 'RangeError' ); }
 			return new self( $kind, $first, $offset, $length );
@@ -103,7 +104,7 @@ final class JsTypedArray {
 
 	public static function from( string $kind, array $a ): self {
 		$source = Js::requirePresent( $a[0] ?? JsUndefined::Value );
-		$mapper = $a[1] ?? JsUndefined::Value;
+		$mapper = array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value;
 		if ( ( $a[2] ?? JsUndefined::Value ) !== JsUndefined::Value ) {
 			throw new JsError( $kind . '.from thisArg is not supported', 'TypeError' ); }
 		if ( JsUndefined::Value !== $mapper && ! $mapper instanceof \Closure ) {

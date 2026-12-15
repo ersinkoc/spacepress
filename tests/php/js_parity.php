@@ -578,6 +578,21 @@ $cases = array(
 			);
 		},
 	),
+	array(
+		'["reason", 5, null, {}].map(reason => { try { AbortSignal.abort(reason).throwIfAborted(); } catch (error) { return error === reason; } })',
+		static function () {
+			return array_map(
+				static function ( $reason ) {
+					try {
+						\SpacePress\JsAbortSignal::aborted( $reason )->throwIfAborted();
+					} catch ( JsError $error ) {
+						return Js::thrownValue( $error ) === $reason; }
+					return false;
+				},
+				array( 'reason', 5, null, new JsObject() )
+			);
+		},
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

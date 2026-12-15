@@ -89,9 +89,9 @@ final class JsAbortSignal {
 		return JsUndefined::Value;
 	}
 
-	/** `throw reason`: SpacePress throws only errors, so a non-error reason is refused rather than wrapped. */
+	/** Use the checked JavaScript throw carrier for non-Error abort reasons. */
 	public static function thrown( mixed $reason ): \Throwable {
-		return $reason instanceof \Throwable ? $reason : new JsError( 'Throwing a non-Error abort reason is not supported; abort with an Error', 'TypeError' );
+		return $reason instanceof \Throwable ? $reason : Js::throwable( $reason );
 	}
 
 	public function addEventListener( mixed $type, mixed $listener, mixed $options = JsUndefined::Value ): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.

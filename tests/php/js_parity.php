@@ -547,6 +547,23 @@ $cases = array(
 		'AbortSignal.any([AbortSignal.abort("early"), null]).reason',
 		static fn () => \SpacePress\JsAbortSignal::any( array( \SpacePress\JsAbortSignal::aborted( 'early' ), null ) )->reason,
 	),
+	array(
+		'(() => { const c = new AbortController(); let event; let during; c.signal.addEventListener("abort", e => { event = e; during = event.currentTarget === c.signal; }); c.abort(); return [during, event.target === c.signal, event.currentTarget]; })()',
+		static function () {
+			$c      = new \SpacePress\JsAbortController();
+			$event  = null;
+			$during = false;
+			$c->signal->addEventListener(
+				'abort',
+				static function ( $e ) use ( $c, &$event, &$during ) {
+					$event  = $e;
+					$during = Js::dynamicGet( $e, 'currentTarget' ) === $c->signal;
+				}
+			);
+			$c->abort();
+			return array( $during, Js::dynamicGet( $event, 'target' ) === $c->signal, Js::dynamicGet( $event, 'currentTarget' ) );
+		},
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

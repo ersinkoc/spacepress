@@ -178,6 +178,7 @@ final class JsAbortSignal {
 				$error ??= $e;
 			}
 		}
+		$event->p['currentTarget'] = null;
 		return $error;
 	}
 

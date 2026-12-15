@@ -564,6 +564,20 @@ $cases = array(
 			return array( $during, Js::dynamicGet( $event, 'target' ) === $c->signal, Js::dynamicGet( $event, 'currentTarget' ) );
 		},
 	),
+	array(
+		'["1", null, 1.5, Infinity, 4294967296].map(value => { try { return AbortSignal.timeout(value).aborted; } catch (error) { return error.name; } })',
+		static function () {
+			return array_map(
+				static function ( $value ) {
+					try {
+						return \SpacePress\JsAbortSignal::timeout( $value )->aborted;
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( '1', null, 1.5, INF, 4294967296 )
+			);
+		},
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',

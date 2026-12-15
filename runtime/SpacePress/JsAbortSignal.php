@@ -34,11 +34,12 @@ final class JsAbortSignal {
 	}
 
 	public static function timeout( mixed $ms ): self {
+		if ( ! is_int( $ms ) && ! is_float( $ms ) ) {
+			throw new JsError( 'AbortSignal timeout must be a number', 'TypeError' ); }
+		$delay = (float) $ms;
+		if ( ! is_finite( $delay ) || $delay < 0 || $delay > 0xFFFFFFFF || floor( $delay ) !== $delay ) {
+			throw new JsError( 'AbortSignal timeout must be an unsigned 32-bit integer', 'RangeError' ); }
 		$signal = new self();
-		$delay  = Js::toNumber( $ms );
-		if ( ! is_finite( (float) $delay ) || $delay < 0 || $delay > 9007199254740991 ) {
-			throw new JsError( "Failed to execute 'timeout' on 'AbortSignal': Value is outside the 'unsigned long long' value range.", 'TypeError' );
-		}
 		Timers::set(
 			static function () use ( $signal ): void {
 				$signal->signalAbort( new JsError( 'The operation was aborted due to timeout', 'TimeoutError' ) );

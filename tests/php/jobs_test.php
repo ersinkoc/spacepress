@@ -518,6 +518,7 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'date'       => $date,
 			'again'      => $date,
 			'absent'     => \SpacePress\Js::undefined(),
+			'large'      => \SpacePress\JsBigInt::literal( '900719925474099312345' ),
 		)
 	);
 	$runs                      = 0;
@@ -556,6 +557,7 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'map'         => array( $third->p['map']->size(), $third->p['map']->get( $third->p['point'] ) === $third->p['set'], $third->p['map']->get( $third->p['map'] ) === $third->p['point'] ),
 			'date'        => array( $third->p['date'] instanceof \SpacePress\JsDate, $third->p['date'] !== $date, $third->p['date'] === $third->p['again'], $third->p['date']->milliseconds ),
 			'undefined'   => $third->p['absent'] === \SpacePress\Js::undefined(),
+			'bigint'      => $third->p['large'] instanceof \SpacePress\JsBigInt ? (string) $third->p['large'] : null,
 		),
 		array(
 			'runs'        => 1,
@@ -581,6 +583,7 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 				0,
 			),
 			'undefined'   => true,
+			'bigint'      => '900719925474099312345',
 		)
 	);
 } )();

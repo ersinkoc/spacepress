@@ -6,7 +6,7 @@ import { parsePackReport } from './npm-pack.mjs';
 test('npm pack reports identify one tarball in the array or keyed object format', () => {
   const report = { filename: 'spacepress-1.0.1.tgz', files: [{ path: 'package.json' }] };
   assert.deepEqual(parsePackReport(JSON.stringify([report], null, 2)), report);
-  assert.deepEqual(parsePackReport('prepack output\n' + JSON.stringify({ spacepress: report }, null, 2)), report);
+  assert.deepEqual(parsePackReport('[prepack] preparing\n' + JSON.stringify({ spacepress: report }, null, 2)), report);
   assert.throws(() => parsePackReport(JSON.stringify([report, report])), /one tarball/);
 });
 

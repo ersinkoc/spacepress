@@ -122,14 +122,8 @@ writeFileSync(join(out, "site.js"), await script("site.js", {
   SP_INTERACTIVE: JSON.stringify(interactive),
 }));
 
-// Load the isolated preview runtime on first interaction with a demo.
-const worker = await Bun.build({ entrypoints: [join(site, "browser", "preview-worker.js")], target: "browser", format: "esm", minify: true });
-if (!worker.success) throw new AggregateError(worker.logs, "the preview worker did not bundle");
-writeFileSync(join(out, "preview-worker.js"), await worker.outputs[0].text());
-
 const libraries = [
   "@pierre/diffs", "@pierre/trees", "@pierre/theme", "@pierre/theming", "@pierre/patches", "@pierre/highlights",
-  "sucrase", "quickjs-emscripten-core", "@jitl/quickjs-singlefile-cjs-release-sync",
 ];
 const notice = libraries.map((pkg) => {
   const dir = join(site, "node_modules", pkg);
@@ -146,7 +140,7 @@ const wapuu = "Wapuu © Kazuko Kaneuchi, GPL-2.0-or-later\nhttps://github.com/ja
   "Blender source: https://github.com/spacefast/spacepress/blob/main/www/art/spacepress-wapuu.blend\n\n" +
   readFileSync(join(site, "..", "licenses", "GPL-2.0-or-later.txt"), "utf8");
 const fontLicense = readFileSync(join(mono, "LICENSE"), "utf8");
-writeFileSync(join(out, "third-party-licenses.txt"), `Libraries included in site.js, ${interactive}, ${trees} and preview-worker.js\n\n${notice}\n\nJetBrains Mono\n\n${fontLicense}\n\n${wapuu}\n`);
+writeFileSync(join(out, "third-party-licenses.txt"), `Libraries included in site.js, ${interactive} and ${trees}\n\n${notice}\n\nJetBrains Mono\n\n${fontLicense}\n\n${wapuu}\n`);
 
 console.log(`   generated llms.txt, llms-full.txt, search-index.json (${aiStats.searchItems} items), and ${aiStats.docs + aiStats.posts + 3} markdown twins`);
 

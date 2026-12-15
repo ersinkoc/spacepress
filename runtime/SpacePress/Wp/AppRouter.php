@@ -1627,6 +1627,24 @@ final class AppRouter {
 		return $html;
 	}
 
+	/** Resolve a collection's editor without a round trip through its public permalink. */
+	public function item_canvas( \WP_Post $post, string $collection ): ?array {
+		$viewer = CoreAccess::viewer();
+		$path   = null === $viewer ? null : Editing::canvas_path( $post, $collection, $viewer );
+		$route  = null === $path ? null : $this->link_page( $path );
+		if ( ( $route['kind']['name'] ?? null ) !== $collection || 'item' !== ( $route['editing'] ?? 'item' )
+			|| ! empty( $route['prerender'] ) || ! $this->page_allowed( $route['guards'], $viewer ) ) {
+			return null;
+		}
+		$spec   = $this->plugin->schema->collection( $collection );
+		$params = $this->match_path( $path )['params'];
+		$item   = new CanvasItem( $collection, $post, $spec, $route['kind']['params'], $params );
+		return array(
+			'styles' => $this->editing_styles( $path, $post->ID ),
+			'layout' => $this->canvas_layout( $route, $params, new Viewer( $viewer->user, $item ) ),
+		);
+	}
+
 	/** Render the surrounding layout as the editor, without running the page or its metadata. */
 	public function editing_layout( string $path ): ?string {
 		$route  = $this->link_page( $path );
@@ -1635,15 +1653,18 @@ final class AppRouter {
 			return null;
 		}
 		$this->plugin->app();
-		$params = $this->match_path( $path )['params'];
-		$props  = new JsObject(
+		return $this->canvas_layout( $route, $this->match_path( $path )['params'], $viewer );
+	}
+
+	private function canvas_layout( array $route, array $params, Viewer $viewer ): string {
+		$props = new JsObject(
 			array(
 				'params' => new JsObject( array_map( static fn ( $v ) => is_array( $v ) ? new JsArray( $v ) : $v, $params ) ),
 				'user'   => self::user_prop( $viewer ),
 			)
 		);
-		$slot   = Html::raw( '<div data-sp-page-slot></div>' );
-		$body   = Seam::asViewer( $viewer, fn () => Html::child( $this->wrap_layouts( $slot, $this->layouts( $route ), $props ) ) );
+		$slot  = Html::raw( '<div data-sp-page-slot></div>' );
+		$body  = Seam::asViewer( $viewer, fn () => Html::child( $this->wrap_layouts( $slot, $this->layouts( $route ), $props ) ) );
 		if ( self::themed() ) {
 			$template = BlockTemplates::resolve( BlockTemplates::slug( $route['template'] ) );
 			if ( null !== $template ) {

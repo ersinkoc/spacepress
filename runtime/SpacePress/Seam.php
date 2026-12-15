@@ -447,6 +447,13 @@ final class Seam {
 			$selector = array( 'where' => array( $db->schema()->collection( $collection )['primaryKey'] => self::toPhp( $selector['id'] ) ) );
 		}
 
+		// Only the canonical item lookup follows the editor's record. Lists and compound
+		// filters keep their ordinary meaning, including explicit publication checks.
+		if ( null !== $viewer?->canvas && $viewer->canvas->matches( $collection, $selector ) ) {
+			$row = $viewer->canvas->read( $db, $viewer, $opts );
+			return null === $row ? null : self::rowToJs( $collection, $row );
+		}
+
 		$read = static fn (): ?array => array_key_exists( 'path', $selector )
 			? self::kind_get_by_path( $db, $collection, $selector['path'], $opts, $viewer )
 			: $db->findFirst( $collection, array( 'where' => $selector['where'] ) + $opts, $viewer );
@@ -473,10 +480,15 @@ final class Seam {
 		return null === $row ? null : self::rowToJs( $collection, $row );
 	}
 
+	/** Normalize both ordinary path lookups and those bound to a native editor. */
+	public static function path_segments( mixed $path ): array {
+		$raw = self::toPhp( $path );
+		return array_values( array_filter( is_array( $raw ) ? $raw : explode( '/', (string) $raw ), static fn ( $segment ): bool => '' !== $segment ) );
+	}
+
 	/** Resolve a slash-delimited path or an array of slugs through the parent relation. */
 	private static function kind_get_by_path( Db $db, string $collection, mixed $path, array $opts, ?Viewer $viewer ): ?array {
-		$raw      = self::toPhp( $path );
-		$segments = array_values( array_filter( is_array( $raw ) ? $raw : explode( '/', (string) $raw ), static fn ( $segment ): bool => '' !== $segment ) );
+		$segments = self::path_segments( $path );
 		$spec     = $db->schema()->collection( $collection );
 		$parent   = null;
 		$row      = null;

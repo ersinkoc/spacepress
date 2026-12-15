@@ -138,6 +138,7 @@ test('a recorded entry whose source is gone is not built again', async (t) => {
   await writeFile(path.join(root, 'browser/old.ts'), 'document.title = "removed";');
   await buildFrontend({ root, entries: { main: 'browser/index.ts', old: 'browser/old.ts' } });
   await rm(path.join(root, 'browser/old.ts'));
+  await symlink('missing.ts', path.join(root, 'browser/old.ts'));
   assert.equal(await rebuildFrontend({ root }), true);
   const record = path.join(root, '.sp/frontend-dev.json');
   assert.deepEqual(Object.keys(JSON.parse(await readFile(record, 'utf8')).entries), ['main']);

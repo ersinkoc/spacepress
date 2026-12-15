@@ -152,6 +152,11 @@
 	z-index: 1; // Lowest surface priority
 	overflow: visible;
 
+	// A full-screen editor replaces the stage, including on mobile.
+	.spacepress-admin-layout.has-full-canvas & {
+		z-index: 2;
+	}
+
 	// Desktop: restore original positioning
 	@include mixins.break-medium {
 		position: relative;

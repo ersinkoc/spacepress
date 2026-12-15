@@ -187,11 +187,11 @@ function wp_plugin_build_apps_discover_routes() {
 		array(
 			'path' => '/collections/$collection/-/new',
 			'content_module' => 'spacepress-admin-collection-new',
-			'route_module' => null,
+			'route_module' => 'spacepress-admin-collection-new-route',
 			'before_load' => false,
 			'name' => 'collection-new',
 			'has_content_asset' => true,
-			'has_route_asset' => false,
+			'has_route_asset' => true,
 		),
 		array(
 			'path' => '/collections',

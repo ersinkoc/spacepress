@@ -114,6 +114,30 @@ On a hosted site that supplies a Spacefast version ID, **Spacefast version histo
 
 Sync editable pages before publishing code that changes their source. A sync writes the saved content back to the project. It leaves React state, handlers and the surrounding layout in code. Review conflicts before pushing. The next publish creates a Spacefast version.
 
+## Edit a title and cover in a post layout
+
+Open a draft from **Posts** in SpacePress Admin. You can edit the title, cover and body together before the post has a slug. Choose **Save draft** to keep it unpublished.
+
+Keep the navigation, byline and footer in the route's layout. Put the post body in the page. In `sp/app/blog/[slug]/page.tsx`, export `const canonical = "posts"`. In the layout, use `db.posts.get({ slug: params.slug })` to load the post. In the editor, this lookup uses the draft's ID even if a published post shares its slug.
+
+Use an image field such as `cover: f.media({ accept: "image" }).optional()` on the posts collection. Load the post with `{ with: { cover: true } }` so the layout has the image URL. Mark the title and image inside the layout.
+
+```tsx
+<article>
+  <h1 data-sp-title="">{post.title}</h1>
+  {post.cover ? (
+    <img data-sp-image-field="cover" src={post.cover.url} alt={post.cover.alt ?? ""} />
+  ) : (
+    <div hidden data-sp-image-field="cover" />
+  )}
+  {children}
+</article>
+```
+
+The title marker places Gutenberg's title control before the cover. Click the cover or choose **Add image** to open the Media Library. **Save** updates the post, including its attachment ID. Other layout elements stay locked. To edit selected text and links inside the body, use [component blocks](/docs/core/pages-and-islands#components-as-blocks).
+
+Existing sites that store an image as a group can keep their fields. The group must contain exactly `src` and `alt` as text and `width` and `height` as integers. The picker updates the whole group. It requires media access and permission to edit every member. The editor loads images from the site's own origin. Public pages keep their original image URLs.
+
 ## Sidebar icons
 
 Set `ui: { icon: "calendar" }` in the options for a collection or table to add an icon beside its label. For example, use `calendar` for events, `people` for authors, `location` for venues and `postList` for articles. SpacePress Admin also accepts WordPress names such as `dashicons-admin-media`.

@@ -794,7 +794,18 @@ final class KindUrls {
 	}
 
 	/** The path a pattern gives an item, or null while a placeholder it needs is empty (a draft's slug). */
-	public function path( string $name, \WP_Post $post ): ?string {
+	public function path( string $name, \WP_Post $post, bool $canvas = false ): ?string {
+		// In the editor only, fill gaps on a copy so the router can select the
+		// layout before the author supplies a slug, date or another URL field.
+		if ( $canvas ) {
+			$post = clone $post;
+			if ( '' === $post->post_name ) {
+				$post->post_name = 'sp-draft-' . $post->ID;
+			}
+			if ( '0000-00-00 00:00:00' === $post->post_date_gmt ) {
+				$post->post_date_gmt = get_gmt_from_date( $post->post_date );
+			}
+		}
 		$parts = array();
 		$date  = strtotime( '0000-00-00 00:00:00' !== $post->post_date_gmt ? $post->post_date_gmt . ' UTC' : $post->post_date );
 		foreach ( $this->kinds[ $name ]['segments'] as $segment ) {
@@ -812,7 +823,10 @@ final class KindUrls {
 				default => self::field( $name, $post, $field ),
 			};
 			if ( null === $value || '' === $value ) {
-				return null;
+				if ( ! $canvas ) {
+					return null;
+				}
+				$value = 'sp-draft-' . $post->ID;
 			}
 			$parts[] = 'path' === $field ? implode( '/', array_map( 'rawurlencode', explode( '/', get_page_uri( $post ) ?: $value ) ) ) : rawurlencode( $value ); // phpcs:ignore Universal.Operators.DisallowShortTernary.Found -- Keep the existing falsey fallback.
 		}
@@ -961,13 +975,12 @@ final class KindUrls {
 				)
 			);
 			$post = $id > 0 ? get_post( $id ) : null;
-			if ( $post instanceof \WP_Post && ( $url = $this->build( $kind, $post ) ) !== null ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Keep the assignment and its test together.
-				$this->move( $kind, $post, $url );
-			}
-			return;
+		} else {
+			$post = $queried;
 		}
-		$post = get_queried_object();
-		if ( ! is_singular() || ! $post instanceof \WP_Post || $post->post_type !== $this->kinds[ $kind ]['type'] ) {
+		// A draft can share a slug and cause a WordPress miss at the published
+		// item's own address. Let the app serve it instead of redirecting to itself.
+		if ( ! $post instanceof \WP_Post || $post->post_type !== $this->kinds[ $kind ]['type'] ) {
 			return;
 		}
 		$want     = $this->path( $kind, $post );

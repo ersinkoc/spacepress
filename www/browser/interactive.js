@@ -2,4 +2,3 @@
 export { drawExample } from "./code.js";
 import "./sandbox.js";
 import "./play.js";
-import "./live.js";

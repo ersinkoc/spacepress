@@ -269,7 +269,7 @@ export async function read(
 /** Gutenberg writes core fields; use a partial form when one is masked or read-only. */
 export function nativeEditor(
 	c: Collection,
-	row: Row,
+	row: Row | null,
 	editable: boolean
 ): boolean {
 	return getAdminClient().usesNativeEditor(c, row, editable);

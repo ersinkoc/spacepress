@@ -2216,6 +2216,7 @@ fn prebuilt_pages_serve_before_wordpress_and_rebuild_after_writes() {
     // An edit: the note renders per request with the new title at once, other prebuilt pages keep
     // their files, and the action writes the new file.
     assert_eq!(seen["queued edits"], 1);
+    assert_eq!(seen["refreshed marks retained"], json!([500, true, true, false]));
     assert_eq!(seen["queued during rebuild"], 1);
     assert_eq!(seen["distinct batches"], 2);
     assert_eq!(seen["lowercase rebuilt"], true);

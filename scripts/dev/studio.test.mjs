@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -287,10 +287,26 @@ test('publishing replaces managed plugins while retaining extra plugins and refu
   assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
   await assert.rejects(readFile(join(plugins, 'spacepress-app-test/stale.php')), { code: 'ENOENT' });
   assert.equal(await readFile(join(plugins, 'extra/extra.php'), 'utf8'), 'user-installed');
+  const missing = join(source, 'missing.php');
+  await symlink('missing-target.php', missing);
+  await assert.rejects(publishPlugins(content, managed), { code: 'ENOENT' });
+  assert.deepEqual((await readdir(plugins)).sort(), ['extra', 'spacepress-app-test']);
+  assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
+  await rm(missing);
   await writeFile(join(source, 'spacepress-app-test.php'), 'must not be published');
   await writeFile(join(content, 'spacepress-manifest.json'), JSON.stringify({ ...manifest, plugins: { ...manifest.plugins, extra: '1' } }));
   await assert.rejects(publishPlugins(content, managed), /not managed by SpacePress/);
   assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
+});
+
+test('splitting a source into two files changes the watch digest', async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'sp-dev-digest-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await writeFile(join(project, 'a.ts'), '// b.ts\nexport const value = 1;\n');
+  const before = await sourceDigest(project, false);
+  await writeFile(join(project, 'a.ts'), '// ');
+  await writeFile(join(project, 'b.ts'), '\nexport const value = 1;\n');
+  assert.notEqual(await sourceDigest(project, false), before);
 });
 
 test('watch inputs include imported TypeScript, public files and Markdown pages without reacting to generated output', async (t) => {

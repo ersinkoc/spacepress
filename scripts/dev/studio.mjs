@@ -323,9 +323,9 @@ export async function publishPlugins(content, managed, changed = () => true) {
     if (!changed(slug) && managed.owner.generated.includes(slug) && await exists(destination)) continue;
     const stage = join(target, `.sp-${slug}-${randomUUID()}`);
     const backup = `${stage}.previous`;
-    await cp(join(content, 'plugins', slug), stage, { recursive: true, dereference: true });
     const previous = await exists(destination);
     try {
+      await cp(join(content, 'plugins', slug), stage, { recursive: true, dereference: true });
       if (previous) await rename(destination, backup);
       await rename(stage, destination);
     } catch (error) {
@@ -667,7 +667,10 @@ export async function sourceDigest(project, frontend) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await visit(path, `${name}/`);
       else if (isSource(name) || (includeFrontend && isFrontendSource(name))) {
-        digest.update(name); digest.update(await readFile(path));
+        const contents = await readFile(path);
+        // Keep path and content boundaries even when content contains another source path.
+        digest.update(JSON.stringify([name, contents.length]));
+        digest.update(contents);
       }
     }
   }
@@ -936,7 +939,7 @@ async function main() {
   };
   let finish;
   const finished = new Promise((resolveDone) => { finish = resolveDone; });
-  let frontend;
+  let frontend, leaveRunning = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
@@ -1172,7 +1175,10 @@ async function main() {
     }
     running = false;
     if (await exists(join(managed.state, 'stop'))) stopping = true;
-    if (noWatch) return;
+    if (noWatch) {
+      leaveRunning = !stopping;
+      return;
+    }
     if (stopping) return;
     async function rebuild() {
       if (running || stopping) { dirty = !stopping; return; }
@@ -1234,7 +1240,7 @@ async function main() {
     await frontend?.close().catch((error) => console.error(error.message));
     process.off('SIGINT', stop); process.off('SIGTERM', stop);
     if (await exists(join(managed.state, 'stop'))) stopping = true;
-    if (siteStarted && (stopping || !noWatch)) {
+    if (siteStarted && (stopping || !leaveRunning)) {
       await runStudio(['stop']).catch((error) => console.error(error.message));
     }
     await rm(join(managed.state, 'stop'), { force: true });

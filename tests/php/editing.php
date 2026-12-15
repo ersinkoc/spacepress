@@ -92,7 +92,31 @@ $run = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/journal/editing-d
 $run->set_query_params( array( 'input' => '{"path":"/notes/first"}' ) );
 $answer = apply_filters( 'rest_post_dispatch', rest_do_request( $run ), rest_get_server(), $run );
 eq( 'WordPress REST resolves the same record privately', array( $answer->get_status(), $answer->get_headers()['Cache-Control'] ?? null, json_decode( wp_json_encode( $answer->get_data() ), true )['current'] ?? null ), array( 200, 'private, no-store', $result['current'] ) );
+// Installing the admin adds the native canvas without changing the existing public destinations.
+require dirname( __DIR__, 2 ) . '/runtime/admin/lib/inplace.php';
+$memo = wp_insert_post(
+	array(
+		'post_type'   => 'sp_memos',
+		'post_title'  => 'Unpublished memo',
+		'post_status' => 'draft',
+		'post_author' => get_current_user_id(),
+	)
+);
+update_post_meta( $memo, 'sp_internal', 'Restricted' );
+$canvas = static fn () => \SpacePress\Wp\AppRouter::instance()->item_canvas( get_post( $memo ), 'memos' );
+$layout = $canvas()['layout'] ?? '';
+check( 'A custom collection gets its draft title and empty body slot', str_contains( $layout, '<h1>Unpublished memo</h1>' ) && str_contains( $layout, 'data-sp-page-slot' ) && ! str_contains( $layout, 'Page body' ) );
+check( 'The layout still enforces field access and compound filters', str_contains( $layout, '<p>masked</p><p>unlisted</p>' ) );
+eq( 'Opening the editor never assigns a slug', get_post( $memo )->post_name, '' );
+eq( 'Missing URL fields never acquire public placeholders', \SpacePress\Wp\KindUrls::instance()->path( 'memos', get_post( $memo ) ), null );
+eq( 'The temporary parameters do not become an editing destination', $describe( "/memos/sp-draft-$memo/sp-draft-$memo" )['current'], null );
+wp_update_post( array( 'ID' => $memo, 'post_name' => 'new' ) );
+eq( 'A more specific page owns the draft path', $canvas(), null );
+wp_update_post( array( 'ID' => $memo, 'post_name' => 'safe' ) );
+$site->actAs( 'admin' );
+check( 'An authorized administrator can read the field in the same layout', str_contains( $canvas()['layout'] ?? '', '<p>Restricted</p>' ) );
 $site->actAs( 'subscriber' );
+eq( 'A subscriber has no draft canvas', $canvas(), null );
 eq( 'No editor metadata for a reader', isset( $record( 'GET' )['viewPath'] ), false );
 $result = $describe( '/notes/first' );
 eq( 'A reader cannot edit the article', $result['current'], null );

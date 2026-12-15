@@ -15,12 +15,9 @@
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
     "@pierre/diffs": "1.7.3",
     "@pierre/trees": "1.3.0",
-    "@spacepress/docs": "file:../packages/docs",
-    "quickjs-emscripten-core": "0.32.0",
-    "sucrase": "3.35.1"
+    "@spacepress/docs": "file:../packages/docs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.1.18",

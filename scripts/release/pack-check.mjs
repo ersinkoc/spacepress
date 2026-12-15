@@ -15,6 +15,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { platformPackages } from '../../packages/cli/lib/release.mjs';
+import { parsePackReport } from './npm-pack.mjs';
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -100,7 +101,7 @@ export async function check(name, pack, read) {
 async function dryRun(name) {
   const directory = join(repo, PACKAGES[name].directory);
   const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts=false'], { cwd: directory, maxBuffer: 64 * 1024 * 1024 });
-  const [pack] = JSON.parse(stdout.slice(stdout.indexOf('[')));
+  const pack = parsePackReport(stdout);
   return { pack, read: (path) => readFile(join(directory, path), 'utf8') };
 }
 

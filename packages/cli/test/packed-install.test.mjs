@@ -15,6 +15,7 @@ import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { assetName, metadata, platformPackages, releasePage, releaseTarget, releaseTargets, targets } from '../lib/release.mjs';
 import { platformPackageTarballs } from '../../../scripts/release/platform-packages.mjs';
+import { parsePackReport } from '../../../scripts/release/npm-pack.mjs';
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -45,7 +46,7 @@ async function setup(t) {
   const assets = join(root, 'release');
   await release(assets);
   const { stdout } = await exec('npm', ['pack', join(repo, 'packages/cli'), '--json', '--pack-destination', root], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
-  const tarball = join(root, JSON.parse(stdout.slice(stdout.indexOf('[')))[0].filename);
+  const tarball = join(root, parsePackReport(stdout).filename);
   const project = join(root, 'project');
   await mkdir(project);
   await writeFile(join(project, 'package.json'), '{"name":"packed-install-test","private":true}\n');

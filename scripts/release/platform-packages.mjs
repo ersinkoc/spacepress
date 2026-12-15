@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { assetName, platformPackages } from '../../packages/cli/lib/release.mjs';
 import { releaseVersion } from './version.mjs';
+import { parsePackReport } from './npm-pack.mjs';
 
 const exec = promisify(execFile);
 const CONTENTS = ['spacepress', 'LICENSE', 'LICENSING.md', 'SOURCE.json', 'Cargo.lock', 'licenses'];
@@ -43,7 +44,7 @@ export async function platformPackageTarballs(release, output = release) {
       await writeFile(join(stage, 'README.md'), `# ${platformPackages[target].name}\n\nThe SpacePress ${version} compiler for \`${target}\`. Install [\`spacepress\`](https://www.npmjs.com/package/spacepress) instead; it depends on this package on matching machines.\n\nLicensing: see LICENSING.md.\n`);
       await mkdir(output, { recursive: true });
       const { stdout } = await exec('npm', ['pack', stage, '--json', '--ignore-scripts', '--pack-destination', output], { maxBuffer: 16 * 1024 * 1024 });
-      written.push(join(output, JSON.parse(stdout.slice(stdout.indexOf('[')))[0].filename));
+      written.push(join(output, parsePackReport(stdout).filename));
     } finally { await rm(stage, { recursive: true, force: true }); }
   }
   return written;

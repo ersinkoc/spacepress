@@ -13,6 +13,7 @@ import { root } from './version.mjs';
 import { releaseTarget } from '../../packages/cli/lib/release.mjs';
 import { studioJson, studioPassword } from '../dev/studio.mjs';
 import { stopOwnedDaemon } from './studio-cleanup.mjs';
+import { parsePackReport } from './npm-pack.mjs';
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(root);
@@ -70,7 +71,7 @@ let session, siteCreated = false, primary;
 const studio = (args) => run('npx', ['--yes', '--package', 'wp-studio@2.5.0', '--', 'studio', ...args], { cwd: work });
 try {
   for (const unavailable of ['cargo', 'rustc', 'docker', 'php']) await assert.rejects(exec(unavailable, ['--version'], { env }), (error) => error.code === 'ENOENT');
-  const pack = async (directory) => JSON.parse(await run('npm', ['pack', directory, '--json', '--pack-destination', work], { cwd: repo }))[0].filename;
+  const pack = async (directory) => parsePackReport(await run('npm', ['pack', directory, '--json', '--pack-destination', work], { cwd: repo })).filename;
   const cliPackage = join(work, await pack('./packages/cli'));
   const createPackage = join(work, await pack('./packages/create-spacepress'));
   await run('npm', ['install', '--prefix', tools, '--no-audit', '--no-fund', createPackage], { cwd: work });

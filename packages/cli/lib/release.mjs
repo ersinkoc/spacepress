@@ -122,7 +122,10 @@ export async function packaged({ platform = process.platform, arch = process.arc
   if (!entry) return undefined;
   let manifest;
   try { manifest = createRequire(import.meta.url).resolve(`${entry.name}/package.json`); }
-  catch { return undefined; }
+  catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') return undefined;
+    throw new Error(`Cannot resolve ${entry.name}: ${error.message}. Reinstall your dependencies.`, { cause: error });
+  }
   const { version } = JSON.parse(await readFile(manifest, 'utf8'));
   if (version !== metadata.version) throw new Error(`${entry.name} is ${version}, but spacepress is ${metadata.version}. Reinstall your dependencies.`);
   return executable(join(dirname(manifest), 'spacepress'));
@@ -162,7 +165,11 @@ export async function compiler({ env = process.env } = {}) {
     stage = `${directory}.${randomUUID()}.tmp`;
     await mkdir(stage, { mode: 0o700 });
     // Stream only the named regular payload; never extract archive paths or symlinks.
-    const { stdout } = await exec('tar', ['-xOzf', archive, 'spacepress'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 });
+    const { stdout } = await exec('tar', ['-xOzf', archive, 'spacepress'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 })
+      .catch((error) => {
+        if (error.code === 'ENOENT') throw new Error('Cannot extract the release archive: tar is not on PATH.', { cause: error });
+        throw error;
+      });
     if (!stdout.length) throw new Error('Release archive contains an empty compiler.');
     const binary = join(stage, 'spacepress');
     await writeFile(binary, stdout, { flag: 'wx', mode: 0o755 });

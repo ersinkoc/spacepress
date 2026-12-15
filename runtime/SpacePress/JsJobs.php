@@ -220,7 +220,8 @@ final class JsJobs {
 	 * outside a Fiber and no microtasks are queued, while preserving exact ES2019 semantics otherwise.
 	 */
 	public static function sync( mixed $value ): mixed {
-		if ( \Fiber::getCurrent() !== null || $value instanceof JsPromise || ( null !== self::$queue && ! self::$queue->isEmpty() ) ) {
+		if ( \Fiber::getCurrent() !== null || $value instanceof JsPromise || JsPromise::may_adopt_thenable( $value )
+			|| ( null !== self::$queue && ! self::$queue->isEmpty() ) ) {
 			return self::await( $value );
 		}
 		return $value;
@@ -235,10 +236,10 @@ final class JsJobs {
 			self::$last_site = $site;
 		}
 		if ( \Fiber::getCurrent() === null && ( null === self::$queue || self::$queue->isEmpty() ) ) {
-			if ( ! $value instanceof JsPromise ) {
+			if ( ! $value instanceof JsPromise && ! JsPromise::may_adopt_thenable( $value ) ) {
 				return $value;
 			}
-			if ( JsPromise::FULFILLED === $value->state ) {
+			if ( $value instanceof JsPromise && JsPromise::FULFILLED === $value->state ) {
 				return $value->result;
 			}
 		}

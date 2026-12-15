@@ -58,6 +58,12 @@ final class JsPromise {
 		return array( $resolve, $reject );
 	}
 
+	/** Plain arrays and objects without a then property need no thenable lookup. */
+	public static function may_adopt_thenable( mixed $value ): bool {
+		return ( $value instanceof JsArray || $value instanceof JsObject ) && array_key_exists( 'then', $value->p )
+			|| $value instanceof JsObject && ( null !== $value->class || array_key_exists( 'then', $value->hidden ) );
+	}
+
 	/** Promise Resolve Functions step 7-16: self-resolution, thenable adoption, or fulfilment. */
 	public function resolve( mixed $value ): void {
 		if ( self::PENDING !== $this->state ) {
@@ -76,9 +82,9 @@ final class JsPromise {
 			);
 			return;
 		}
-		if ( $value instanceof JsObject || $value instanceof JsArray || $value instanceof \Closure ) {
+		if ( self::may_adopt_thenable( $value ) ) {
 			try {
-				$then = $value instanceof \Closure ? JsUndefined::Value : Js::dynamicGet( $value, 'then' );
+				$then = Js::dynamicGet( $value, 'then' );
 			} catch ( JsError $error ) {
 				$this->reject( Js::thrownValue( $error ) );
 				return;

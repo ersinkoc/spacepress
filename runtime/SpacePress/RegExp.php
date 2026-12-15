@@ -391,11 +391,11 @@ final class RegExp implements \Stringable {
 	}
 
 	private function translate(): string {
-		$group_source = preg_replace( '/\\\\.|\[(?:\\\\.|[^\]\\\\])*\]/s', '', $this->src ) ?? '';
-		$this->groupCount = preg_match_all( '/\((?!\?)|\(\?<(?![=!])/', $group_source, $groups ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		$group_source            = preg_replace( '/\\\\.|\[(?:\\\\.|[^\]\\\\])*\]/s', '', $this->src ) ?? '';
+		$this->groupCount        = preg_match_all( '/\((?!\?)|\(\?<(?![=!])/', $group_source, $groups ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		$this->has_named_capture = in_array( '(?<', $groups[0], true );
-		$out = '';
-		$len = strlen( $this->src );
+		$out                     = '';
+		$len                     = strlen( $this->src );
 		while ( $this->pos < $len ) {
 			$c = $this->src[ $this->pos++ ];
 			if ( '.' === $c ) {

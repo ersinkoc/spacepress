@@ -1071,6 +1071,7 @@ async function main() {
       if (noWatch || !error.diagnostics?.length) throw error;
       startupError = error;
     }
+    const readStatus = () => runStudio(['status', '--format', 'json'], { capture: true }).then(studioJson);
     const newSite = !managed.owner.created;
     if (newSite) {
       await availablePort(Number(requestedPort));
@@ -1080,13 +1081,16 @@ async function main() {
       await runStudio(['create', '--name', `SpacePress ${project.split(sep).at(-1)}`, '--wp', await wordpressVersion(), '--php', '8.4', '--file-access', 'site-directory',
         '--admin-username', 'admin', '--admin-password', 'spacepress-test-admin', '--skip-browser', '--skip-log-details'],
         { timeout: 600000, env: { ...studioEnv, STUDIO_BASE_PORT: requestedPort } });
+      siteStarted = true;
       managed.owner.created = true;
       await atomicJson(managed.marker, managed.owner);
     } else {
+      // Studio start also succeeds when the site was already running.
+      leaveRunning = (await readStatus()).isOnline;
       await runStudio(['start', '--skip-browser', '--skip-log-details']);
+      siteStarted = true;
     }
-    siteStarted = true;
-    const status = studioJson(await runStudio(['status', '--format', 'json'], { capture: true }));
+    const status = await readStatus();
     // Where Studio listens, and where the site is opened: the same unless --url or --host says otherwise.
     const local = status.siteUrl.replace(/\/$/, '');
     const port = Number(new URL(local).port) || 80;

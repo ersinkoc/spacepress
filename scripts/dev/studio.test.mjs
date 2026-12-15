@@ -91,13 +91,19 @@ test('lifecycle commands use the site list for missing registrations and leave W
   await writeFile(join(studio, '../../package.json'), '{"name":"wp-studio","version":"2.5.0"}');
   const updateBox = '\n╭───────────────────────────────────╮\n│ Run npm update -g wp-studio       │\n╰───────────────────────────────────╯\n';
   await writeFile(join(studio, 'main.mjs'), `
+    import { existsSync, writeFileSync, rmSync } from 'node:fs';
     // Like Studio: --avoid-telemetry (last) skips the launch stats, which would print to stdout.
     const quiet = process.argv.indexOf('--avoid-telemetry');
     if (quiet === -1) { console.log('Would have bumped stat: lifecycle=1'); process.exit(9); }
     process.argv.splice(quiet, 1);
     const mode = process.argv[2];
     if (mode !== 'list') process.stderr.write(${JSON.stringify(updateBox)});
-    if (mode === 'list') {
+    const running = process.env.SP_TEST_RUNNING;
+    if (running) {
+      if (mode === 'start') writeFileSync(running, 'online');
+      if (mode === 'stop') rmSync(running);
+      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), siteUrl: 'invalid-url' }));
+    } else if (mode === 'list') {
       console.log(JSON.stringify(process.env.SP_TEST_REGISTERED ? [{ path: process.argv.at(-1) }] : []));
     } else if (mode === 'wp') {
       console.log('wp output');
@@ -111,7 +117,7 @@ test('lifecycle commands use the site list for missing registrations and leave W
   `);
   const runner = fileURLToPath(new URL('./studio.mjs', import.meta.url));
   const run = (args, env = {}) => spawnSync(process.execPath, [runner, args[0], project, ...args.slice(1)], {
-    env: { ...process.env, PATH: bin + delimiter + process.env.PATH, LANG: 'de_DE.UTF-8', ...env },
+    cwd: root, env: { ...process.env, PATH: bin + delimiter + process.env.PATH, LANG: 'de_DE.UTF-8', ...env },
     encoding: 'utf8', timeout: 10000,
   });
   const missing = run(['status']);
@@ -133,6 +139,22 @@ test('lifecycle commands use the site list for missing registrations and leave W
   assert.equal(wp.status, 7, wp.stderr);
   assert.equal(wp.stdout, 'wp output\n');
   assert.equal(wp.stderr, updateBox);
+
+  // The fake CLI fails after startup. Only a site started by this invocation should stop.
+  const output = join(root, 'output');
+  const running = join(root, 'online');
+  await mkdir(join(output, 'plugins'), { recursive: true });
+  await writeFile(join(root, 'build'), ''); // Node stands in for the compiler.
+  await writeFile(join(project, 'spacepress.config.ts'), '');
+  await writeFile(join(output, 'spacepress-manifest.json'), '{"app":"test"}');
+  await writeFile(join(output, 'spacepress-deployment.json'), '{}');
+  await writeFile(join(output, 'plugins/spacepress-app-test.zip'), '');
+  const start = () => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running });
+  assert.match(start().stderr, /Invalid URL/);
+  await assert.rejects(readFile(running), { code: 'ENOENT' });
+  await writeFile(running, 'online');
+  assert.match(start().stderr, /Invalid URL/);
+  assert.equal(await readFile(running, 'utf8'), 'online');
 });
 
 test('the update box is hidden even when it arrives split across chunks', async () => {

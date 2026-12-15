@@ -91,6 +91,17 @@ export async function nativeBlobEndings() {
   const blob = new Blob(["A\rB\r\nC", { toString() { return "D\r\nE"; } }, Uint8Array.of(13, 10)], { endings: "native" });
   return blob.text();
 }
+export async function blobConversionOrder() {
+  const trace = [];
+  const parts = [{ toString() { trace.push("part"); parts.push("new"); return "first"; } }];
+  const tagged = (name, value) => ({ toString() { trace.push(name); return value; } });
+  const result = new File(parts, tagged("name", "f.txt"), {
+    endings: tagged("endings", "transparent"),
+    type: tagged("type", "text/plain"),
+    lastModified: { valueOf() { trace.push("modified"); return 0; } },
+  });
+  return [await result.text(), trace.join(",")].join("|");
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [

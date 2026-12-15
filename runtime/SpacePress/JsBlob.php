@@ -20,47 +20,41 @@ final class JsBlob {
 		$file = 'File' === $constructor;
 		if ( $file && count( $a ) < 2 ) {
 			throw new JsError( "Failed to construct 'File': 2 arguments required", 'TypeError' ); }
-		$parts   = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
+		$source  = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 		$options = $a[ $file ? 2 : 1 ] ?? JsUndefined::Value;
-		$bytes   = '';
-		if ( JsUndefined::Value !== $parts ) {
-			if ( ! is_object( $parts ) || $parts instanceof JsUndefined ) {
-				throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
-			$part_list = Js::dynamicIterable( $parts )->a;
-		}
-		$type         = '';
-		$endings      = 'transparent';
-		$lastModified = null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		if ( ! Js::isNullish( $options ) ) {
-			if ( ! is_object( $options ) ) {
-				throw new JsError( 'The provided options are not an object', 'TypeError' ); }
-			$value = Js::dynamicGet( $options, 'type' );
-			if ( JsUndefined::Value !== $value ) {
-				$type = self::normal_type( Js::str( $value ) ); }
-			$value = Js::dynamicGet( $options, 'endings' );
-			if ( JsUndefined::Value !== $value ) {
-				$endings = Js::str( $value ); }
-			if ( $file ) {
-				$value = Js::dynamicGet( $options, 'lastModified' );
-				if ( JsUndefined::Value !== $value ) {
-					$lastModified = Js::toNumber( $value ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			}
-		}
+		if ( JsUndefined::Value !== $source && ! is_object( $source ) ) {
+			throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
+		if ( ! Js::isNullish( $options ) && ! is_object( $options ) ) {
+			throw new JsError( 'The provided options are not an object', 'TypeError' ); }
+		$endings_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'endings' );
+		$type_arg    = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'type' );
+		$endings     = JsUndefined::Value === $endings_arg ? 'transparent' : Js::str( $endings_arg );
 		if ( 'transparent' !== $endings && 'native' !== $endings ) {
 			throw new JsError( "The provided value '" . $endings . "' is not a valid enum value of type EndingType", 'TypeError' ); }
+		$bytes = '';
 		$parts = array();
-		foreach ( $part_list ?? array() as $part ) {
+		$iter  = JsUndefined::Value === $source ? null : JsIter::open( $source );
+		while ( $iter?->step() ) {
+			$part = $iter->value;
 			if ( $part instanceof self ) {
 				array_push( $parts, ...$part->parts );
 				$bytes .= $part->bytes;
 				continue; }
-			$chunk = self::part( $part, 'native' === $endings );
+			try {
+				$chunk = self::part( $part, 'native' === $endings );
+			} catch ( \Throwable $error ) {
+				$iter->abrupt();
+				throw $error;
+			}
 			if ( '' !== $chunk ) {
 				$parts[] = strlen( $chunk );
 				$bytes  .= $chunk; }
 		}
+		$type = JsUndefined::Value === $type_arg ? '' : self::normal_type( Js::str( $type_arg ) );
 		if ( ! $file ) {
 			return new self( $bytes, $type, null, 0, $parts ); }
+		$last_modified_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'lastModified' );
+		$lastModified      = JsUndefined::Value === $last_modified_arg ? null : Js::toNumber( $last_modified_arg ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 		$lastModified ??= Js::now(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 		$lastModified   = is_float( $lastModified ) && ! is_finite( $lastModified ) ? 0 : Js::toInteger( $lastModified ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 		return new self( $bytes, $type, Js::str( $a[1] ), $lastModified, $parts ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.

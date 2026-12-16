@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[Response.json(null).headers.get("content-type"), Response.json(null, { headers: {"Content-Type": "application/problem+json"} }).headers.get("content-type")]',
+		fn () => array( \SpacePress\FetchResponse::from_json( null )->headers->get( 'content-type' ), \SpacePress\FetchResponse::from_json( null, array( 'headers' => array( 'Content-Type' => 'application/problem+json' ) ) )->headers->get( 'content-type' ) ),
+	),
+	array(
 		'[undefined, null, NaN, () => 1, Symbol("x")].map(value => { try { return Response.json(value).ok; } catch (e) { return e.name; } })',
 		fn () => array_map(
 			static function ( $value ) {

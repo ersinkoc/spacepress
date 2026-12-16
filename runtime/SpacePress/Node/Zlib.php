@@ -93,14 +93,34 @@ final class Zlib {
 			return array();
 		}
 		$config = array();
+		$plain  = null === $options->class && ! $options->hidden;
 		foreach ( self::OPTIONS as $name => $spec ) {
-			if ( null === $options->class ) {
+			if ( $plain ) {
 				if ( ! array_key_exists( $name, $options->p ) ) {
 					continue;
 				}
 				$value = $options->p[ $name ];
 			} else {
 				$value = Js::dynamicGet( $options, $name );
+			}
+			if ( 'windowBits' === $name ) {
+				// DeflateRaw writes back the adjusted window before Node reads it again.
+				if ( 'deflateRaw' === $mode ) {
+					if ( 8 === $value || 8.0 === $value ) {
+						$value = Js::dynamicSet( $options, $name, 9 );
+					}
+					if ( ! $plain ) {
+						$value = Js::dynamicGet( $options, $name );
+					}
+				}
+				// Getters can change between the null, zero and range checks.
+				if ( ( Js::isNullish( $value ) || Js::strictEq( $plain ? $value : Js::dynamicGet( $options, $name ), 0 ) )
+					&& \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
+					continue;
+				}
+				if ( ! $plain ) {
+					$value = Js::dynamicGet( $options, $name );
+				}
 			}
 			if ( JsUndefined::Value === $value ) {
 				continue;
@@ -113,14 +133,8 @@ final class Zlib {
 				continue;
 			}
 			[ $key, $min, $max ] = $spec;
-			if ( 'window' === $key ) {
-				if ( ( null === $value || 0 === $value || 0.0 === $value ) && \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
-					continue;
-				}
-				$min = 'gzip' === $mode ? 9 : 8;
-				if ( 'deflateRaw' === $mode && ( 8 === $value || 8.0 === $value ) ) {
-					$value = 9;
-				}
+			if ( 'window' === $key && 'gzip' === $mode ) {
+				$min = 9;
 			}
 			if ( ! \is_int( $value ) && ! \is_float( $value ) ) {
 				throw JsError::node( "The \"options.$name\" property must be of type number", 'TypeError', 'ERR_INVALID_ARG_TYPE' );
@@ -198,10 +212,12 @@ final class Zlib {
 		$offset  = 0;
 		$length  = \strlen( $bytes );
 		$context = self::inflate_context( $format, $options );
+		$block   = ZLIB_BLOCK === $finish;
+		$size    = $block ? self::INPUT_CHUNK - 1 : self::INPUT_CHUNK;
 		while ( true ) {
 			$read_before = \inflate_get_read_len( $context );
-			$last        = $offset + self::INPUT_CHUNK >= $length;
-			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? $finish : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+			$last        = $offset + $size >= $length;
+			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, $size ), ( $last || $block ) ? $finish : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 			$status      = \inflate_get_status( $context );
 			if ( false === $chunk ) {
 				throw match ( $status ) {
@@ -219,10 +235,19 @@ final class Zlib {
 					return $result;
 				}
 				$context = self::inflate_context( $format, $options );
-			} elseif ( $last && ZLIB_FINISH !== $finish ) {
+			} elseif ( ( $last && ZLIB_FINISH !== $finish ) || ( $block && $read < $size ) ) {
 				return $result;
 			} elseif ( $last || 0 === $read ) {
 				throw self::unexpected_end();
+			} elseif ( $block ) {
+				// PHP exposes a block boundary only as a short read. After a full
+				// read, a second decoder one byte ahead detects an exact boundary.
+				$probe ??= self::inflate_context( $format, $options );
+				$start   = \inflate_get_read_len( $probe );
+				$part    = @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
+				if ( false !== $part && \inflate_get_read_len( $probe ) === $offset ) {
+					return $result;
+				}
 			}
 		}
 	}

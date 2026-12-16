@@ -67,16 +67,19 @@ export function zlibNumericOptionValidation() {
   ]);
 }
 
-class ZlibLevelOptions {
+class ZlibGetterOptions {
   reads = 0;
+  get windowBits() { return ++this.reads === 3 ? 9 : 15; }
   get level() { this.reads++; return 0; }
 }
 
 export function zlibInheritedOptionGetters() {
-  const options = new ZlibLevelOptions();
+  const options = new ZlibGetterOptions();
   const text = "abc".repeat(20);
-  const compressed = zlib.gzipSync(text, options);
-  return [compressed.length, zlib.gunzipSync(compressed).toString(), options.reads];
+  const compressed = zlib.deflateSync(text, options);
+  const raw = { windowBits: 8 };
+  zlib.deflateRawSync(text, raw);
+  return [compressed[0], compressed.length, zlib.inflateSync(compressed).toString(), options.reads, raw.windowBits];
 }
 
 export function zlibPresetDictionaries() {
@@ -101,11 +104,15 @@ export function zlibFinishFlushModes() {
   const truncated = packed.subarray(0, packed.length - 4);
   const partial = { finishFlush: zlib.constants.Z_SYNC_FLUSH };
   const compressed = zlib.gzipSync("hello", partial);
+  // Two stored blocks. The first ends exactly at the decoder's read boundary.
+  const blocks = Buffer.concat([Buffer.from("00fa0f05f0", "hex"), Buffer.alloc(4090), Buffer.from("010100feff30", "hex")]);
   return [
     errorOf(() => zlib.gunzipSync(truncated)),
     zlib.gunzipSync(truncated, partial).toString(),
     zlib.gunzipSync(compressed, partial).toString(),
     compressed.toString("hex"),
+    zlib.gunzipSync(zlib.gzipSync("x".repeat(5000), { level: 0 }), { finishFlush: zlib.constants.Z_BLOCK }).length,
+    zlib.inflateRawSync(blocks, { finishFlush: zlib.constants.Z_BLOCK }).length,
     zlib.gzipSync("", partial).toString("hex"),
     zlib.deflateSync("", { finishFlush: zlib.constants.Z_PARTIAL_FLUSH }).toString("hex"),
     zlib.deflateRawSync("", { finishFlush: zlib.constants.Z_BLOCK }).toString("hex"),

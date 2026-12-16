@@ -530,7 +530,10 @@ export function liveTypedArrayIterators() {
   const iterator = view.values();
   const entries = view.entries();
   const keys = view.keys();
+  const remaining = values.values();
+  remaining.next();
   values[1] = 9;
   return [iterator.next().value, iterator.next().done, [...iterator].length,
-    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done].join(",");
+    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done,
+    new Uint8Array(remaining).join(), remaining.next().done, Uint8Array.from(values.keys()).join()].join(",");
 }

@@ -92,7 +92,7 @@ final class JsTypedArray {
 
 	/** Values of an iterable or array-like object, read before any conversion (§23.2.5.1). */
 	private static function list_of( mixed $source ): array {
-		if ( $source instanceof JsArray || $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsArguments || is_string( $source ) ) {
+		if ( $source instanceof JsArray || $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator || $source instanceof JsArguments || is_string( $source ) ) {
 			return Js::dynamicIterable( $source )->a;
 		}
 		$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );

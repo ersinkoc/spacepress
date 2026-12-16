@@ -150,6 +150,8 @@ impl BuiltinModule {
                 "inflateRaw",
                 "unzip",
                 "constants",
+                "codes",
+                "crc32",
             ],
         }
     }

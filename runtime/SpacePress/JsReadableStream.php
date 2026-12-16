@@ -37,7 +37,8 @@ final class JsReadableStream {
 	public function __construct( mixed $source = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->source        = Js::isNullish( $source ) ? new JsObject() : $source;
 		$hwm                 = Js::isNullish( $strategy ) ? JsUndefined::Value : Js::dynamicGet( $strategy, 'highWaterMark' );
-		$high_water_mark     = JsUndefined::Value === $hwm ? 1 : Js::toNumber( $hwm );
+
+		$high_water_mark = JsUndefined::Value === $hwm ? 1 : Js::toNumber( $hwm );
 		if ( is_nan( $high_water_mark ) || $high_water_mark < 0 ) {
 			throw new JsError( 'Invalid highWaterMark', 'RangeError' );
 		}

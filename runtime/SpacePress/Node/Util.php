@@ -242,7 +242,7 @@ final class Util {
 			}
 		} elseif ( $value instanceof JsObject ) {
 			$name    = $value->class?->get( 'name' ) ?? 'Object';
-			$symbols = $hidden ? $value->symbols : array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] );
+			$symbols = $hidden || ! $value->symbols ? $value->symbols : array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] );
 			if ( $depth < 0 && ( $value->p || $symbols ) ) {
 				return "[$name]";
 			}
@@ -446,12 +446,17 @@ final class Util {
 					}
 				}
 			}
+			if ( ! self::equal_fields( $left->p, $right->p, $ancestors ) ) {
+				return false;
+			}
+			if ( ! $left->symbols && ! $right->symbols ) {
+				return true;
+			}
 			$symbols = static fn ( JsObject $value ): array => array_map(
 				static fn ( array $entry ): mixed => $entry[1],
 				array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] )
 			);
-			return self::equal_fields( $left->p, $right->p, $ancestors )
-				&& self::equal_fields( $symbols( $left ), $symbols( $right ), $ancestors );
+			return self::equal_fields( $symbols( $left ), $symbols( $right ), $ancestors );
 		}
 		if ( $left instanceof JsMap || $left instanceof JsSet ) {
 			$map = $left instanceof JsMap;

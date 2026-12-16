@@ -10,6 +10,7 @@ use SpacePress\JsBinary;
 use SpacePress\JsDataView;
 use SpacePress\JsError;
 use SpacePress\JsObject;
+use SpacePress\JsSymbol;
 use SpacePress\JsText;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
@@ -192,6 +193,20 @@ final class Buffer {
 
 	/** `Buffer.from(value, encodingOrOffset?, length?)`. */
 	public static function from( mixed $value = JsUndefined::Value, mixed $encoding = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsTypedArray {
+		for ( $depth = 0; $value instanceof JsObject; ++$depth ) {
+			if ( 1024 === $depth ) {
+				throw new JsError( 'Maximum call stack size exceeded', 'RangeError' );
+			}
+			if ( ! Js::truthy( Js::dynamicGet( $value, 'valueOf' ) ) ) {
+				break;
+			}
+			$converted = Js::dynamicMethod( $value, 'valueOf' )();
+			if ( $converted === $value || ( ! is_string( $converted ) && ( ! is_object( $converted )
+				|| $converted instanceof JsUndefined || $converted instanceof JsBigInt || $converted instanceof JsSymbol || $converted instanceof \Closure ) ) ) {
+				break;
+			}
+			$value = $converted;
+		}
 		if ( is_string( $value ) ) {
 			$known = is_string( $encoding ) && '' !== $encoding ? self::knownEncoding( $encoding ) : 'utf8';
 			return self::wrap( self::decode( $value, $known ) );

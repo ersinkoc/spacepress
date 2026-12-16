@@ -202,3 +202,15 @@ export function bufferArrayLikeProperties() {
     caught(() => Buffer.from({ length: undefined })),
   ];
 }
+
+export function bufferFromCustomValueOf() {
+  const preferred = { length: 1, 0: 4, valueOf() { return this.length === 1 ? "ab" : "cd"; } };
+  const chain = { valueOf() { return { valueOf() { return [7, 8]; } }; } };
+  return [
+    Buffer.from(preferred).toString("hex"),
+    Buffer.from({ valueOf() { return "ff"; } }, "hex").toString("hex"),
+    Buffer.from(chain).toString("hex"),
+    Buffer.from({ length: 1, 0: 4, valueOf() { return 99; } }).toString("hex"),
+    caught(() => Buffer.from({ length: 1, 0: 4, valueOf: true })),
+  ];
+}

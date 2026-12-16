@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SpacePress\Node;
 
 use SpacePress\Js;
+use SpacePress\JsArrayBuffer;
 use SpacePress\JsError;
 use SpacePress\JsJobs;
 use SpacePress\JsObject;
@@ -68,7 +69,7 @@ final class Zlib {
 		return JsUndefined::Value;
 	}
 
-	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int} */
+	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int, dictionary?: string} */
 	private static function options( string $mode, mixed $options ): array {
 		$value  = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
 		$window = $value( 'windowBits' );
@@ -81,13 +82,21 @@ final class Zlib {
 			// Node lifts an exact 8 to 9 so the zlib window is valid for raw deflation.
 			$window_bits = 9;
 		}
-		return array(
+		$config = array(
 			'window'   => $window_bits,
 			'level'    => self::number_option( 'level', $value( 'level' ), -1, 9, -1 ),
 			'memory'   => self::number_option( 'memLevel', $value( 'memLevel' ), 1, 9, 8 ),
 			'strategy' => self::number_option( 'strategy', $value( 'strategy' ), 0, 4, 0 ),
 			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $value( 'maxOutputLength' ), 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
 		);
+		$dictionary = $value( 'dictionary' );
+		if ( JsUndefined::Value !== $dictionary ) {
+			if ( ! $dictionary instanceof JsArrayBuffer && ! Buffer::isView( $dictionary ) ) {
+				throw JsError::node( 'The "options.dictionary" property must be an ArrayBuffer or view', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+			}
+			$config['dictionary'] = Buffer::bytes( $dictionary, 'options.dictionary' );
+		}
+		return $config;
 	}
 
 	private static function number_option( string $name, mixed $value, int $min, int $max, int $fallback ): int {
@@ -125,7 +134,7 @@ final class Zlib {
 		unset( $options['limit'] );
 		return \in_array( $mode, array( 'gzip', 'deflate', 'deflateRaw' ), true )
 			? self::deflate( $bytes, $format, $options, $limit )
-			: self::inflate( $bytes, $format, $options['window'], $limit, $multiple_members );
+			: self::inflate( $bytes, $format, $options, $limit, $multiple_members );
 	}
 
 	private static function deflate( string $bytes, int $format, array $options, int $limit ): string {
@@ -153,11 +162,12 @@ final class Zlib {
 		return $result;
 	}
 
-	private static function inflate( string $bytes, int $format, int $window, int $limit, bool $multiple_members ): string {
+	private static function inflate( string $bytes, int $format, array $options, int $limit, bool $multiple_members ): string {
+		$inflate_options = array_intersect_key( $options, array( 'window' => true, 'dictionary' => true ) );
 		$result  = '';
 		$offset  = 0;
 		$length  = \strlen( $bytes );
-		$context = self::inflate_context( $format, $window );
+		$context = self::inflate_context( $format, $inflate_options );
 		while ( true ) {
 			$read_before = \inflate_get_read_len( $context );
 			$last        = $offset + self::INPUT_CHUNK >= $length;
@@ -166,7 +176,7 @@ final class Zlib {
 			if ( false === $chunk ) {
 				throw match ( $status ) {
 					ZLIB_BUF_ERROR => self::unexpected_end(),
-					ZLIB_NEED_DICT => JsError::node( 'Missing dictionary', 'Error', 'Z_NEED_DICT' ),
+					ZLIB_NEED_DICT => JsError::node( isset( $options['dictionary'] ) ? 'Bad dictionary' : 'Missing dictionary', 'Error', 'Z_NEED_DICT' ),
 					default => JsError::node( 'Invalid compressed data', 'Error', 'Z_DATA_ERROR' ),
 				};
 			}
@@ -178,15 +188,15 @@ final class Zlib {
 				if ( ! $multiple_members || ZLIB_ENCODING_GZIP !== $format || $offset >= $length || "\0" === $bytes[ $offset ] ) {
 					return $result;
 				}
-				$context = self::inflate_context( $format, $window );
+				$context = self::inflate_context( $format, $inflate_options );
 			} elseif ( $last || 0 === $read ) {
 				throw self::unexpected_end();
 			}
 		}
 	}
 
-	private static function inflate_context( int $format, int $window ): \InflateContext {
-		$context = @\inflate_init( $format, array( 'window' => $window ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+	private static function inflate_context( int $format, array $options ): \InflateContext {
+		$context = @\inflate_init( $format, $options ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 		if ( false === $context ) {
 			throw JsError::node( 'Could not initialize decompression', 'Error', 'Z_STREAM_ERROR' );
 		}

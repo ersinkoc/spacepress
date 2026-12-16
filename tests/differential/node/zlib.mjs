@@ -78,3 +78,20 @@ export function zlibInheritedOptionGetters() {
   const compressed = zlib.gzipSync(text, options);
   return [compressed.length, zlib.gunzipSync(compressed).toString(), options.reads];
 }
+
+export function zlibPresetDictionaries() {
+  const storage = Uint8Array.from(Buffer.from("!one two three four?"));
+  const dictionary = new DataView(storage.buffer, 1, 18);
+  const text = "one two three four one two three four";
+  const encoded = Buffer.from("78bb401706d1cbc71051c0140200040e0dc1", "hex");
+  const raw = Buffer.from("cbc71051c0140200", "hex");
+  return [
+    zlib.inflateSync(encoded, { dictionary }).toString(),
+    zlib.deflateSync(text, { dictionary }).toString("hex"),
+    zlib.inflateRawSync(raw, { dictionary }).toString(),
+    zlib.deflateRawSync(text, { dictionary }).toString("hex"),
+    errorOf(() => zlib.inflateSync(encoded)),
+    errorOf(() => zlib.inflateSync(encoded, { dictionary: Buffer.from("wrong") })),
+    errorOf(() => zlib.deflateSync(text, { dictionary: "wrong" })),
+  ];
+}

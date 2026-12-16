@@ -1607,7 +1607,7 @@ trait JsDynamic {
 					while ( $iterator->step() ) {
 						$value = $iterator->value;
 						if ( $result instanceof JsWeakSet ) {
-							$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
+							$result->add( $value ); } elseif ( self::is_object_value( $value ) ) {
 							$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
 								throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
 					}
@@ -1626,7 +1626,7 @@ trait JsDynamic {
 					while ( $iterator->step() ) {
 						$value = $iterator->value;
 						if ( $result instanceof JsSet ) {
-							$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
+							$result->add( $value ); } elseif ( self::is_object_value( $value ) ) {
 							$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
 								throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
 					}

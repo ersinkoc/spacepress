@@ -52,8 +52,17 @@ final class Crypto {
 			'timingSafeEqual' => self::timing_safe_equal( ... ),
 			'pbkdf2Sync'      => self::pbkdf2( ... ),
 			'pbkdf2'          => static function ( mixed $password = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $iterations = JsUndefined::Value, mixed $length = JsUndefined::Value, mixed $digest = JsUndefined::Value, mixed $callback = JsUndefined::Value ): JsUndefined {
+				self::validate_pbkdf2_inputs( $password, $salt, $iterations, $length );
 				self::require_callback( $callback );
-				return self::callback( $callback, self::pbkdf2( $password, $salt, $iterations, $length, $digest ) );
+				try {
+					$value = self::pbkdf2( $password, $salt, $iterations, $length, $digest );
+				} catch ( JsError $error ) {
+					if ( 0 === (int) $length && 'Error' === $error->jsName && 'Deriving bits failed' === $error->getMessage() ) {
+						return self::callback_error( $callback, $error );
+					}
+					throw $error;
+				}
+				return self::callback( $callback, $value );
 			},
 			'hkdfSync'        => self::hkdf( ... ),
 			'hkdf'            => static function ( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value, mixed $callback = JsUndefined::Value ): JsUndefined {
@@ -232,6 +241,13 @@ final class Crypto {
 		return Buffer::wrap( hash_pbkdf2( $name, $password, $salt, $iterations, $length, true ) );
 	}
 
+	private static function validate_pbkdf2_inputs( mixed $password, mixed $salt, mixed $iterations, mixed $length ): void {
+		Buffer::bytes( $password, 'password' );
+		Buffer::bytes( $salt, 'salt' );
+		self::integer( $iterations, 'iterations', 1, 2147483647 );
+		self::integer( $length, 'keylen', 0, 2147483647 );
+	}
+
 	public static function hkdf( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsArrayBuffer {
 		$name   = self::digest_name( $digest, true );
 		$length = self::integer( $length, 'keylen', 0, 255 * strlen( hash( $name, '', true ) ) );
@@ -284,6 +300,11 @@ final class Crypto {
 
 	private static function callback( \Closure $callback, mixed $value ): JsUndefined {
 		JsJobs::enqueue( static fn () => Js::dynamicCall( $callback, new JsArray( array( null, $value ) ) ) );
+		return JsUndefined::Value;
+	}
+
+	private static function callback_error( \Closure $callback, JsError $error ): JsUndefined {
+		JsJobs::enqueue( static fn () => Js::dynamicCall( $callback, new JsArray( array( Js::thrownValue( $error ) ) ) ) );
 		return JsUndefined::Value;
 	}
 }

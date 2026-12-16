@@ -110,3 +110,13 @@ export function zlibFinishFlushModes() {
     errorOf(() => zlib.gzipSync("hi", { finishFlush: 6 })),
   ];
 }
+
+export function zlibChunkSizeValidation() {
+  return [
+    errorOf(() => zlib.deflateSync("a", { chunkSize: 63 })),
+    errorOf(() => zlib.gzip("a", { chunkSize: null }, () => {})),
+    errorOf(() => zlib.deflateSync("a", { chunkSize: "64" })),
+    zlib.deflateSync("a", { chunkSize: 64 }).toString("hex"),
+    zlib.deflateSync("a", { chunkSize: NaN }).toString("hex"),
+  ];
+}

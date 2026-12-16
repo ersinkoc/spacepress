@@ -78,6 +78,8 @@ final class Zlib {
 	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int, finish: int, dictionary?: string} */
 	private static function options( string $mode, mixed $options ): array {
 		$value  = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
+		// Validate Node's output chunk size independently of the PHP input chunk bound.
+		self::number_option( 'chunkSize', $value( 'chunkSize' ), 64, PHP_INT_MAX, 16384 );
 		$window = $value( 'windowBits' );
 		if ( ( 0 === $window || 0.0 === $window ) && \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
 			$window = JsUndefined::Value;

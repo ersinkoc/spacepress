@@ -54,6 +54,9 @@ final class Zlib {
 					'Z_MIN_CHUNK'           => 64,
 					'Z_MAX_CHUNK'           => INF,
 					'Z_DEFAULT_CHUNK'       => 16384,
+					'Z_MIN_MEMLEVEL'        => 1,
+					'Z_MAX_MEMLEVEL'        => 9,
+					'Z_DEFAULT_MEMLEVEL'    => 8,
 				)
 			),
 		);

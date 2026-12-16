@@ -886,6 +886,14 @@ trait JsDynamic {
 			};
 		}
 		if ( $receiver instanceof JsFormData ) {
+			$required = match ( $name ) {
+				'append', 'set' => 2,
+				'delete', 'get', 'getAll', 'has', 'forEach' => 1,
+				default => 0,
+			};
+			if ( count( $a ) < $required ) {
+				throw new JsError( "FormData.$name requires at least $required arguments", 'TypeError' );
+			}
 			return match ( $name ) {
 				'append' => $receiver->append( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),
 				'set' => $receiver->set( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),

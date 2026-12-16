@@ -29,6 +29,22 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const f = new FormData(); f.append(undefined, "kept"); const errors = ["get", "delete", "append", "set"].map(m => { try { f[m](); } catch (e) { return e.name; } }); return [errors, f.get(undefined)]; })()',
+		function () {
+			$form   = new \SpacePress\JsFormData();
+			$errors = array();
+			$form->append( Js::undefined(), 'kept' );
+			foreach ( array( 'get', 'delete', 'append', 'set' ) as $method ) {
+				try {
+					Js::dynamicCallMethod( $form, $method, new JsArray() );
+				} catch ( JsError $error ) {
+					$errors[] = $error->jsName;
+				}
+			}
+			return array( $errors, $form->get( Js::undefined() ) );
+		},
+	),
+	array(
 		'(() => { const f = new FormData(); const file = new File(["x"], "name", { lastModified: 0 }); f.append("a", file); f.append("b", file, "name"); f.append("c", file, "other"); return [f.get("a") === file, f.get("b") === file, f.get("b").lastModified, f.get("c").lastModified, f.get("c").name]; })()',
 		function () {
 			$form = new \SpacePress\JsFormData();

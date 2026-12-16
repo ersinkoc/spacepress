@@ -152,7 +152,10 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 
 	/** Build a JSON response from a route handler. */
 	public static function from_json( mixed $data, mixed $init = null ): self {
-		$body     = Js::jsonStringify( JsBinary::refuseWire( $data, 'Response.json' ) ) ?? 'null';
+		$body = Js::jsonStringify( JsBinary::refuseWire( $data, 'Response.json' ) );
+		if ( null === $body ) {
+			throw new JsError( 'Response.json value is not JSON serializable', 'TypeError' );
+		}
 		$response = self::from( $body, $init );
 		if ( ! $response->headers->has( 'content-type' ) ) {
 			$response->headers->set( 'content-type', 'application/json; charset=utf-8' );

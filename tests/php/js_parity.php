@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[undefined, null, NaN, () => 1, Symbol("x")].map(value => { try { return Response.json(value).ok; } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $value ) {
+				try {
+					return \SpacePress\FetchResponse::from_json( $value )->ok;
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( Js::undefined(), null, NAN, static fn () => 1, \SpacePress\JsSymbol::create( new JsArray( array( 'x' ) ) ) )
+		),
+	),
+	array(
 		'[199, 200, 201.9, 65736, -65336, 599, 600, null, NaN].map(status => { try { return new Response(null, {status}).status; } catch (e) { return e.name; } })',
 		fn () => array_map(
 			static function ( $status ) {

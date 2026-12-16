@@ -1,6 +1,5 @@
 // eslint-disable-next-line @spacepress-admin/design-system/use-new-components
 import { Stack } from '@spacepress-admin/design-system';
-import { usePostFields } from '@spacepress-admin/fields-next';
 import { unlock } from '@spacepress-admin/admin-toolkit';
 import { DataForm } from '@spacepress-admin/dataviews';
 import { useDispatch, useSelect } from '@wordpress/data';
@@ -14,7 +13,7 @@ import {
 import type { MediaItem, MediaItemUpdatable } from '../../types';
 
 // Unlock WordPress private APIs
-const { PostCardPanel } = unlock( editorPrivateApis );
+const { PostCardPanel, usePostFields } = unlock( editorPrivateApis );
 
 export default function MediaEditorSidebar() {
 	const postId = useEntityId( 'postType', 'attachment' );
@@ -41,7 +40,7 @@ export default function MediaEditorSidebar() {
 		postTypeObject: Type;
 	};
 
-	const { fields } = usePostFields( { postType: 'attachment' } );
+	const fields = usePostFields( { postType: 'attachment' } );
 	const form = postTypeObject?.quick_edit_form;
 
 	const { editEntityRecord } = useDispatch( coreStore );

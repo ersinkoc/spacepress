@@ -3,12 +3,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const root = new URL('../../', import.meta.url);
-export async function releaseVersion(requested) {
-  const cargo = await readFile(new URL('Cargo.toml', root), 'utf8');
+export async function releaseVersion(requested, readManifest = (file) => readFile(new URL(file, root), 'utf8')) {
+  const cargo = await readManifest('Cargo.toml');
   const version = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
   if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error('Cargo.toml must declare a semantic release version.');
   for (const file of ['packages/cli/package.json', 'packages/create-spacepress/package.json']) {
-    const metadata = JSON.parse(await readFile(new URL(file, root), 'utf8'));
+    const metadata = JSON.parse(await readManifest(file));
     if (metadata.version !== version) throw new Error(`${file} version ${metadata.version} differs from Cargo.toml ${version}. Update all three before packaging.`);
     for (const [name, wanted] of Object.entries(metadata.optionalDependencies ?? {})) {
       if (wanted !== version) throw new Error(`${file} pins ${name}@${wanted}; platform compiler packages must be exactly ${version}.`);

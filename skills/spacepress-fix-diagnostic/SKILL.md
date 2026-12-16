@@ -1,7 +1,7 @@
 ---
 name: spacepress-fix-diagnostic
 description: "Use when `spacepress check`, `spacepress build` or `spacepress dev` reports a compiler diagnostic in a SpacePress project (an `F` code such as F1002 or F4001, or a message with `file:line:col`), or after any edit to `spacepress.config.ts` or `sp/`, to read the diagnostic and fix its cause."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Fix a SpacePress compiler diagnostic

@@ -16,23 +16,16 @@ use SpacePress\Schema;
 $fixture = __DIR__ . '/../fixtures/blog/schema.php';
 $schema  = Schema::load( $fixture );
 eq( 'PHP platform policy matches the shared golden', \SpacePress\Wp\Platform::requirements(), json_decode( file_get_contents( __DIR__ . '/../fixtures/platform.json' ), true, 512, JSON_THROW_ON_ERROR ) );
-// The WordPress floor is 7.1: what $wp_version reads on each build, whole (core's suffix-dropping check would pass 7.1's pre-releases).
 $floor = array(
-	'7.1'             => true,
-	'7.1.4'           => true,
-	'7.2-alpha-64000' => true,
-	'7.2-beta5'       => true,
-	'7.2-beta5-65525' => true,
-	'7.2-RC1'         => true,
+	'7.1.5'           => false,
+	'7.2-alpha-64000' => false,
+	'7.2-beta5-65525' => false,
+	'7.2-RC1'         => false,
 	'7.2'             => true,
-	'8.0'             => true,
-	'7.0'             => false,
-	'7.0.3'           => false,
-	'7.1-beta2'       => false,
-	'7.1-RC1'         => false,
-	'7.1-alpha-62000' => false,
+	'7.2.1'           => true,
+	'7.3-alpha'       => true,
 );
-eq( 'WordPress floor accepts 7.1 and later, rejects 7.0.x and 7.1 pre-releases', array_map( \SpacePress\Wp\Platform::wordpressSupported( ... ), array_map( 'strval', array_keys( $floor ) ) ), array_values( $floor ) );
+eq( 'WordPress must be at least 7.2 including the prerelease suffix', array_map( \SpacePress\Wp\Platform::wordpressSupported( ... ), array_map( 'strval', array_keys( $floor ) ) ), array_values( $floor ) );
 $posts    = $schema->collection( 'posts' )['columns'];
 $comments = $schema->collection( 'comments' )['columns'];
 $settings = $schema->global( 'settings' )['fields'];

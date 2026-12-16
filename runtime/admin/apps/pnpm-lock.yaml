@@ -330,42 +330,6 @@ importers:
         specifier: 4.54.0
         version: 4.54.0
 
-  fields/core-media-fields:
-    dependencies:
-      '@spacepress-admin/dataviews':
-        specifier: workspace:*
-        version: link:../../packages/dataviews
-      '@spacepress-admin/design-system':
-        specifier: workspace:*
-        version: link:../../packages/design-system
-      '@wordpress/components':
-        specifier: 45.1.0
-        version: 45.1.0(@date-fns/tz@1.5.0)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/compose':
-        specifier: 9.3.0
-        version: 9.3.0(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/core-data':
-        specifier: 7.54.0
-        version: 7.54.0(@date-fns/tz@1.5.0)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/data':
-        specifier: 11.3.0
-        version: 11.3.0(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/element':
-        specifier: 10.3.0
-        version: 10.3.0(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/i18n':
-        specifier: 7.3.0
-        version: 7.3.0
-      '@wordpress/icons':
-        specifier: 21.1.0
-        version: 21.1.0(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/ui':
-        specifier: 0.28.0
-        version: 0.28.0(@date-fns/tz@1.5.0)(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@wordpress/url':
-        specifier: 4.54.0
-        version: 4.54.0
-
   fields/core-plugin-fields:
     dependencies:
       '@spacepress-admin/dataviews':
@@ -1270,18 +1234,12 @@ importers:
       '@spacepress-admin/admin-toolkit':
         specifier: workspace:*
         version: link:../../packages/admin-toolkit
-      '@spacepress-admin/core-data-next':
-        specifier: workspace:*
-        version: link:../../packages/core-data-next
       '@spacepress-admin/dataviews':
         specifier: workspace:*
         version: link:../../packages/dataviews
       '@spacepress-admin/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
-      '@spacepress-admin/fields-next':
-        specifier: workspace:*
-        version: link:../../packages/fields-next
       '@spacepress-admin/image-cropper':
         specifier: workspace:*
         version: link:../../packages/image-cropper

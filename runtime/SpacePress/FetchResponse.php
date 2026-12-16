@@ -158,7 +158,7 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 		}
 		$response = self::from( $body, $init );
 		if ( ! $response->headers->has( 'content-type' ) ) {
-			$response->headers->set( 'content-type', 'application/json; charset=utf-8' );
+			$response->headers->set( 'content-type', 'application/json' );
 		}
 		return $response;
 	}

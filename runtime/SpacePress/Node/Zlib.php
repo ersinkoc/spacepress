@@ -57,6 +57,9 @@ final class Zlib {
 					'Z_MIN_MEMLEVEL'        => 1,
 					'Z_MAX_MEMLEVEL'        => 9,
 					'Z_DEFAULT_MEMLEVEL'    => 8,
+					'Z_MIN_LEVEL'           => -1,
+					'Z_MAX_LEVEL'           => 9,
+					'Z_DEFAULT_LEVEL'       => -1,
 				)
 			),
 		);

@@ -143,5 +143,6 @@ export function zlibPublicSurface() {
     zlib.constants.Z_MIN_WINDOWBITS, zlib.constants.Z_MAX_WINDOWBITS, zlib.constants.Z_DEFAULT_WINDOWBITS,
     zlib.constants.Z_MIN_CHUNK, zlib.constants.Z_MAX_CHUNK, zlib.constants.Z_DEFAULT_CHUNK,
     zlib.constants.Z_MIN_MEMLEVEL, zlib.constants.Z_MAX_MEMLEVEL, zlib.constants.Z_DEFAULT_MEMLEVEL,
+    zlib.constants.Z_MIN_LEVEL, zlib.constants.Z_MAX_LEVEL, zlib.constants.Z_DEFAULT_LEVEL,
   ];
 }

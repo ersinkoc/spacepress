@@ -111,6 +111,9 @@ function* outer(log) {
 function* cleanup(log) {
   try { yield 1; } finally { yield "from-finally"; log.push("cleanup-done"); }
 }
+class BrokenStep {
+  get done() { throw new RangeError("done"); }
+}
 export function generators() {
   const log = [];
   const it = counter(log, 3);
@@ -128,6 +131,37 @@ export function generators() {
   c.next();
   log.push(JSON.stringify(c.return("r")));
   log.push(JSON.stringify(c.next()));
+  const wrap = iterator => ({ [Symbol.iterator]() { return iterator; } });
+  log.push([...wrap([1, 2].values())].join(","));
+  // The iterator record keeps the first next method, even if a step replaces it.
+  let index = 0;
+  const changing = {
+    next() {
+      if (++index === 1) this.next = () => ({ done: true });
+      return index <= 2 ? { value: index } : { done: true };
+    },
+  };
+  log.push([...wrap(changing)].join(","));
+  const close = () => { log.push("closed"); return { done: true }; };
+  const source = wrap({ next: () => ({ value: 9 }), return: close });
+  const [one] = source;
+  log.push(one);
+  const broken = wrap({ next: () => new BrokenStep(), return: close });
+  try { for (const value of broken) log.push(value); } catch (error) { log.push(error.name); }
+  try {
+    for (const value of wrap({ next: () => [], return: () => null })) { log.push(value); break; }
+  } catch (error) { log.push(error.name); }
+  function* delegate(input) { yield* input; }
+  const delegated = delegate(source);
+  delegated.next();
+  try { delegated.throw("error"); } catch (error) { log.push(error.name); }
+  const mapped = counter(log, 3);
+  try { Array.from(mapped, () => { throw new RangeError("mapper"); }); } catch (error) { log.push(error.name); }
+  log.push(mapped.next().done);
+  const original = [1, 2];
+  const copy = Array.from(original);
+  original.push(3);
+  log.push(copy.join(","));
   return log;
 }
 
@@ -172,6 +206,13 @@ export async function pagination() {
   const pair = await Promise.all([it.next(), it.next()]);
   log.push("queued:" + pair[0].value.key + "," + pair[1].value.key);
   log.push(JSON.stringify(await it.return("stop")));
+  const source = {
+    [Symbol.iterator]: () => ({
+      next: () => ({ value: 1 }),
+      return: () => ({ done: true, value: Promise.reject(new Error("cleanup failed")) }),
+    }),
+  };
+  try { for await (const value of source) break; } catch (error) { log.push(error.message); }
   return log;
 }
 

@@ -456,3 +456,9 @@ export async function transformWaitsForStartup() {
   await write;
   return [before, events, value];
 }
+
+export async function writableWriteResolvesWithUndefined() {
+  const sink = new WritableStream({ write() { return Promise.resolve("internal"); } });
+  const result = await sink.getWriter().write("x");
+  return result === undefined;
+}

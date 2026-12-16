@@ -215,10 +215,14 @@ final class QueryString {
 		if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
 			return '';
 		}
+		$keys = Js::dynamicKeys( $value )->a;
+		if ( ! $keys ) {
+			return '';
+		}
 		$sep   = self::delimiter( $sep, '&' );
 		$eq    = self::delimiter( $eq, '=' );
 		$pairs = array();
-		foreach ( Js::dynamicKeys( $value )->a as $key ) {
+		foreach ( $keys as $key ) {
 			$item   = Js::dynamicGet( $value, $key );
 			$prefix = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $eq;
 			$array  = $item instanceof JsArray;

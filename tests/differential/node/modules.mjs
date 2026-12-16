@@ -119,6 +119,13 @@ export function nodeQueryStringCustomEncode() {
   return [result, calls, live];
 }
 
+export function nodeQueryStringSeparatorCoercion() {
+  const trace = [];
+  const separator = { toString() { trace.push("sep"); return "&"; } };
+  const assignment = { toString() { trace.push("eq"); return "="; } };
+  return [stringify({}, separator, assignment), trace];
+}
+
 export function nodeQueryStringUnescapeFallback() {
   return [
     [unescapeBuffer("a+%FF", true).toString("hex"), unescapeBuffer("a+%FF", false).toString("hex")],

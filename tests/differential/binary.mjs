@@ -506,3 +506,17 @@ export function typedReversePreservesFloatBits() {
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }
+
+export function typedFromMapsArrayLikeValuesAsTheyAreRead() {
+  const trace = [];
+  const source = {
+    get length() { trace.push("length"); return 2; },
+    get 0() { trace.push("get0"); return 5; },
+    get 1() { trace.push("get1"); return 9; },
+  };
+  const values = Uint8Array.from(source, (value, index) => {
+    trace.push(`map${index}`);
+    return value;
+  });
+  return [[...values], trace];
+}

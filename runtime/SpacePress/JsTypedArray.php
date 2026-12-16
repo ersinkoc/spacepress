@@ -108,6 +108,14 @@ final class JsTypedArray {
 			throw new JsError( $kind . '.from thisArg is not supported', 'TypeError' ); }
 		if ( JsUndefined::Value !== $mapper && ! $mapper instanceof \Closure ) {
 			throw new JsError( 'Callback is not a function', 'TypeError' ); }
+		if ( ! $source instanceof self && ! $source instanceof JsArray && ! $source instanceof JsSet && ! $source instanceof JsMap && ! $source instanceof JsArguments && ! is_string( $source ) ) {
+			$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );
+			$out    = self::allocate( $kind, $length );
+			for ( $i = 0; $i < $length; $i++ ) {
+				$value = Js::dynamicGet( $source, (string) $i );
+				$out->put( $i, Js::toNumber( JsUndefined::Value === $mapper ? $value : $mapper( $value, $i ) ) ); }
+			return $out;
+		}
 		$values = $source instanceof self ? $source->values() : self::list_of( $source );
 		$out    = self::allocate( $kind, count( $values ) );
 		foreach ( $values as $i => $value ) {

@@ -442,6 +442,10 @@ $cases = array(
 
 	// ---- toFixed
 	array(
+		'[(9007199254740993).toFixed(2), (-9007199254740993).toFixed(2), (9223372036854775807).toFixed(2)]',
+		fn () => array( Js::toFixed( 9007199254740993, 2 ), Js::toFixed( -9007199254740993, 2 ), Js::toFixed( PHP_INT_MAX, 2 ) ),
+	),
+	array(
 		'[1.005.toFixed(2), 2.5.toFixed(0), (-1.5).toFixed(0), (-2.5).toFixed(0), 1.45.toFixed(1), 0.5.toFixed(0), 1.5.toFixed(0)]',
 		fn () => array( Js::toFixed( 1.005, 2 ), Js::toFixed( 2.5 ), Js::toFixed( -1.5 ), Js::toFixed( -2.5 ), Js::toFixed( 1.45, 1 ), Js::toFixed( 0.5 ), Js::toFixed( 1.5 ) ),
 	),

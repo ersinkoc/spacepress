@@ -823,6 +823,7 @@ final class Js {
 			throw new JsError( 'toFixed() digits argument must be between 0 and 100', 'RangeError' );
 		}
 		$digits = (int) $digits;
+		$n      = self::n( $n );
 		if ( is_int( $n ) ) {
 			return $n . ( $digits > 0 ? '.' . str_repeat( '0', $digits ) : '' );
 		}

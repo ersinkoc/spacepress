@@ -4252,6 +4252,10 @@ impl<'a, 'p> Compiler<'a, 'p> {
         matches!(e.kind, ExprKind::Str(_)) || self.native_parameter(e) == Some(NativeParameter::String)
     }
 
+    fn native_string_arg(&self, args: &[ArrEl]) -> bool {
+        matches!(args, [ArrEl::Item(value)] if self.native_string(value))
+    }
+
     /// A narrowed type recorded for a member path (`ctx.user` after `if (ctx.user)`).
     fn narrowed_path(&self, path: &str) -> Option<Ty> {
         let fx = self.fx.as_ref()?;
@@ -9311,7 +9315,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 self.route_opaque("new Date()");
                 Ok("\\SpacePress\\Js::now()".into())
             }
-            [value] if value.ty.is_str() => Ok(format!("\\SpacePress\\JsDate::parse({})", value.php)),
+            [value] if self.native_string_arg(args) => Ok(format!("\\SpacePress\\JsDate::parse({})", value.php)),
             [value] => Ok(format!("\\SpacePress\\Js::date({})", value.php)),
             many => {
                 for (i, a) in many.iter().enumerate() {
@@ -12230,7 +12234,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             }
             ("Date", "parse") => Out::atom(
                 match a0 {
-                    Some(v) if v.ty.is_str() => format!("\\SpacePress\\JsDate::parse({})", v.php),
+                    Some(v) if self.native_string_arg(args) => format!("\\SpacePress\\JsDate::parse({})", v.php),
                     Some(v) => format!("\\SpacePress\\Js::dateParse({})", v.php),
                     None => "NAN".into(),
                 },
@@ -12846,9 +12850,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.
-                let php = if self.native_string(receiver)
-                    && matches!(args, [ArrEl::Item(value)] if self.native_string(value))
-                {
+                let php = if self.native_string(receiver) && self.native_string_arg(args) {
                     let builtin = match m {
                         "includes" => "str_contains",
                         "startsWith" => "str_starts_with",

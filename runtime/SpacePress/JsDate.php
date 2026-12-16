@@ -102,8 +102,16 @@ final class JsDate {
 		}
 
 		// Ignore trailing timezone comments before choosing a legacy date format.
-		if ( str_ends_with( $trimmed, ')' ) ) {
-			$trimmed = preg_replace( '/\s*\([^)]*\)$/', '', $trimmed ) ?? $trimmed;
+		if ( str_contains( $trimmed, '(' ) ) {
+			$trimmed = preg_replace( '/\s*\([^)]*\)\.*$/', '', $trimmed ) ?? $trimmed;
+		}
+		// A final period is legacy punctuation unless it starts an empty time fraction.
+		// Keep this after ISO parsing so a punctuated date-only value uses local time.
+		if ( str_ends_with( $trimmed, '.' ) ) {
+			if ( preg_match( '/\dT\d|(?:^|\s)\d{1,2}:\d{2}(?::\d{2})?\.+$/i', $trimmed ) ) {
+				return NAN;
+			}
+			$trimmed = rtrim( $trimmed, ' .' );
 		}
 		// In legacy numeric dates, a possible day in the first position means month/day/year.
 		// Missing fields default to 1, so "12" is December 2001 and "32" is January 2032.

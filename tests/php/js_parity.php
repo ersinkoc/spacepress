@@ -1046,14 +1046,17 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "America/New_York"; try { return [new Date(2024, 10, 3, 1, 30).toISOString(), new Date("2024-03-10T02:30").toISOString()]; } finally { process.env.TZ = old; } })()',
+		'(() => { const old = process.env.TZ; process.env.TZ = "America/New_York"; try { return [new Date(2024, 10, 3, 1, 30).toISOString(), new Date("2024-03-10T02:30").toISOString(), Date.parse("2000-01-01"), Date.parse("2000-01-01."), Date.parse("Jan 1 2000 (UTC).")]; } finally { process.env.TZ = old; } })()',
 		static function () {
 			$old = date_default_timezone_get();
 			date_default_timezone_set( 'America/New_York' );
 			try {
 				return array(
 					Js::dynamicConstruct( 'Date', new JsArray( array( 2024, 10, 3, 1, 30 ) ) )->toISOString(),
-					Js::iso( Js::dateParse( '2024-03-10T02:30' ) )
+					Js::iso( Js::dateParse( '2024-03-10T02:30' ) ),
+					Js::dateParse( '2000-01-01' ),
+					Js::dateParse( '2000-01-01.' ),
+					Js::dateParse( 'Jan 1 2000 (UTC).' )
 				);
 			} finally {
 				date_default_timezone_set( $old );
@@ -1072,6 +1075,7 @@ foreach ( array(
 	array( '0', '12', '32', '50', '100', '999', '13', '31' ),
 	array( '1970 01', '1970 1 1', '2000 12 31', '2000 13 1', '2000 1 32', '0013 01 01', '0001 02 03', '2000 1 1 1999', '2024 03 10 +0500', '2000 1 1 1:00pm', '2000 1 1 1:00 P.M.', '2000 1 1 EST +0200' ),
 	array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100', 'Jan 1 2000 UTC+0100', 'Jan 1 2000 GMT +0100', '2000/1/1 GMT+0100 (UTC)', '1/1/2000 (EST)' ),
+	array( 'Jan 1 2000.', 'Jan 1 2000 GMT.', 'Jan 1 2000 foo.', '01 Jan 50.', '50.', '2000-01-01T00:00:00Z.', '2000-01-01 11:22:33.' ),
 	array( 'Jan 1 2000 UT', 'Jan 1 2000 CET', 'Jan 1 2000 EET', 'Jan 1 2000 EST', 'Jan 1 2000 PST', 'Jan 1 2000 GMT EST' ),
 	array( 'Fri Jan 01 1970', 'Mon, 01 Jan 2000 00:00:00 GMT', 'Thu Jan 01 1970', 'Friday Jan 01 1970' ),
 	array( '01 Jan 49', '01 Jan 50', '01 Jan 60', '01 Jan 99', 'Jan 01, 50', '01 January 50', '2000 Jan', '2000 January' ),

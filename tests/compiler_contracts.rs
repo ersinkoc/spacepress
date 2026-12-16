@@ -3640,6 +3640,8 @@ export const probe = mutation({}, () => [
   isNaN(new Date('-000000-01-01').getTime()),
   new Date('Thu, 01 Jan 1970 00:00:00 GMT').getTime(),
   Date.parse('01/02/50'),
+  new Date(50 as unknown as string).getTime(),
+  Date.parse(50 as unknown as string),
   missing()
 ]);
 export default defineConfig({ name: 'dateparse' });"#,
@@ -3653,7 +3655,10 @@ export default defineConfig({ name: 'dateparse' });"#,
             &content.join("plugins/spacepress-app-dateparse/sp/app"),
         ],
     );
-    assert_eq!(result, json!([true, true, 0, -631065600000_i64, true]));
+    assert_eq!(
+        result,
+        json!([true, true, 0, -631065600000_i64, 50, -631152000000_i64, true])
+    );
 }
 
 #[test]

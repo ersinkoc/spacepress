@@ -12,19 +12,19 @@ final class JsFormData implements \JsonSerializable, \Stringable {
 	/** @var list<array{name: string, value: string|JsBlob}> */
 	private array $entries = array();
 
-	public function append( mixed $name, mixed $value, mixed $filename = JsUndefined::Value ): JsUndefined {
+	public function append( mixed $name, mixed $value, mixed ...$filenames ): JsUndefined {
 		$this->entries[] = array(
 			'name'  => Js::str( $name ),
-			'value' => self::entry_value( $value, $filename, 'append' ),
+			'value' => self::entry_value( $value, $filenames, 'append' ),
 		);
 		return JsUndefined::Value;
 	}
 
-	public function set( mixed $name, mixed $value, mixed $filename = JsUndefined::Value ): JsUndefined {
+	public function set( mixed $name, mixed $value, mixed ...$filenames ): JsUndefined {
 		$name  = Js::str( $name );
 		$entry = array(
 			'name'  => $name,
-			'value' => self::entry_value( $value, $filename, 'set' ),
+			'value' => self::entry_value( $value, $filenames, 'set' ),
 		);
 		$out   = array();
 		$added = false;
@@ -171,15 +171,15 @@ final class JsFormData implements \JsonSerializable, \Stringable {
 		return '[object FormData]';
 	}
 
-	private static function entry_value( mixed $value, mixed $filename, string $method ): string|JsBlob {
+	private static function entry_value( mixed $value, array $filenames, string $method ): string|JsBlob {
 		if ( $value instanceof JsBlob ) {
-			$resolved_name = JsUndefined::Value !== $filename ? Js::str( $filename ) : ( $value->name ?? 'blob' );
+			$resolved_name = array() !== $filenames ? Js::str( $filenames[0] ) : ( $value->name ?? 'blob' );
 			if ( $resolved_name === $value->name ) {
 				return $value;
 			}
 			return new JsBlob( $value->bytes, $value->type, $resolved_name, $value->lastModified ?: Js::now(), $value->parts ); // phpcs:ignore Universal.Operators.DisallowShortTernary.Found, WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Keep existing JsBlob property name.
 		}
-		if ( JsUndefined::Value !== $filename ) {
+		if ( array() !== $filenames ) {
 			throw new JsError( "Failed to execute '{$method}' on 'FormData': parameter 2 is not of type 'Blob'.", 'TypeError' );
 		}
 		return Js::str( $value );

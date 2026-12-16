@@ -887,8 +887,8 @@ trait JsDynamic {
 		}
 		if ( $receiver instanceof JsFormData ) {
 			return match ( $name ) {
-				'append' => $receiver->append( $get( 0 ), $get( 1 ), $get( 2 ) ),
-				'set' => $receiver->set( $get( 0 ), $get( 1 ), $get( 2 ) ),
+				'append' => $receiver->append( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),
+				'set' => $receiver->set( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),
 				'delete' => $receiver->delete( $get( 0 ) ),
 				'get' => $receiver->get( $get( 0 ) ),
 				'getAll' => $receiver->getAll( $get( 0 ) ),

@@ -29,6 +29,20 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const f = new FormData(); f.append("file", new Blob(["x"]), undefined); let error; try { f.append("text", "x", undefined); } catch (e) { error = e.name; } return [f.get("file").name, error, f.has("text")]; })()',
+		function () {
+			$form = new \SpacePress\JsFormData();
+			$blob = new \SpacePress\JsBlob( 'x', '', null, 0, array( 1 ) );
+			Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'file', $blob, Js::undefined() ) ) );
+			try {
+				Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'text', 'x', Js::undefined() ) ) );
+			} catch ( JsError $error ) {
+				return array( $form->get( 'file' )->name, $error->jsName, $form->has( 'text' ) );
+			}
+			return null;
+		},
+	),
+	array(
 		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
 		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
 	),

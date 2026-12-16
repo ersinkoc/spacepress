@@ -518,8 +518,11 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'date'       => $date,
 			'again'      => $date,
 			'absent'     => \SpacePress\Js::undefined(),
+			'large'      => \SpacePress\JsBigInt::literal( '900719925474099312345' ),
 		)
 	);
+	$map->set( $source->p['large'], 'found' );
+	$set->add( $source->p['large'] );
 	$runs                      = 0;
 	$load                      = static function () use ( $source, &$runs ): \SpacePress\JsObject {
 		$runs++;
@@ -556,6 +559,9 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'map'         => array( $third->p['map']->size(), $third->p['map']->get( $third->p['point'] ) === $third->p['set'], $third->p['map']->get( $third->p['map'] ) === $third->p['point'] ),
 			'date'        => array( $third->p['date'] instanceof \SpacePress\JsDate, $third->p['date'] !== $date, $third->p['date'] === $third->p['again'], $third->p['date']->milliseconds ),
 			'undefined'   => $third->p['absent'] === \SpacePress\Js::undefined(),
+			'mapLookup'   => $third->p['map']->get( $source->p['large'] ),
+			'setLookup'   => $third->p['set']->has( $source->p['large'] ),
+			'bigint'      => $third->p['large'] instanceof \SpacePress\JsBigInt ? (string) $third->p['large'] : null,
 		),
 		array(
 			'runs'        => 1,
@@ -565,12 +571,12 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'error'       => array( true, 'snapshot', true, false ),
 			'point'       => 1,
 			'set'         => array(
-				2,
+				3,
 				true,
 				true,
 			),
 			'map'         => array(
-				2,
+				3,
 				true,
 				true,
 			),
@@ -581,6 +587,9 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 				0,
 			),
 			'undefined'   => true,
+			'mapLookup'   => 'found',
+			'setLookup'   => true,
+			'bigint'      => '900719925474099312345',
 		)
 	);
 } )();

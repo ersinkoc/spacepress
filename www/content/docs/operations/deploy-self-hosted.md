@@ -10,11 +10,13 @@ If WordPress can install plugins, use `spacepress push`. If your team deploys pl
 
 ## Server requirements
 
-- **WordPress 7.1+**
+- **WordPress 7.2+**
 - **PHP 8.2+** with the `zip` (`ZipArchive`), `openssl`, and `mbstring` extensions
 - **MySQL 8.0+**, **MariaDB 10.11+**, or **SQLite** (via `sqlite-database-integration` 3.1.2+)
 - HTTPS enabled (required by WordPress for Application Passwords)
 - Pretty permalinks enabled (`/%postname%/`)
+
+If you already run SpacePress on WordPress 7.1, update WordPress before replacing the plugins or pushing a new build.
 
 On MySQL and MariaDB, SpacePress checks for InnoDB and `utf8mb4` before the first write or locking read in each app transaction. If an app table changes to MyISAM, writes return `503 unavailable` even when the recorded schema and install marker still match. Ordinary reads skip the engine check.
 

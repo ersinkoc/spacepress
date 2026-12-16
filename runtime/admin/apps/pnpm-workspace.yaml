@@ -1,5 +1,5 @@
 # The SpacePress Admin workspace. Use the stable 2026-12-02 npm releases for WPDS
-# and its dependencies. The editor keeps its WordPress 7.1-compatible pins.
+# and its dependencies.
 # See docs/decisions/2026-12-03-admin-upstream-decoupling.md.
 
 packages:

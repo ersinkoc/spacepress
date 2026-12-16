@@ -195,6 +195,16 @@ $cases = array(
 			$m = Js::dynamicConstruct( 'Map', new JsArray( array( new JsArray( array( new JsArray( array( 'a', 1 ) ), new JsArray( array( 'a', 2 ) ), new JsArray( array( null, 3 ) ) ) ) ) ) );
 			return array( Js::dynamicIterable( $s ), Js::dynamicIterable( $m ), Js::dynamicGet( $s, 'size' ), Js::dynamicCallMethod( $m, 'get', new JsArray( array( null ) ) ), Js::dynamicCallMethod( $m, 'has', new JsArray( array( 'x' ) ) ), Js::dynamicObjectTag( $s ), Js::dynamicObjectTag( $m ), Js::dynamicCallMethod( Js::dynamicConstruct( 'Date', new JsArray( array( 0 ) ) ), 'toISOString', new JsArray() ) ); },
 	),
+	array(
+		'(() => { const a = BigInt("9007199254740993"); const b = BigInt("9007199254740993"); const map = new Map([[a, 1]]); const set = new Set([a, b]); return [map.get(b), set.size, map.delete(b), map.size]; })()',
+		static function () {
+			$a   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$b   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$map = ( new \SpacePress\JsMap() )->set( $a, 1 );
+			$set = ( new \SpacePress\JsSet() )->add( $a )->add( $b );
+			return array( $map->get( $b ), $set->size(), $map->delete( $b ), $map->size() );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',
@@ -636,6 +646,34 @@ $cases = array(
 			return array( $a, $b, $c ); },
 	),
 	array(
+		'((a) => [a.fill(9, 2, 2) === a, a.fill(9, 1, 0) === a, [...a]])`a${0}b`',
+		static function () {
+			$a = Js::templateStrings( 'parity-frozen-fill', array( 'a', 'b' ), array( 'a', 'b' ) );
+			return array( Js::fill( $a, 9, 2, 2 ) === $a, Js::dynamicMethod( $a, 'fill' )( 9, 1, 0 ) === $a, $a->a );
+		},
+	),
+	array(
+		'((a) => { const trace = []; try { a.splice({valueOf() { trace.push("start"); return 1; }}, {valueOf() { trace.push("count"); return 0; }}); } catch (e) { return [trace, e.name, [...a]]; } })`a${0}b`',
+		static function () {
+			$a     = Js::templateStrings( 'parity-frozen-splice', array( 'a', 'b' ), array( 'a', 'b' ) );
+			$trace = array();
+			$start = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'start';
+				return 1;
+			} ) );
+			$count = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'count';
+				return 0;
+			} ) );
+			try {
+				Js::dynamicMethod( $a, 'splice' )( $start, $count );
+			} catch ( JsError $error ) {
+				return array( $trace, $error->jsName, $a->a );
+			}
+			throw new LogicException( 'Expected a frozen array error.' );
+		},
+	),
+	array(
 		'[[NaN].includes(NaN), [NaN].indexOf(NaN), [1, 2, 1].lastIndexOf(1), [0].includes(-0), [1, "1"].indexOf("1"), [1, 2, 3].indexOf(1, -2)]',
 		fn () => array( Js::includes( jsValue( array( NAN ) ), NAN ), Js::indexOf( jsValue( array( NAN ) ), NAN ), Js::lastIndexOf( jsValue( array( 1, 2, 1 ) ), 1 ), Js::includes( jsValue( array( 0 ) ), -0.0 ), Js::indexOf( jsValue( array( 1, '1' ) ), '1' ), Js::indexOf( jsValue( array( 1, 2, 3 ) ), 1, -2 ) ),
 	),
@@ -654,6 +692,52 @@ $cases = array(
 	),
 	array( 'Array.from({length: 3}, (_, i) => i * i)', fn () => Js::range( 3, fn ( $_, $i ) => $i * $i ) ),
 
+	// ---- URL
+	array(
+		'[new URL(null, "https://example.test/").href, new URL("https://example.test/").href]',
+		static fn () => array(
+			Js::dynamicConstruct( 'URL', new JsArray( array( null, 'https://example.test/' ) ) )->toString(),
+			Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/' ) ) )->toString(),
+		),
+	),
+	array( 'new URL("https://example.test/", null)', static fn () => Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/', null ) ) ) ),
+	array(
+		'URL.parse({ toString() { throw new RangeError("conversion"); } })',
+		static fn () => \SpacePress\JsUrl::parse( new JsObject( array( 'toString' => static fn () => throw new JsError( 'conversion', 'RangeError' ) ) ) ),
+	),
+	array(
+		'new URLSearchParams({10: "a", 2: "b", z: "c"}).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsObject( array( 10 => 'a', 2 => 'b', 'z' => 'c' ) ) )->toString(),
+	),
+	array(
+		'new URLSearchParams({ [Symbol.toStringTag]: 1 }).toString()',
+		static function () {
+			$record = new JsObject();
+			$record->define_symbol( \SpacePress\JsSymbol::wellKnown( 'toStringTag' ), 1 );
+			return \SpacePress\JsUrlSearchParams::construct( $record )->toString();
+		},
+	),
+	array(
+		'(() => { const f = new FormData(); f.append("x", "one"); f.append("x", "two"); const g = (function* () { yield ["q", "one"]; yield ["q", "two"]; })(); return [new URLSearchParams(f).toString(), new URLSearchParams(g).toString(), new URLSearchParams({ [Symbol.iterator]: () => [["a","b"]].values() }).toString(), new URLSearchParams(null).toString()]; })()',
+		static function () {
+			$form = new \SpacePress\JsFormData();
+			$form->append( 'x', 'one' );
+			$form->append( 'x', 'two' );
+			$generator = new \SpacePress\JsGenerator(
+				( static function () {
+					yield new JsArray( array( 'q', 'one' ) );
+					yield new JsArray( array( 'q', 'two' ) );
+				} )()
+			);
+			$iterable = new JsObject();
+			$iterable->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => Js::dynamicMethod( new JsArray( array( new JsArray( array( 'a', 'b' ) ) ) ), 'values' )() );
+			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString(), \SpacePress\JsUrlSearchParams::construct( $iterable )->toString(), \SpacePress\JsUrlSearchParams::construct( null )->toString() );
+		},
+	),
+	array(
+		'new URLSearchParams(["ab"]).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsArray( array( 'ab' ) ) )->toString(),
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',

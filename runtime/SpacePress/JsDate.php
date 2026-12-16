@@ -66,6 +66,10 @@ final class JsDate {
 		if ( preg_match( '/^[+-](\d{1,4})$/D', $trimmed, $signed ) ) {
 			$trimmed = $signed[1];
 		}
+		// V8 treats `@` like a legacy field separator; it never exposes PHP's Unix timestamp syntax.
+		if ( preg_match( '/^@[+-]?(\d{1,4}(?:\/\d{1,2}(?:\/\d{1,4})?)?)$/D', $trimmed, $at ) ) {
+			$trimmed = $at[1];
+		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
 			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
 		if ( preg_match( $re, $s, $m ) === 1 ) {

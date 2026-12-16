@@ -14,7 +14,25 @@ final class JsTransformStream {
 	public JsWritableStream $writable;
 
 	public function __construct( mixed $transformer = JsUndefined::Value ) {
-		$transformer         = Js::isNullish( $transformer ) ? new JsObject() : $transformer;
+		$transformer = JsUndefined::Value === $transformer ? new JsObject() : $transformer;
+		if ( null === $transformer || ! in_array( Js::typeOf( $transformer ), array( 'object', 'function' ), true ) ) {
+			throw new JsError( 'TransformStream transformer must be an object', 'TypeError' );
+		}
+
+		$method = static function ( string $name ) use ( $transformer ): ?\Closure {
+			$value = Js::dynamicGet( $transformer, $name );
+			if ( Js::isNullish( $value ) ) {
+				return null;
+			}
+			if ( ! $value instanceof \Closure ) {
+				throw new JsError( "TransformStream transformer $name is not a function", 'TypeError' );
+			}
+			return $value;
+		};
+		$start     = $method( 'start' );
+		$transform = $method( 'transform' );
+		$flush     = $method( 'flush' );
+
 		$readable_controller = null;
 		$this->readable      = new JsReadableStream(
 			new JsObject(
@@ -39,15 +57,9 @@ final class JsTransformStream {
 				},
 			)
 		);
-		$method              = static function ( string $name ) use ( $transformer ): ?\Closure {
-			$value = Js::dynamicGet( $transformer, $name );
-			return $value instanceof \Closure ? $value : null;
-		};
-		$start               = $method( 'start' );
 		if ( null !== $start ) {
-			Js::invokeWithReceiver( $start, $transformer, array( $controller ) ); }
-		$transform      = $method( 'transform' );
-		$flush          = $method( 'flush' );
+			Js::invokeWithReceiver( $start, $transformer, array( $controller ) );
+		}
 		$fail = static function ( mixed $reason ) use ( &$readable_controller ): never {
 			Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
 			throw Js::throwable( $reason );

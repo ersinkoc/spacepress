@@ -426,3 +426,14 @@ export async function transformFlushFailureRejectsBothSides() {
   rejectFlush(reason);
   return [await close, await read];
 }
+
+export function transformValidatesCallbacksBeforeStart() {
+  let starts = 0;
+  let error;
+  try {
+    new TransformStream({ start() { starts++; }, flush: 5 });
+  } catch (caught) {
+    error = caught.name;
+  }
+  return [error, starts, new TransformStream({ transform: null }).readable.locked];
+}

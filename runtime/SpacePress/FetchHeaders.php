@@ -131,7 +131,11 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 
 	/** Leading and trailing HTTP whitespace is removed; CR, LF and NUL are refused. */
 	private static function value( mixed $value ): string {
-		$value = trim( Js::str( $value ), " \t\n\r" );
+		$value = Js::str( $value );
+		if ( 0 !== preg_match( '/[^\x00-\x{00FF}]/u', $value ) ) {
+			throw new JsError( 'Headers: value must be a ByteString', 'TypeError' );
+		}
+		$value = trim( $value, " \t\n\r" );
 		if ( strpbrk( $value, "\r\n\0" ) !== false ) {
 			throw new JsError( 'Headers: invalid header value', 'TypeError' );
 		}

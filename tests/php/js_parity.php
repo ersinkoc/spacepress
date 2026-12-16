@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'["café", "ÿ", "Ā", "snow ☃", "😀"].map(value => { try { return new Headers({ label: value }).get("label"); } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $value ) {
+				try {
+					return ( new \SpacePress\FetchHeaders( array( 'label' => $value ) ) )->get( 'label' );
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( 'café', 'ÿ', 'Ā', 'snow ☃', '😀' )
+		),
+	),
+	array(
 		'(() => { const headers = new Headers({ a: "1" }); const ctx = {}; let seen; headers.forEach(function (value, name, owner) { seen = [this === ctx, value, name, owner === headers]; }, ctx); return seen; })()',
 		function () {
 			$headers = new \SpacePress\FetchHeaders( array( 'a' => '1' ) );

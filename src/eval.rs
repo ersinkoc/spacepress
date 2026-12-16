@@ -5933,22 +5933,25 @@ fn call_global(g: &str, args: &[Value], span: Span) -> R<Value> {
     })
 }
 
+fn to_string_checked(value: &Value, span: Span) -> R<String> {
+    value.to_js_string().ok_or_else(|| {
+        Ctl::Throw(
+            Value::Error(Rc::new(crate::value::ErrorVal::new(
+                "TypeError",
+                &format!("Cannot convert {} to a string", value.describe()),
+                true,
+            ))),
+            span,
+        )
+    })
+}
+
 fn construct_error(name: &str, args: &[Value], span: Span) -> R<Value> {
     let message = args.first().unwrap_or(&Value::Undef);
     let has_message = !matches!(message, Value::Undef);
     let text = if has_message {
         require_static_coercion(message, span)?;
-        let Some(text) = message.to_js_string() else {
-            return Err(Ctl::Throw(
-                Value::Error(Rc::new(crate::value::ErrorVal::new(
-                    "TypeError",
-                    &format!("Cannot convert {} to a string", message.describe()),
-                    true,
-                ))),
-                span,
-            ));
-        };
-        text
+        to_string_checked(message, span)?
     } else {
         String::new()
     };
@@ -7171,6 +7174,8 @@ fn build_regex(pattern: &str, flags: &str, span: Span) -> R<regex::Regex> {
         match f {
             'i' | 'm' | 's' => prefix.push(f),
             'g' | 'u' => {}
+            // Global replacement resets lastIndex. A plain /y can carry state across calls.
+            'y' if flags.contains('g') => {}
             other => return err(span, format!("regex flag `{other}` isn't supported at build time")),
         }
     }
@@ -7267,7 +7272,6 @@ fn get_substitution(
 fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
     crate::builtins::check("string", m, args.len(), crate::builtins::Phase::Evaluator, span).map_err(Ctl::Err)?;
     let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Undef);
-    let str_arg = |i: usize| arg(i).to_js_string().unwrap_or_default();
     if matches!(m, "slice" | "split" | "repeat" | "includes" | "startsWith" | "endsWith") {
         for value in args {
             require_static_coercion(value, span)?;
@@ -7282,9 +7286,27 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
         "trim" => Value::str(s.trim_matches(crate::num::is_js_whitespace)),
         "trimStart" => Value::str(s.trim_start_matches(crate::num::is_js_whitespace)),
         "trimEnd" => Value::str(s.trim_end_matches(crate::num::is_js_whitespace)),
-        "startsWith" => Value::Bool(s.starts_with(&str_arg(0))),
-        "endsWith" => Value::Bool(s.ends_with(&str_arg(0))),
-        "includes" => Value::Bool(s.contains(&str_arg(0))),
+        "includes" | "startsWith" | "endsWith" => {
+            let needle = to_string_checked(&arg(0), span)?;
+            let position = arg(1);
+            if matches!(position, Value::Undef) {
+                return Ok(Value::Bool(match m {
+                    "startsWith" => s.starts_with(&needle),
+                    "endsWith" => s.ends_with(&needle),
+                    _ => s.contains(&needle),
+                }));
+            }
+            // The unsigned cast truncates and saturates negatives and NaN to zero.
+            let at = to_number_checked(&position, span)? as usize;
+            let text: Vec<_> = s.encode_utf16().collect();
+            let needle: Vec<_> = needle.encode_utf16().collect();
+            let at = at.min(text.len());
+            Value::Bool(match m {
+                "startsWith" => text[at..].starts_with(&needle),
+                "endsWith" => text[..at].ends_with(&needle),
+                _ => needle.is_empty() || text[at..].windows(needle.len()).any(|w| w == needle),
+            })
+        }
         "slice" => {
             let units: Vec<u16> = s.encode_utf16().collect();
             let (a, b) = slice_bounds(units.len() as f64, &arg(0), &arg(1));
@@ -7315,7 +7337,7 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
             }
         }
         "repeat" => {
-            let count = to_number(&arg(0));
+            let count = to_number_checked(&arg(0), span)?;
             let count = if count.is_nan() { 0.0 } else { count.trunc() };
             if count < 0.0 || !count.is_finite() || count * s.len() as f64 > 536870888.0 {
                 return err(span, "repeat() count or result length is out of range");
@@ -7400,6 +7422,9 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
                         };
                         let matched = caps.get(0).expect("complete match");
                         let (start, end) = (matched.start(), matched.end());
+                        if f.contains('y') && start != offset {
+                            break;
+                        }
                         let groups: Vec<_> = caps.iter().skip(1).map(|m| m.map(|m| m.as_str())).collect();
                         let names: IndexMap<_, _> = re
                             .capture_names()

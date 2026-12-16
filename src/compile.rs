@@ -12757,8 +12757,6 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 Ty::Str,
             ));
         }
-        // Only String.prototype.lastIndexOf reads an `undefined` position as omitted; everywhere
-        // else (and for arrays) null and undefined are both 0, which the runtime does.
         let argv = match m {
             "lastIndexOf" => self.position_args(args, 1, m)?,
             _ => self.plain_args(args)?,
@@ -12807,13 +12805,6 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "toLowerCase" => Out::atom(format!("\\mb_strtolower({}, 'UTF-8')", s.php), Ty::Str),
             "toUpperCase" => Out::atom(format!("\\mb_strtoupper({}, 'UTF-8')", s.php), Ty::Str),
             "trim" | "trimStart" | "trimEnd" => js(m, &[]),
-            "includes" | "startsWith" | "endsWith" if argv.len() > 1 => {
-                return err_help(
-                    span,
-                    format!("`{m}()` with a position isn't supported"),
-                    "slice the string first, for example `s.slice(start).startsWith(x)`",
-                );
-            }
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.
@@ -12827,7 +12818,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     };
                     format!("\\{builtin}({}, {needle})", s.php)
                 } else {
-                    format!("\\SpacePress\\Js::stringSearch({}, {}, {needle})", s.php, php_str(m))
+                    js("stringSearch", &[Some(php_str(m)), Some(needle), a(1)]).php
                 };
                 Out::atom(php, Ty::Bool)
             }
@@ -12838,6 +12829,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     ..js(m, &[a(0), a(1)])
                 }
             }
+            "repeat" if self.native_string(receiver) && argv.first().is_some_and(numeric_literal_php) => js(m, &[a(0)]),
             "slice" | "substring" | "padStart" | "padEnd" | "repeat" | "charAt" => Out::atom(dispatch(), Ty::Str),
             "at" => Out::atom(
                 format!(

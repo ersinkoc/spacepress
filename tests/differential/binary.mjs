@@ -206,7 +206,8 @@ export function typedSearchBounds() {
   const empty = new Uint16Array();
   const from = { valueOf() { throw new TypeError("unexpected conversion"); } };
   return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
-    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from)].join(",");
+    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from),
+    values.lastIndexOf(7, null), values.indexOf(7, 1, from)].join(",");
 }
 
 export function typedSetArrayLikeBounds() {

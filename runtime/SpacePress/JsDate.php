@@ -494,22 +494,15 @@ final class JsDate {
 		if ( ! is_finite( $wall_ms ) || abs( $wall_ms ) > self::MAX_TIME + 86400000 ) {
 			return NAN;
 		}
-		$tz          = self::local_tz();
-		$wall_sec    = (int) floor( $wall_ms / 1000.0 );
-		$window      = 2 * 86400;
-		$transitions = $tz->getTransitions( $wall_sec - $window, $wall_sec + $window );
-		if ( false === $transitions ) {
-			$offset = $tz->getOffset( new \DateTimeImmutable( '@' . $wall_sec ) );
-		} else {
-			$offset = $transitions[0]['offset'];
-			for ( $i = 1, $length = count( $transitions ); $i < $length; $i++ ) {
-				$transition  = $transitions[ $i ];
-				$next_offset = $transition['offset'];
-				// Keep the pre-transition offset within a gap or an overlap.
-				if ( $wall_sec < $transition['ts'] + max( $offset, $next_offset ) ) {
-					break; }
-				$offset = $next_offset;
-			}
+		$tz       = self::local_tz();
+		$wall_sec = (int) floor( $wall_ms / 1000.0 );
+		// Probe either side without expanding recurring transitions up to the target year.
+		$date   = new \DateTime( '@0' );
+		$offset = $tz->getOffset( $date->setTimestamp( $wall_sec - 86400 ) );
+		$after  = $tz->getOffset( $date->setTimestamp( $wall_sec + 86400 ) );
+		if ( $offset !== $after ) {
+			// The earlier candidate yields the pre-transition offset in both gaps and overlaps.
+			$offset = $tz->getOffset( $date->setTimestamp( $wall_sec - max( $offset, $after ) ) );
 		}
 		return self::time_clip( $wall_ms - $offset * 1000.0 );
 	}
@@ -523,5 +516,4 @@ final class JsDate {
 
 		return $era * 146097 + $doe - 719468;
 	}
-
 }

@@ -29,6 +29,22 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const f = new FormData(); f.append("name", "text"); const context = {}; const seen = []; f.forEach(function (value, name, owner) { seen.push([this === context, value, name, owner === f]); }, context); return seen; })()',
+		function () {
+			$form    = new \SpacePress\JsFormData();
+			$context = new JsObject();
+			$seen    = array();
+			$form->append( 'name', 'text' );
+			$visitor = Js::receiverFunction(
+				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $context, $form ): void {
+					$seen[] = array( $receiver === $context, $value, $name, $owner === $form );
+				}
+			);
+			Js::dynamicCallMethod( $form, 'forEach', new JsArray( array( $visitor, $context ) ) );
+			return $seen;
+		},
+	),
+	array(
 		'[null, {}, 0, undefined].map(form => { try { return new FormData(form) instanceof FormData; } catch (e) { return e.name; } })',
 		fn () => array_map(
 			static function ( $form ) {

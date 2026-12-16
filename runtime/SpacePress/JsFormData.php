@@ -91,9 +91,9 @@ final class JsFormData implements \JsonSerializable, \Stringable {
 	}
 
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Match WHATWG FormData.forEach.
-	public function forEach( \Closure $callback ): JsUndefined {
+	public function forEach( \Closure $callback, mixed $receiver = JsUndefined::Value ): JsUndefined {
 		foreach ( $this->pairs() as $entry ) {
-			$callback( $entry['value'], $entry['name'], $this );
+			Js::invokeWithReceiver( $callback, $receiver, array( $entry['value'], $entry['name'], $this ) );
 		}
 		return JsUndefined::Value;
 	}

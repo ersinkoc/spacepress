@@ -1192,9 +1192,8 @@ trait JsDynamic {
 	}
 
 	private static function dynamicCollectionForEach( JsMap|JsSet $collection, mixed $callback, mixed $thisArg ): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method name. Preserve the existing PHP variable name.
-		if ( JsUndefined::Value !== $thisArg ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			throw new JsError( 'forEach thisArg is not supported', 'TypeError' ); }
-		$collection->forEach( self::callback( $callback ) );
+		$callback = self::callback( $callback );
+		$collection->forEach( static fn ( ...$args ) => self::invokeWithReceiver( $callback, $thisArg, $args ) );
 		return JsUndefined::Value;
 	}
 

@@ -284,6 +284,25 @@ $cases = array(
 			return array( $error, $events );
 		},
 	),
+	array(
+		'(() => { const receiver = { add: 10 }; const mapSeen = []; const setSeen = []; new Map([[1, 2]]).forEach(function (value, key, owner) { mapSeen.push(this.add + value + key, owner instanceof Map); }, receiver); new Set([3]).forEach(function (value, key, owner) { setSeen.push(this.add + value + key, owner instanceof Set); }, receiver); return [mapSeen, setSeen]; })()',
+		static function () {
+			$receiver = new JsObject( array( 'add' => 10 ) );
+			$map_seen = array();
+			$set_seen = array();
+			$map_callback = Js::receiverFunction( static function ( $thisArg, $value, $key, $owner ) use ( &$map_seen ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
+				$map_seen[] = Js::dynamicGet( $thisArg, 'add' ) + $value + $key;
+				$map_seen[] = $owner instanceof \SpacePress\JsMap;
+			} );
+			$set_callback = Js::receiverFunction( static function ( $thisArg, $value, $key, $owner ) use ( &$set_seen ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
+				$set_seen[] = Js::dynamicGet( $thisArg, 'add' ) + $value + $key;
+				$set_seen[] = $owner instanceof \SpacePress\JsSet;
+			} );
+			Js::dynamicCallMethod( ( new \SpacePress\JsMap() )->set( 1, 2 ), 'forEach', new JsArray( array( $map_callback, $receiver ) ) );
+			Js::dynamicCallMethod( ( new \SpacePress\JsSet() )->add( 3 ), 'forEach', new JsArray( array( $set_callback, $receiver ) ) );
+			return array( $map_seen, $set_seen );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',

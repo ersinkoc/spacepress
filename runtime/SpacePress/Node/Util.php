@@ -421,12 +421,25 @@ final class Util {
 			return self::equal_fields( $left->a, $right->a, $ancestors ) && self::equal_fields( $left->p, $right->p, $ancestors );
 		}
 		if ( $left instanceof JsObject ) {
+			if ( $left->class !== $right->class || $left->nullPrototype !== $right->nullPrototype ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
+				return false;
+			}
+			if ( Js::isError( $left ) ) {
+				$has_cause = static fn ( JsObject $error ): bool => array_key_exists( 'cause', $error->hidden ) || array_key_exists( 'cause', $error->p );
+				if ( $has_cause( $left ) !== $has_cause( $right ) ) {
+					return false;
+				}
+				foreach ( array( 'name', 'message', 'cause', 'errors' ) as $key ) {
+					if ( ! self::deep_equal( Js::dynamicGet( $left, $key ), Js::dynamicGet( $right, $key ), $ancestors ) ) {
+						return false;
+					}
+				}
+			}
 			$symbols = static fn ( JsObject $value ): array => array_map(
 				static fn ( array $entry ): mixed => $entry[1],
 				array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] )
 			);
-			return $left->class === $right->class && $left->nullPrototype === $right->nullPrototype // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
-				&& self::equal_fields( $left->p, $right->p, $ancestors )
+			return self::equal_fields( $left->p, $right->p, $ancestors )
 				&& self::equal_fields( $symbols( $left ), $symbols( $right ), $ancestors );
 		}
 		if ( $left instanceof JsMap || $left instanceof JsSet ) {

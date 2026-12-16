@@ -192,3 +192,17 @@ export function utilFormatCssModifier() {
     format("%%c", "blue"),
   ];
 }
+
+export function utilDeepEqualErrorFields() {
+  const withCause = new Error("message", { cause: { code: 1 } });
+  const matching = new Error("message", { cause: { code: 1 } });
+  withCause.stack = "one";
+  matching.stack = "two";
+  return [
+    isDeepStrictEqual(new Error("first"), new Error("second")),
+    isDeepStrictEqual(new Error(), new Error("")),
+    isDeepStrictEqual(new Error("message"), new Error("message", { cause: undefined })),
+    isDeepStrictEqual(withCause, matching),
+    isDeepStrictEqual(withCause, new Error("message", { cause: { code: 2 } })),
+  ];
+}

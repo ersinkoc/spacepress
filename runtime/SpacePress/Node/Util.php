@@ -19,6 +19,7 @@ use SpacePress\JsSet;
 use SpacePress\JsSymbol;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
+use SpacePress\JsUrl;
 use SpacePress\RegExp;
 
 /** Formatting, type checks, and callback adapters for Node-compatible packages. */
@@ -472,6 +473,7 @@ final class Util {
 			$left instanceof RegExp => $left->source === $right->source && $left->flags === $right->flags && self::deep_equal( $left->lastIndex, $right->lastIndex, $ancestors ), // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
 			$left instanceof JsTypedArray => $left->kind === $right->kind && Buffer::isBuffer( $left ) === Buffer::isBuffer( $right ) && $left->bytes() === $right->bytes(),
 			$left instanceof JsArrayBuffer => $left->bytes === $right->bytes,
+			$left instanceof JsUrl => $left->toString() === $right->toString(),
 			$left instanceof JsDataView => $left->bytes() === $right->bytes(),
 			$left instanceof JsError => $left->jsName === $right->jsName && $left->getMessage() === $right->getMessage() // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
 				&& self::deep_equal( $left->errors, $right->errors, $ancestors ),

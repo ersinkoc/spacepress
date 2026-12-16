@@ -206,3 +206,13 @@ export function utilDeepEqualErrorFields() {
     isDeepStrictEqual(withCause, new Error("message", { cause: { code: 2 } })),
   ];
 }
+
+export function utilDeepEqualUrlValues() {
+  const left = new URL("https://example.test/a");
+  const right = new URL("HTTPS://EXAMPLE.TEST:443/a");
+  const normalized = isDeepStrictEqual({ url: left }, { url: right });
+  right.searchParams.set("x", "1");
+  const changed = isDeepStrictEqual(left, right);
+  left.search = "x=1";
+  return [normalized, changed, isDeepStrictEqual(left, right), isDeepStrictEqual(left, right.href)];
+}

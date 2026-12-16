@@ -2338,7 +2338,8 @@ final class JsIntl {
 		if ( ! $system instanceof \ResourceBundle || 0 !== $system->get( 'algorithmic' ) || 10 !== $system->get( 'radix' ) ) {
 			return null;
 		}
-		return $digits[ $name ] = $system->get( 'desc' );
+		$digits[ $name ] = $system->get( 'desc' );
+		return $digits[ $name ];
 	}
 
 	private static function default_numbering_system( string $icu_locale ): string {

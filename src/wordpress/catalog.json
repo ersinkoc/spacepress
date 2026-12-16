@@ -1,8 +1,8 @@
 {
   "version": 1,
   "sources": {
-    "hooks": "https://registry.npmjs.org/@wp-hooks/wordpress-core/-/wordpress-core-1.13.0.tgz",
-    "stubs": "https://github.com/php-stubs/wordpress-stubs/archive/refs/tags/v7.1.2.zip"
+    "hooks": "https://registry.npmjs.org/@wp-hooks/wordpress-core/-/wordpress-core-1.14.0.tgz",
+    "stubs": "https://github.com/php-stubs/wordpress-stubs/archive/refs/tags/v7.2.0.zip"
   },
   "classes": {
     "WP_Post": {
@@ -555,7 +555,7 @@
       "params": [
         {
           "name": "text",
-          "type": "string"
+          "type": "string | number"
         }
       ],
       "returns": "string",
@@ -566,7 +566,7 @@
       "params": [
         {
           "name": "text",
-          "type": "string"
+          "type": "string | number"
         }
       ],
       "returns": "string",

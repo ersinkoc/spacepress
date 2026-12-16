@@ -13,7 +13,7 @@ const STUDIO_VERSION = '2.5.0';
 const NO_SITE = 'No dev site is running for this project.';
 // The supported floor (src/platform.rs WORDPRESS). Studio's version picker only offers current releases,
 // so the floor resolves to the stable update WordPress offers from it; setup.php also runs Platform::problems().
-const WORDPRESS_VERSION = '7.1';
+const WORDPRESS_VERSION = '7.2';
 const modulePath = await realpath(fileURLToPath(import.meta.url));
 const here = dirname(modulePath);
 const exists = async (path) => access(path).then(() => true, () => false);
@@ -30,6 +30,13 @@ export async function wordpressVersion(fetcher = fetch) {
     return WORDPRESS_VERSION;
   }
 }
+// Check Studio's installed core before replacing any of a previous build's plugins.
+export function requireWordPress(version, site) {
+  const release = version?.match(/^\d+\.\d+(?:\.\d+)?/)?.[0];
+  if (version === WORDPRESS_VERSION || release?.localeCompare(WORDPRESS_VERSION, 'en', { numeric: true }) > 0) return;
+  throw new Error(`SpacePress requires WordPress ${WORDPRESS_VERSION} or newer. Update WordPress in ${site} (found ${version ?? 'unknown'}) and restart spacepress dev.`);
+}
+
 const inside = (parent, path) => {
   const rel = relative(parent, path);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
@@ -1091,6 +1098,7 @@ async function main() {
       siteStarted = true;
     }
     const status = await readStatus();
+    requireWordPress(status.wpVersion, managed.owner.site);
     // Where Studio listens, and where the site is opened: the same unless --url or --host says otherwise.
     const local = status.siteUrl.replace(/\/$/, '');
     const port = Number(new URL(local).port) || 80;

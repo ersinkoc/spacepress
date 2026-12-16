@@ -28,7 +28,7 @@ use SpacePress\Viewer;
  * {@see KindUrls} already move posts, pages, terms and kind items there), and the sitemap itself is
  * answered here for that site to serve or name in its robots.txt.
  *
- * Core renders the XML, the index, the stylesheets and the `robots.txt` line. Nothing here writes XML.
+ * Core renders the XML, the index and the `robots.txt` line. Nothing here writes XML.
  * A write purges the sitemap files it changed with the item's other URLs ({@see Purges}).
  */
 final class Sitemap {
@@ -59,22 +59,12 @@ final class Sitemap {
 		add_action(
 			'template_redirect',
 			static function (): void {
-				if ( get_query_var( 'sitemap' ) || get_query_var( 'sitemap-stylesheet' ) ) {
+				if ( get_query_var( 'sitemap' ) ) {
 					self::anonymous();
 					wp_sitemaps_get_server()->render_sitemaps();
-					// Core renders and exits for every sitemap it has, so a sitemap still standing here
-					// names a removed provider (the users sitemap while authors are private). WordPress
-					// 7.2 answers it with a 404; 7.1 returns without one, so send 7.2's.
-					if ( get_query_var( 'sitemap' ) && ! is_404() ) {
-						$GLOBALS['wp_query']->set_404();
-						status_header( 404 );
-						nocache_headers();
-					}
-					// Core answered a 404 (sitemaps off, an unknown file, an empty page) and returned: end
-					// here, before an external frontend's gate would redirect the request.
-					if ( is_404() ) {
-						exit;
-					}
+					// Core exits on success and returns after sending a 404. Keep that 404
+					// ahead of the external frontend's redirect.
+					exit;
 				}
 			},
 			-2

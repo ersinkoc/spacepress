@@ -4508,7 +4508,7 @@ fn rejects_phase2_static_contracts() {
             "function bump(value: { count: 0 | 1 }) { value.count++; } bump({ count: 2 }); return true;",
             "function expects",
         ),
-        ("return 'ab'.startsWith('b', 1);", "with a position isn't supported"),
+        ("return 'ab'.startsWith('b', 1, 2);", "unsupported overload"),
         (
             "return 'ab'.lastIndexOf('b', Number(undefined)) === 1;",
             "position must be a literal number, null or undefined",

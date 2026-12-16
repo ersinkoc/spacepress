@@ -41,6 +41,9 @@ final class Buffer {
 	/** Node's `buffer.constants.MAX_LENGTH`, as Node reports it. */
 	public const MAX_LENGTH = 9007199254740991;
 
+	/** Node 22 uses TypedArray.set below half its default 8 KiB pool size. */
+	private const POOL_THRESHOLD = 4096;
+
 	/** read/write method suffix => [bytes, signed, big-endian]. */
 	private const INTS = array(
 		'UInt8'    => array( 1, false, false ),
@@ -192,9 +195,29 @@ final class Buffer {
 
 	/** `Buffer.from(value, encodingOrOffset?, length?)`. */
 	public static function from( mixed $value = JsUndefined::Value, mixed $encoding = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsTypedArray {
-		if ( is_string( $value ) ) {
-			$known = is_string( $encoding ) && '' !== $encoding ? self::knownEncoding( $encoding ) : 'utf8';
-			return self::wrap( self::decode( $value, $known ) );
+		for ( $depth = 0; ; ++$depth ) {
+			if ( is_string( $value ) ) {
+				$known = is_string( $encoding ) && '' !== $encoding ? self::knownEncoding( $encoding ) : 'utf8';
+				return self::wrap( self::decode( $value, $known ) );
+			}
+			if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
+				break;
+			}
+			if ( 1024 === $depth ) {
+				throw new JsError( 'Maximum call stack size exceeded', 'RangeError' );
+			}
+			if ( ! isset( $value->p['valueOf'] ) && ( $value instanceof JsArray || ( null === $value->class && ! isset( $value->hidden['valueOf'] ) ) ) ) {
+				break;
+			}
+			// Node tests valueOf before calling it, which reads an accessor twice.
+			if ( ! Js::truthy( Js::dynamicGet( $value, 'valueOf' ) ) ) {
+				break;
+			}
+			$converted = Js::invokeWithReceiver( Js::dynamicGet( $value, 'valueOf' ), $value, array() );
+			if ( $converted === $value || null === $converted || ( ! is_string( $converted ) && 'object' !== Js::typeOf( $converted ) ) ) {
+				break;
+			}
+			$value = $converted;
 		}
 		if ( $value instanceof JsArrayBuffer ) {
 			$offset = JsUndefined::Value === $encoding ? 0 : Js::toNumber( $encoding );
@@ -218,44 +241,95 @@ final class Buffer {
 			}
 			return self::flag( new JsTypedArray( 'Uint8Array', $value, (int) $index, (int) $length ) );
 		}
-		if ( $value instanceof JsTypedArray ) {
-			return self::wrap( 1 === $value->size && 'Int8Array' !== $value->kind ? $value->bytes() : self::octets( $value->values() ) );
-		}
-		if ( $value instanceof JsArray ) {
-			return self::wrap( self::octets( $value->a ) );
+		if ( $value instanceof JsTypedArray || $value instanceof JsArray ) {
+			return self::wrap( $value instanceof JsTypedArray && 1 === $value->size ? $value->bytes() : self::octets( $value ) );
 		}
 		if ( $value instanceof JsDataView ) {
 			return self::wrap( '' );
 		}
 		if ( $value instanceof JsObject ) {
-			$data = $value->p['data'] ?? null;
-			if ( ( $value->p['type'] ?? null ) === 'Buffer' && $data instanceof JsArray ) {
-				return self::from( $data );
-			}
-			if ( array_key_exists( 'length', $value->p ) ) {
-				$count = $value->p['length'];
+			$count = Js::dynamicGet( $value, 'length' );
+			if ( JsUndefined::Value !== $count || Js::dynamicGet( $value, 'buffer' ) instanceof JsArrayBuffer ) {
+				$accessor = null !== $value->class && ! array_key_exists( 'length', $value->p ) && null !== $value->class->accessor( 'length', false );
+				if ( $accessor ) {
+					$count = Js::dynamicGet( $value, 'length' );
+				}
 				if ( ! is_int( $count ) && ! is_float( $count ) ) {
 					return self::wrap( '' );
 				}
-				$count = self::allocation_size( max( 0, Js::toInteger( $count ) ) );
-				$bytes = str_repeat( "\0", $count );
-				foreach ( $value->p as $index => $item ) {
-					if ( is_int( $index ) && $index >= 0 && $index < $count ) {
-						$bytes[ $index ] = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $item ) );
+				if ( $accessor ) {
+					if ( Js::toNumber( Js::dynamicGet( $value, 'length' ) ) <= 0 ) {
+						return self::wrap( '' );
+					}
+					// Node 22 checks pool capacity, allocates, copies, then advances the pool offset.
+					// Only getters can observe these reads. PHP never shares the backing storage.
+					if ( Js::toNumber( Js::dynamicGet( $value, 'length' ) ) < self::POOL_THRESHOLD ) {
+						Js::toNumber( Js::dynamicGet( $value, 'length' ) );
+						$buffer = self::copy_array_like( $value );
+						Js::dynamicGet( $value, 'length' );
+						return $buffer;
+					}
+					$count = Js::toNumber( Js::dynamicGet( $value, 'length' ) );
+				}
+				$count   = self::allocation_size( max( 0, Js::toInteger( $count ) ) );
+				$bytes   = str_repeat( "\0", $count );
+				$dynamic = null !== $value->class || $value->hidden;
+				// Skip holes in plain data. Getters and object conversions can change later indices.
+				if ( ! $dynamic ) {
+					foreach ( $value->p as $index => $item ) {
+						if ( ! is_int( $index ) || $index < 0 || $index >= $count ) {
+							continue;
+						}
+						if ( is_object( $item ) ) {
+							$dynamic = true;
+							break;
+						}
+						$bytes[ $index ] = is_int( $item ) && abs( $item ) <= self::MAX_LENGTH ? chr( $item & 255 ) : JsTypedArray::encode( 'Uint8Array', Js::toNumber( $item ) );
+					}
+				}
+				if ( $dynamic ) {
+					for ( $index = 0; $index < $count; $index++ ) {
+						$bytes[ $index ] = JsTypedArray::encode( 'Uint8Array', Js::toNumber( Js::dynamicGet( $value, $index ) ) );
 					}
 				}
 				return self::wrap( $bytes );
+			}
+			if ( 'Buffer' === Js::dynamicGet( $value, 'type' ) ) {
+				$data = Js::dynamicGet( $value, 'data' );
+				if ( $data instanceof JsArray ) {
+					$data = $value->p['data'] ?? Js::dynamicGet( $value, 'data' );
+					if ( $data instanceof JsArray ) {
+						return self::wrap( self::octets( $data ) );
+					}
+					// A getter may change between validation and copying. Never restart valueOf.
+					if ( is_int( $data ) || is_float( $data ) ) {
+						return self::allocate( JsArrayBuffer::byteCount( $data ) );
+					}
+					return self::copy_array_like( $data );
+				}
 			}
 		}
 		throw JsError::node( 'The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received ' . self::received( $value ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 	}
 
+	private static function copy_array_like( mixed $value ): JsTypedArray {
+		$buffer = self::allocate( JsArrayBuffer::byteCount( Js::dynamicGet( $value, 'length' ) ) );
+		$buffer->setFrom( $value, 0 );
+		return $buffer;
+	}
+
 	/** Numbers as bytes, each converted as a Uint8Array element is. */
-	private static function octets( array $numbers ): string {
-		self::allocation_size( count( $numbers ) );
+	private static function octets( JsArray|JsTypedArray $source ): string {
+		$array = $source instanceof JsArray;
+		$count = self::allocation_size( $array ? count( $source->a ) : $source->length );
+		// The larger typed-array constructor consumes the iterable before converting any values.
+		if ( $array && $count >= self::POOL_THRESHOLD ) {
+			$source = clone $source;
+		}
 		$out = '';
-		foreach ( $numbers as $number ) {
-			$out .= JsTypedArray::encode( 'Uint8Array', Js::toNumber( $number ) );
+		for ( $i = 0; $i < $count; ++$i ) {
+			$number = $array ? ( $source->a[ $i ] ?? null ) : $source->at( $i );
+			$out   .= is_int( $number ) && abs( $number ) <= self::MAX_LENGTH ? chr( $number & 255 ) : JsTypedArray::encode( 'Uint8Array', Js::toNumber( $number ) );
 		}
 		return $out;
 	}
@@ -314,24 +388,23 @@ final class Buffer {
 			if ( ! $value instanceof JsArrayBuffer && ! self::isView( $value ) ) {
 				throw JsError::node( 'The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received ' . self::received( $value ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 			}
-			return strlen( self::bytes( $value, 'string' ) );
+			return $value instanceof JsDataView ? $value->length : $value->byteLength();
 		}
-		return match ( self::encoding( $encoding ) ?? 'utf8' ) {
-			'utf8' => strlen( $value ),
-			'latin1', 'ascii' => Js::length( $value ),
-			'utf16le' => 2 * Js::length( $value ),
-			'hex' => Js::length( $value ) >> 1,
-			// Node estimates from the length, ignoring characters outside the alphabet.
-			'base64', 'base64url' => ( static function ( string $text ): int {
-				$n = Js::length( $text );
-				if ( $n > 0 && Js::strAt( $text, $n - 1 ) === '=' ) {
-					$n--;
-				}
-				if ( $n > 1 && Js::strAt( $text, $n - 1 ) === '=' ) {
-					$n--;
-				}
-				return ( $n * 3 ) >> 2;
-			} )( $value ),
+		$known = self::encoding( $encoding ) ?? 'utf8';
+		if ( 'utf8' === $known ) {
+			return strlen( $value );
+		}
+		$n = Js::length( $value );
+		if ( 'base64' === $known || 'base64url' === $known ) {
+			if ( str_ends_with( $value, '=' ) ) {
+				$n -= $n > 2 && str_ends_with( $value, '==' ) ? 2 : 1;
+			}
+			return ( $n * 3 ) >> 2;
+		}
+		return match ( $known ) {
+			'utf16le' => 2 * $n,
+			'hex' => $n >> 1,
+			default => $n,
 		};
 	}
 
@@ -445,11 +518,12 @@ final class Buffer {
 	}
 
 	private static function copy( JsTypedArray $source, mixed $target, mixed $target_start, mixed $source_start, mixed $source_end ): int {
-		if ( ! $target instanceof JsTypedArray ) {
+		if ( ! self::isView( $target ) ) {
 			throw JsError::node( 'The "target" argument must be an instance of Buffer or Uint8Array. Received ' . self::received( $target ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		$length = $source->byteLength();
-		$at     = JsUndefined::Value === $target_start ? 0 : self::integer( $target_start );
+		$target_length = $target instanceof JsDataView ? $target->length : $target->byteLength();
+		$length        = $source->byteLength();
+		$at            = JsUndefined::Value === $target_start ? 0 : self::integer( $target_start );
 		if ( $at < 0 ) {
 			throw self::range( 'targetStart', '>= 0', $target_start );
 		}
@@ -461,22 +535,25 @@ final class Buffer {
 		if ( $to < 0 ) {
 			throw self::range( 'sourceEnd', '>= 0', $source_end );
 		}
-		if ( $at >= $target->byteLength() || $from >= $to ) {
+		if ( $at >= $target_length || $from >= $to ) {
 			return 0;
 		}
-		$count = (int) min( $to - $from, $target->byteLength() - $at, $length - $from );
+		$count = (int) min( $to - $from, $target_length - $at, $length - $from );
 		if ( $count <= 0 ) {
 			return 0;
 		}
-		$bytes = substr( $source->bytes(), (int) $from, $count );
+		$bytes = substr( $source->buffer->bytes, $source->offset + (int) $from, $count );
 		self::put( $target, (int) $at, $bytes );
 		return $count;
 	}
 
 	/** Node's `toInteger(n, 0)` for copy offsets: floor, or 0 when not a safe number. */
 	private static function integer( mixed $value ): int|float {
+		if ( is_int( $value ) || ( is_float( $value ) && is_finite( $value ) && floor( $value ) === $value ) ) {
+			return $value;
+		}
 		$n = Js::toNumber( $value );
-		return is_nan( (float) $n ) || abs( $n ) > 9007199254740991 ? 0 : floor( $n );
+		return is_nan( (float) $n ) || abs( $n ) > self::MAX_LENGTH ? 0 : floor( $n );
 	}
 
 	private static function compare( JsTypedArray $source, array $a ): int {
@@ -515,23 +592,15 @@ final class Buffer {
 	/** `buf.fill(value, offset?, end?, encoding?)`: the value's bytes repeated over the range. */
 	private static function fill( JsTypedArray $buffer, mixed $value, mixed $offset, mixed $end, mixed $encoding ): JsTypedArray {
 		if ( is_string( $value ) ) {
-			if ( is_string( $offset ) ) {
-				[$encoding, $offset, $end] = array( $offset, JsUndefined::Value, JsUndefined::Value );
+			if ( JsUndefined::Value === $offset || is_string( $offset ) ) {
+				[$encoding, $offset, $end] = array( $offset, 0, $buffer->length );
 			} elseif ( is_string( $end ) ) {
-				[$encoding, $end] = array( $end, JsUndefined::Value );
+				[$encoding, $end] = array( $end, $buffer->length );
 			}
-			$known   = JsUndefined::Value === $encoding || null === $encoding ? 'utf8' : self::knownEncoding( $encoding );
-			$pattern = '' === $value ? "\0" : self::decode( $value, $known );
-			if ( '' === $pattern ) {
-				throw JsError::node( "The argument 'value' is invalid. Received '$value'", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			if ( ! is_string( $encoding ) && ! Js::isNullish( $encoding ) ) {
+				throw self::type( 'encoding', 'string', $encoding );
 			}
-		} elseif ( self::isView( $value ) ) {
-			$pattern = $value->bytes();
-			if ( '' === $pattern ) {
-				throw JsError::node( "The argument 'value' is invalid.", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
-			}
-		} else {
-			$pattern = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $value ) );
+			$known = null === $encoding || '' === $encoding ? 'utf8' : self::knownEncoding( $encoding );
 		}
 		if ( JsUndefined::Value === $offset ) {
 			[$from, $to] = array( 0, $buffer->length );
@@ -541,6 +610,22 @@ final class Buffer {
 			if ( $from >= $to ) {
 				return $buffer;
 			}
+		}
+		if ( is_string( $value ) ) {
+			$pattern = '' === $value ? "\0" : self::decode( $value, $known );
+			if ( '' === $pattern ) {
+				throw JsError::node( "The argument 'value' is invalid. Received '$value'", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+		} elseif ( self::isView( $value ) ) {
+			if ( $from === $to ) {
+				return $buffer;
+			}
+			$pattern = $value->bytes();
+			if ( '' === $pattern ) {
+				throw JsError::node( "The argument 'value' is invalid.", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+		} else {
+			$pattern = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $value ) );
 		}
 		$count = $to - $from;
 		if ( 0 === $count ) {
@@ -690,7 +775,7 @@ final class Buffer {
 		throw self::range( 'offset', '>= 0 and <= ' . ( $buffer->length - $size ), $offset );
 	}
 
-	private static function put( JsTypedArray $buffer, int $at, string $bytes ): void {
+	private static function put( JsTypedArray|JsDataView $buffer, int $at, string $bytes ): void {
 		if ( '' !== $bytes ) {
 			self::allocation_size( $buffer->buffer->byteLength() );
 			$buffer->buffer->bytes = substr_replace( $buffer->buffer->bytes, $bytes, $buffer->offset + $at, strlen( $bytes ) );

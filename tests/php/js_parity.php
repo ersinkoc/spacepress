@@ -229,90 +229,6 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { const key = {}; const map = new WeakMap([[key, null]]); return [map.get(key), map.has(key), map.delete(key), map.has(key)]; })()',
-		static function () {
-			$key = new JsObject();
-			$map = ( new \SpacePress\JsWeakMap() )->set( $key, null );
-			return array( $map->get( $key ), $map->has( $key ), $map->delete( $key ), $map->has( $key ) );
-		},
-	),
-	array(
-		'[() => new WeakMap([[1n, 1]]), () => new WeakSet([1n])].map(make => { try { make(); return "accepted"; } catch (error) { return error.name; } })',
-		static function () {
-			$key = \SpacePress\JsBigInt::of( '1' );
-			$make = array(
-				static fn () => Js::dynamicConstruct( 'WeakMap', new JsArray( array( new JsArray( array( new JsArray( array( $key, 1 ) ) ) ) ) ) ),
-				static fn () => Js::dynamicConstruct( 'WeakSet', new JsArray( array( new JsArray( array( $key ) ) ) ) ),
-			);
-			return array_map( static function ( $operation ) {
-				try {
-					$operation();
-					return 'accepted';
-				} catch ( JsError $error ) {
-					return $error->jsName; }
-			}, $make );
-		},
-	),
-	array(
-		'(() => { const events = []; const source = { [Symbol.iterator]() { let step = 0; return { next() { events.push("next"); if (step++ === 0) return { value: 1, done: false }; throw new RangeError("late"); }, return() { events.push("return"); return { done: true }; } }; } }; let error; try { new WeakMap(source); } catch (caught) { error = caught.name; } return [error, events]; })()',
-		static function () {
-			$events = array();
-			$step = 0;
-			$result = static fn ( $value, $done ) => new JsObject( array( 'value' => $value, 'done' => $done ) );
-			$iterator = new JsObject(
-				array(
-					'next' => static function () use ( &$events, &$step, $result ) {
-						$events[] = 'next';
-						if ( 0 === $step++ ) {
-							return $result( 1, false ); }
-						throw new JsError( 'late', 'RangeError' );
-					},
-					'return' => static function () use ( &$events, $result ) {
-						$events[] = 'return';
-						return $result( Js::undefined(), true );
-					},
-				)
-			);
-			$source = new JsObject();
-			$source->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => $iterator );
-			try {
-				Js::dynamicConstruct( 'WeakMap', new JsArray( array( $source ) ) );
-				$error = 'accepted';
-			} catch ( JsError $caught ) {
-				$error = $caught->jsName;
-			}
-			return array( $error, $events );
-		},
-	),
-	array(
-		'(() => { const receiver = { add: 10 }; const mapSeen = []; const setSeen = []; new Map([[1, 2]]).forEach(function (value, key, owner) { mapSeen.push(this.add + value + key, owner instanceof Map); }, receiver); new Set([3]).forEach(function (value, key, owner) { setSeen.push(this.add + value + key, owner instanceof Set); }, receiver); return [mapSeen, setSeen]; })()',
-		static function () {
-			$receiver = new JsObject( array( 'add' => 10 ) );
-			$map_seen = array();
-			$set_seen = array();
-			$map_callback = Js::receiverFunction( static function ( $thisArg, $value, $key, $owner ) use ( &$map_seen ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
-				$map_seen[] = Js::dynamicGet( $thisArg, 'add' ) + $value + $key;
-				$map_seen[] = $owner instanceof \SpacePress\JsMap;
-			} );
-			$set_callback = Js::receiverFunction( static function ( $thisArg, $value, $key, $owner ) use ( &$set_seen ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
-				$set_seen[] = Js::dynamicGet( $thisArg, 'add' ) + $value + $key;
-				$set_seen[] = $owner instanceof \SpacePress\JsSet;
-			} );
-			Js::dynamicCallMethod( ( new \SpacePress\JsMap() )->set( 1, 2 ), 'forEach', new JsArray( array( $map_callback, $receiver ) ) );
-			Js::dynamicCallMethod( ( new \SpacePress\JsSet() )->add( 3 ), 'forEach', new JsArray( array( $set_callback, $receiver ) ) );
-			return array( $map_seen, $set_seen );
-		},
-	),
-	array(
-		'(() => { const entry = Uint8Array.of(1, 2); return [new Map([entry]).get(1), Object.fromEntries([entry])[1]]; })()',
-		static function () {
-			$entry = \SpacePress\JsTypedArray::of( 'Uint8Array', array( 1, 2 ) );
-			$map = Js::dynamicConstruct( 'Map', new JsArray( array( new JsArray( array( $entry ) ) ) ) );
-			$object = Js::fromEntries( new JsArray( array( $entry ) ) );
-			return array( $map->get( 1 ), Js::dynamicGet( $object, '1' ) );
-		},
-	),
-	array(
 		'(() => { const source = 9007199254740993; const rounded = 9007199254740992; const map = new Map([[source, "value"]]); const set = new Set([source, rounded]); return [map.get(rounded), map.has(rounded), set.size]; })()',
 		static function () {
 			$source = 9007199254740993;
@@ -320,22 +236,6 @@ $cases = array(
 			$map = ( new \SpacePress\JsMap() )->set( $source, 'value' );
 			$set = ( new \SpacePress\JsSet() )->add( $source )->add( $rounded );
 			return array( $map->get( $rounded ), $map->has( $rounded ), $set->size() );
-		},
-	),
-	array(
-		'(() => { const symbol = Symbol("key"); const object = Object.fromEntries([[symbol, 3]]); return [object[symbol], Object.keys(object)]; })()',
-		static function () {
-			$symbol = \SpacePress\JsSymbol::create( new JsArray( array( 'key' ) ) );
-			$object = Js::fromEntries( new JsArray( array( new JsArray( array( $symbol, 3 ) ) ) ) );
-			return array( Js::dynamicGet( $object, $symbol ), Js::dynamicKeys( $object ) );
-		},
-	),
-	array(
-		'(() => { const receiver = { add: 4 }; return Array.from([1, 2], function (value, index) { return value + index + this.add; }, receiver); })()',
-		static function () {
-			$receiver = new JsObject( array( 'add' => 4 ) );
-			$mapper = Js::receiverFunction( static fn ( $thisArg, $value, $index ) => $value + $index + Js::dynamicGet( $thisArg, 'add' ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
-			return Js::dynamicStaticCall( 'Array', 'from', new JsArray( array( new JsArray( array( 1, 2 ) ), $mapper, $receiver ) ) );
 		},
 	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).

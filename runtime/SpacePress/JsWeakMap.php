@@ -6,6 +6,7 @@ namespace SpacePress;
 final class JsWeakMap {
 
 	private \WeakMap $entries;
+	private static ?\stdClass $null_value = null;
 
 	public function __construct() {
 		$this->entries = new \WeakMap(); }
@@ -17,18 +18,18 @@ final class JsWeakMap {
 	public function set( mixed $key, mixed $value ): self {
 		if ( ! self::canBeHeldWeakly( $key ) ) {
 			throw new JsError( 'Invalid value used as weak map key', 'TypeError' ); }
-		// PHP WeakMap::offsetExists follows isset semantics, so wrap null values to keep
-		// presence independent from the stored JavaScript value.
-		$this->entries[ $key ] = array( $value );
+		// A native WeakMap treats a null entry as absent.
+		$this->entries[ $key ] = $value ?? ( self::$null_value ??= new \stdClass() );
 		return $this;
 	}
 
 	public function get( mixed $key ): mixed {
-		return self::canBeHeldWeakly( $key ) && $this->entries->offsetExists( $key ) ? $this->entries[ $key ][0] : JsUndefined::Value;
+		$value = is_object( $key ) ? ( $this->entries[ $key ] ?? JsUndefined::Value ) : JsUndefined::Value;
+		return self::$null_value === $value ? null : $value;
 	}
 
 	public function has( mixed $key ): bool {
-		return self::canBeHeldWeakly( $key ) && $this->entries->offsetExists( $key );
+		return is_object( $key ) && isset( $this->entries[ $key ] );
 	}
 
 	public function delete( mixed $key ): bool {

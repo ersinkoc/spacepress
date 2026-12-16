@@ -2226,10 +2226,15 @@ final class Js {
 		return is_float( $x ) && 0.0 === $x && fdiv( 1, $x ) < 0;
 	}
 
-	public static function range( int|float $n, \Closure $f ): JsArray {
+	private static function array_from_length( int|float $n ): int {
 		$n = max( 0, self::toInteger( $n ) );
 		if ( $n > 5000000 ) {
 			throw new JsError( 'Array.from result is too large', 'RangeError' ); }
+		return (int) $n;
+	}
+
+	public static function range( int|float $n, \Closure $f ): JsArray {
+		$n   = self::array_from_length( $n );
 		$out = array();
 		for ( $i = 0; $i < $n; $i++ ) {
 			$out[] = $f( JsUndefined::Value, $i );
@@ -2272,18 +2277,40 @@ final class Js {
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function fromEntries( mixed $entries ): JsObject {
 		$out = new JsObject();
-		foreach ( self::dynamicIterator( $entries ) as $entry ) {
-			if ( ! self::is_object_value( $entry ) ) {
-				throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
-			$key   = self::dynamicGet( $entry, '0' );
-			$value = self::dynamicGet( $entry, '1' );
-			if ( $key instanceof JsSymbol ) {
-				$out->define_symbol( $key, $value );
-			} else {
-				$out->p[ self::key( $key ) ] = $value;
-			}
-		}
+		self::populate_collection( $out, $entries );
 		return $out;
+	}
+
+	private static function populate_collection( JsObject|JsMap|JsWeakMap|JsSet|JsWeakSet $out, mixed $source ): void {
+		$iter = JsIter::open( $source );
+		try {
+			if ( $out instanceof JsSet || $out instanceof JsWeakSet ) {
+				while ( $iter->step() ) {
+					$out->add( $iter->value ); }
+				return;
+			}
+			while ( $iter->step() ) {
+				$entry = $iter->value;
+				if ( ! self::is_object_value( $entry ) ) {
+					throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
+				$key   = self::dynamicGet( $entry, '0' );
+				$value = self::dynamicGet( $entry, '1' );
+				if ( ! $out instanceof JsObject ) {
+					$out->set( $key, $value );
+					continue;
+				}
+				if ( is_object( $key ) ) {
+					$key = self::dynamicPrimitive( $key, 'string' ); }
+				if ( $key instanceof JsSymbol ) {
+					$out->define_symbol( $key, $value );
+				} else {
+					$out->p[ self::key( $key ) ] = $value;
+				}
+			}
+		} catch ( \Throwable $error ) {
+			$iter->abrupt();
+			throw $error;
+		}
 	}
 
 	public static function omit( JsObject $o, array $keys ): JsObject {

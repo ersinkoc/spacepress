@@ -192,6 +192,7 @@ eq(
 	'request shape is checked before any network work and rejects with TypeError',
 	array(
 		$type( fn () => Fetch::call( 42 ) ),
+		$type( fn () => Fetch::call( 'https://a.example/', array( 'headers' => null ) ) ),
 		$type( fn () => Fetch::call( 'https://a.example/', array( 'method' => 'CONNECT' ) ) ),
 		$type(
 			fn () => Fetch::call(
@@ -228,6 +229,7 @@ eq(
 	),
 	array(
 		'fetch() needs a URL string or URL',
+		'Headers constructor: expected an object, pairs or Headers',
 		'sp_fetch_method_denied',
 		'Request with GET method cannot have body.',
 		'Headers: invalid header value',

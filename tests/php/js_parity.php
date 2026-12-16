@@ -29,74 +29,6 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
-		'["café", "ÿ", "Ā", "snow ☃", "😀"].map(value => { try { return new Headers({ label: value }).get("label"); } catch (e) { return e.name; } })',
-		fn () => array_map(
-			static function ( $value ) {
-				try {
-					return ( new \SpacePress\FetchHeaders( array( 'label' => $value ) ) )->get( 'label' );
-				} catch ( JsError $error ) {
-					return $error->jsName;
-				}
-			},
-			array( 'café', 'ÿ', 'Ā', 'snow ☃', '😀' )
-		),
-	),
-	array(
-		'(() => { const headers = new Headers({ a: "1" }); const ctx = {}; let seen; headers.forEach(function (value, name, owner) { seen = [this === ctx, value, name, owner === headers]; }, ctx); return seen; })()',
-		function () {
-			$headers = new \SpacePress\FetchHeaders( array( 'a' => '1' ) );
-			$ctx     = new JsObject();
-			$seen    = null;
-			$visit   = Js::receiverFunction(
-				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $ctx, $headers ): void {
-					$seen = array( $receiver === $ctx, $value, $name, $owner === $headers );
-				}
-			);
-			Js::dynamicCallMethod( $headers, 'forEach', new JsArray( array( $visit, $ctx ) ) );
-			return $seen;
-		},
-	),
-	array(
-		'(() => { const headers = new Headers([["b", "2"], ["a", "1"]]); const seen = []; headers.forEach((value, name) => { if (name === "a") { headers.delete("b"); headers.set("c", "3"); } seen.push([name, value]); }); return seen; })()',
-		function () {
-			$headers = new \SpacePress\FetchHeaders( array( 'b' => '2', 'a' => '1' ) );
-			$seen    = array();
-			$headers->forEach(
-				static function ( $value, $name, $owner ) use ( &$seen ): void {
-					if ( 'a' === $name ) {
-						$owner->delete( 'b' );
-						$owner->set( 'c', '3' );
-					}
-					$seen[] = array( $name, $value );
-				}
-			);
-			return $seen;
-		},
-	),
-	array(
-		'(() => { const fromMap = new Headers(new Map([["A", "  x  "], ["b", "2"]])); const fromSet = new Headers(new Set([["C", "3"]])); return [fromMap.get("a"), fromMap.get("b"), fromSet.get("c")]; })()',
-		static function () {
-			$map = ( new \SpacePress\JsMap() )->set( 'A', '  x  ' )->set( 'b', '2' );
-			$set = ( new \SpacePress\JsSet() )->add( new JsArray( array( 'C', '3' ) ) );
-			$from_map = new \SpacePress\FetchHeaders( $map );
-			$from_set = new \SpacePress\FetchHeaders( $set );
-			return array( $from_map->get( 'a' ), $from_map->get( 'b' ), $from_set->get( 'c' ) );
-		},
-	),
-	array(
-		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
-		fn () => array_map(
-			static function ( $init ) {
-				try {
-					return Js::dynamicConstruct( 'Headers', new JsArray( array( $init ) ) )->get( 'x' );
-				} catch ( JsError $error ) {
-					return $error->jsName;
-				}
-			},
-			array( null, Js::undefined(), new JsObject( array( 'x' => 'v' ) ) )
-		),
-	),
-	array(
 		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
 		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
 	),
@@ -929,6 +861,103 @@ $cases = array(
 		),
 	),
 
+	// ---- Headers
+	array(
+		'["café", "ÿ", "Ā", "snow ☃", "😀"].map(value => { try { return new Headers({ label: value }).get("label"); } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $value ) {
+				try {
+					return ( new \SpacePress\FetchHeaders( array( 'label' => $value ) ) )->get( 'label' );
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( 'café', 'ÿ', 'Ā', 'snow ☃', '😀' )
+		),
+	),
+	array(
+		'(() => { const headers = new Headers({ a: "1" }); const ctx = {}; let seen; headers.forEach(function (value, name, owner) { seen = [this === ctx, value, name, owner === headers]; }, ctx); return seen; })()',
+		function () {
+			$headers = new \SpacePress\FetchHeaders( array( 'a' => '1' ) );
+			$ctx     = new JsObject();
+			$seen    = null;
+			$visit   = Js::receiverFunction(
+				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $ctx, $headers ): void {
+					$seen = array( $receiver === $ctx, $value, $name, $owner === $headers );
+				}
+			);
+			Js::dynamicCallMethod( $headers, 'forEach', new JsArray( array( $visit, $ctx ) ) );
+			return $seen;
+		},
+	),
+	array(
+		'(() => { const headers = new Headers([["b", "2"], ["a", "1"]]); const seen = []; headers.forEach((value, name) => { if (name === "a") { headers.delete("b"); headers.set("c", { toString() { headers.forEach(() => {}); return "3"; } }); } seen.push([name, value]); }); return seen; })()',
+		function () {
+			$headers = new \SpacePress\FetchHeaders( array( 'b' => '2', 'a' => '1' ) );
+			$seen    = array();
+			$headers->forEach(
+				static function ( $value, $name, $owner ) use ( &$seen ): void {
+					if ( 'a' === $name ) {
+						$owner->delete( 'b' );
+						$owner->set( 'c', new JsObject( array( 'toString' => static function () use ( $owner ) {
+							$owner->forEach( static fn () => null );
+							return '3';
+						} ) ) );
+					}
+					$seen[] = array( $name, $value );
+				}
+			);
+			return $seen;
+		},
+	),
+	array(
+		'(() => { const fromMap = new Headers(new Map([["A", "  x  "], ["b", "2"]])); const fromSet = new Headers(new Set([["C", "3"]])); return [fromMap.get("a"), fromMap.get("b"), fromSet.get("c")]; })()',
+		static function () {
+			$map = ( new \SpacePress\JsMap() )->set( 'A', '  x  ' )->set( 'b', '2' );
+			$set = ( new \SpacePress\JsSet() )->add( new JsArray( array( 'C', '3' ) ) );
+			$from_map = new \SpacePress\FetchHeaders( $map );
+			$from_set = new \SpacePress\FetchHeaders( $set );
+			return array( $from_map->get( 'a' ), $from_map->get( 'b' ), $from_set->get( 'c' ) );
+		},
+	),
+	array(
+		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $init ) {
+				try {
+					return Js::dynamicConstruct( 'Headers', new JsArray( array( $init ) ) )->get( 'x' );
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( null, Js::undefined(), new JsObject( array( 'x' => 'v' ) ) )
+		),
+	),
+	array(
+		'(() => { const m = new Map([["x", {toString() { m.set("y", "2"); return "1"; }}]]); const h = new Headers(m); return [h.get("x"), h.get("y"), new Headers(new URLSearchParams("z=3")).get("z")]; })()',
+		static function () {
+			$map = new \SpacePress\JsMap();
+			$map->set( 'x', new JsObject( array( 'toString' => static function () use ( $map ) {
+				$map->set( 'y', '2' );
+				return '1';
+			} ) ) );
+			$headers = new \SpacePress\FetchHeaders( $map );
+			$query   = new \SpacePress\FetchHeaders( \SpacePress\JsUrlSearchParams::construct( 'z=3' ) );
+			return array( $headers->get( 'x' ), $headers->get( 'y' ), $query->get( 'z' ) );
+		},
+	),
+	array(
+		'(() => { const pair = [{ toString() { pair[1] = "changed"; return "x"; } }, "before"]; return new Headers([pair]).get("x"); })()',
+		static function () {
+			$pair      = new JsArray();
+			$pair->a[] = new JsObject( array( 'toString' => static function () use ( $pair ) {
+				$pair->a[1] = 'changed';
+				return 'x';
+			} ) );
+			$pair->a[] = 'before';
+			return ( new \SpacePress\FetchHeaders( new JsArray( array( $pair ) ) ) )->get( 'x' );
+		},
+	),
 	// ---- AbortSignal
 	array(
 		'AbortSignal.any("").aborted',

@@ -16,6 +16,14 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 	/** @var ?list<int|string> Sorted names, invalidated when names are added or removed. */
 	private ?array $ordered_names = null;
 
+	/** Generated PHP can use null for omitted headers. Explicit JavaScript null is invalid. */
+	public static function construct( mixed $init = JsUndefined::Value ): self {
+		if ( null === $init ) {
+			throw new JsError( 'Headers constructor: expected an object, pairs or Headers', 'TypeError' );
+		}
+		return new self( $init );
+	}
+
 	public function __construct( mixed $init = null, private readonly bool $immutable = false ) {
 		if ( null === $init || JsUndefined::Value === $init ) {
 			return;
@@ -24,13 +32,23 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 			$this->values = $init->values;
 			return;
 		}
-		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsIterator ) {
-			$entries = $init instanceof JsArray ? $init->a : Js::dynamicIterable( $init )->a;
-			foreach ( $entries as $pair ) {
-				if ( ! $pair instanceof JsArray || count( $pair->a ) !== 2 ) {
+		if ( $init instanceof JsMap ) {
+			foreach ( $init->iterate() as [$name, $value] ) {
+				$this->append( $name, $value );
+			}
+			return;
+		}
+		if ( is_object( $init ) && Js::has_native_iterator( $init ) ) {
+			foreach ( Js::dynamicIterator( $init ) as $pair ) {
+				if ( ! $pair instanceof JsArray && is_object( $pair ) ) {
+					$pair = Js::dynamicIterable( $pair );
+				}
+				// Key conversion can change the second element before it is read.
+				$name = $pair instanceof JsArray && $pair->a ? Js::str( $pair->a[0] ) : null;
+				if ( null === $name || count( $pair->a ) !== 2 ) {
 					throw new JsError( 'Headers constructor: expected name/value pair to be length 2', 'TypeError' );
 				}
-				$this->append( $pair->a[0], $pair->a[1] );
+				$this->append( $name, $pair->a[1] );
 			}
 			return;
 		}
@@ -45,7 +63,7 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 
 	/** @param array<string, string> $values lowercase names, already validated */
 	public static function received( array $values ): self {
-		$headers         = new self( null, true );
+		$headers         = new self( immutable: true );
 		$headers->values = $values;
 
 		return $headers;
@@ -61,11 +79,12 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 
 	public function set( mixed $name, mixed $value ): void {
 		$this->guard();
-		$name = self::name( $name );
+		$name  = self::name( $name );
+		$value = self::value( $value );
 		if ( ! isset( $this->values[ $name ] ) ) {
 			$this->ordered_names = null;
 		}
-		$this->values[ $name ] = self::value( $value );
+		$this->values[ $name ] = $value;
 	}
 
 	public function append( mixed $name, mixed $value ): void {
@@ -88,14 +107,17 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 	}
 
 	/** `forEach((value, name, headers) => ...)`, sorted by name. */
-	public function forEach( \Closure $f, mixed $receiver = JsUndefined::Value ): void {
+	public function forEach( \Closure $f ): void {
 		for ( $i = 0; ; ++$i ) {
-			$this->ordered_names ??= array_keys( $this->sorted() );
+			if ( null === $this->ordered_names ) {
+				$this->ordered_names = array_keys( $this->values );
+				sort( $this->ordered_names, SORT_STRING );
+			}
 			if ( ! isset( $this->ordered_names[ $i ] ) ) {
 				return;
 			}
 			$name = $this->ordered_names[ $i ];
-			Js::invokeWithReceiver( $f, $receiver, array( $this->values[ $name ], (string) $name, $this ) );
+			$f( $this->values[ $name ], (string) $name, $this );
 		}
 	}
 
@@ -122,7 +144,7 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 	}
 
 	private static function name( mixed $name ): string {
-		$name = Js::str( $name );
+		$name = is_string( $name ) ? $name : Js::str( $name );
 		if ( preg_match( '/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/', $name ) !== 1 ) {
 			throw new JsError( "Headers: invalid header name \"$name\"", 'TypeError' );
 		}

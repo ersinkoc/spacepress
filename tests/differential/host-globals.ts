@@ -72,16 +72,16 @@ export const headers = mutation({}, () => {
   h.set("x-c", "c");
   h.delete("x-b");
   const seen: string[] = [];
-  h.forEach((value, name) => {
-    seen.push(name + ":" + value);
-  });
+  h.forEach(function (this: { sep: string }, value, name) {
+    seen.push(name + this.sep + value);
+  }, { sep: ":" });
   let invalid = "";
   try {
     new Headers([["bad name", "x"]]);
   } catch (e) {
     invalid = (e as Error).name;
   }
-  return [h.get("X-A"), h.has("x-b"), seen, new Headers([["k", "v"]]).get("K"), new Headers(h).get("x-c"), invalid];
+  return [new Headers().has("x"), h.get("X-A"), h.has("x-b"), seen, new Headers([["k", "v"]]).get("K"), new Headers(h).get("x-c"), invalid];
 });
 
 export const fetched = mutation({}, async () => {

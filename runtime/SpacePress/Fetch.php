@@ -177,11 +177,13 @@ final class Fetch {
 				throw new JsError( 'fetch() needs a URL string or URL', 'TypeError' );
 			}
 			$init = $init instanceof JsObject ? $init->p : ( is_array( $init ) ? $init : array() );
-			$init = array_filter( $init, static fn ( $v ): bool => JsUndefined::Value !== $v && null !== $v );
-			// The compiler refuses other keys in written-out init objects; a computed init is checked here.
-			$unknown = array_diff( array_keys( $init ), array( 'method', 'headers', 'body', 'redirect', 'signal' ) );
-			if ( array() !== $unknown ) {
-				throw new JsError( 'fetch() init option ' . reset( $unknown ) . ' isn\'t available in SpacePress code', 'TypeError' );
+			// The compiler checks literal init objects. Validate computed keys without dropping explicit null headers.
+			foreach ( $init as $key => $value ) {
+				if ( JsUndefined::Value === $value ) {
+					unset( $init[ $key ] );
+				} elseif ( null !== $value && ! in_array( $key, array( 'method', 'headers', 'body', 'redirect', 'signal' ), true ) ) {
+					throw new JsError( "fetch() init option $key isn't available in SpacePress code", 'TypeError' );
+				}
 			}
 			$signal = null;
 			if ( isset( $init['signal'] ) ) {
@@ -204,7 +206,7 @@ final class Fetch {
 			if ( ! in_array( $redirect, array( 'follow', 'manual', 'error' ), true ) ) {
 				throw new JsError( "fetch() redirect must be 'follow', 'manual' or 'error'", 'TypeError' );
 			}
-			$headers = self::request_headers( $init['headers'] ?? null );
+			$headers = array_key_exists( 'headers', $init ) ? self::request_headers( $init['headers'] ) : array();
 			$max     = self::maxBody();
 			$body    = self::extract_body( $init['body'] ?? null, $headers, $max );
 			if ( null !== $body && strlen( $body ) > $max ) {
@@ -306,7 +308,7 @@ final class Fetch {
 	 */
 	private static function request_headers( mixed $headers ): array {
 		$out = array();
-		foreach ( ( new FetchHeaders( $headers ) )->sorted() as $name => $value ) {
+		foreach ( FetchHeaders::construct( $headers )->sorted() as $name => $value ) {
 			if ( ! in_array( $name, self::DROP_REQUEST, true ) ) {
 				$out[ $name ] = $value;
 			}

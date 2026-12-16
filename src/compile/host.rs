@@ -555,7 +555,7 @@ impl Compiler<'_, '_> {
             return err(span, format!("`new {g}` takes at most one argument"));
         }
         let init = match args.first() {
-            None => "null".to_string(),
+            None => String::new(),
             Some(_) => {
                 let e = self.arg(args, 0, span, "an init")?;
                 let v = self.expr(e)?;
@@ -566,6 +566,12 @@ impl Compiler<'_, '_> {
                         format!("`new {g}` can't take {}", v.ty.describe()),
                         "pass an object of strings, an array of [name, value] string pairs, or another instance",
                     );
+                }
+                if v.ty == Ty::Dynamic {
+                    return Ok(Some(Out::atom(
+                        format!("\\SpacePress\\{class}::construct({})", v.php),
+                        Ty::Host(ty),
+                    )));
                 }
                 v.php
             }
@@ -922,11 +928,11 @@ impl Compiler<'_, '_> {
                 call(&argv, Ty::Null)
             }
             (HostTy::Headers, "forEach") => {
-                if args.len() != 1 {
-                    return err(span, "forEach() takes a callback");
+                if !(1..=2).contains(&args.len()) {
+                    return err(span, "forEach() takes a callback and an optional receiver");
                 }
                 let e = self.arg(args, 0, span, "a callback")?;
-                let f = self.callback(e, &[Ty::Str, Ty::Str, Ty::Host(HostTy::Headers)])?;
+                let f = self.callback_with_receiver(e, &[Ty::Str, Ty::Str, Ty::Host(HostTy::Headers)], args.get(1))?;
                 call(&[f.php], Ty::Null)
             }
             (HostTy::Headers, "entries" | "keys" | "values" | "getSetCookie") => err_help(

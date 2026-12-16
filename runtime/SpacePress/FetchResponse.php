@@ -163,15 +163,23 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 	/** Construct a Response from authored route code. */
 	public static function from( string $body = '', mixed $init = null ): self {
 		$options     = is_array( $init ) ? $init : ( $init instanceof JsObject ? $init->p : array() );
-		$status      = $options['status'] ?? 200;
+		$status      = $init instanceof JsObject
+			? Js::dynamicGet( $init, 'status' )
+			: ( array_key_exists( 'status', $options ) ? $options['status'] : JsUndefined::Value );
 		$status_text = $options['statusText'] ?? '';
 		$raw_headers = $options['headers'] ?? null;
 		$headers     = $raw_headers instanceof FetchHeaders
 			? new FetchHeaders( $raw_headers->sorted() )
 			: new FetchHeaders( JsUndefined::Value === $raw_headers ? null : $raw_headers );
 
+		$status = JsUndefined::Value === $status ? 200 : Js::toInteger( Js::toNumber( $status ) );
+		$status = is_finite( $status ) ? ( (int) fmod( $status, 65536 ) & 0xFFFF ) : 0;
+		if ( $status < 200 || $status > 599 ) {
+			throw new JsError( 'Response status must be between 200 and 599', 'RangeError' );
+		}
+
 		return new self(
-			JsUndefined::Value === $status ? 200 : (int) $status,
+			$status,
 			JsUndefined::Value === $status_text ? '' : (string) $status_text,
 			'',
 			false,

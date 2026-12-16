@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[199, 200, 201.9, 65736, -65336, 599, 600, null, NaN].map(status => { try { return new Response(null, {status}).status; } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $status ) {
+				try {
+					return \SpacePress\FetchResponse::from( '', new JsObject( array( 'status' => $status ) ) )->status;
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( 199, 200, 201.9, 65736, -65336, 599, 600, null, NAN )
+		),
+	),
+	array(
 		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
 		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
 	),

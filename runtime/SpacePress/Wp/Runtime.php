@@ -127,11 +127,11 @@ final class Runtime {
 		self::$managed = true;
 		\SpacePress\Env::isolate( $variables );
 		self::boot( $runtimeFile ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		$plugin = self::app( $appDir, $appDir . '/' . basename( $appDir ) . '.php', $schema ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		if ( null === $plugin ) {
-			throw new \RuntimeException( 'Cannot mount the managed SpacePress app; check platform requirements' );
+		try {
+			return self::load_app( $appDir, $appDir . '/' . basename( $appDir ) . '.php', $schema ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+		} catch ( \Throwable $error ) {
+			throw new \RuntimeException( 'Cannot mount the managed SpacePress app: ' . $error->getMessage(), 0, $error );
 		}
-		return $plugin;
 	}
 
 	public static function managed(): bool {
@@ -393,51 +393,55 @@ final class Runtime {
 	}
 
 	public static function app( string $dir, string $mainFile, ?\SpacePress\Schema $schema = null ): ?Plugin { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		if ( self::$app_file === $mainFile ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			return self::$plugin;
-		}
 		try {
-			if ( null !== self::$plugin ) {
-				throw new \RuntimeException( 'only one SpacePress app can be active; deactivate the other app first' );
-			}
-			$schema ??= \SpacePress\Schema::load( $dir . '/sp/app/schema.php' );
-			$problems = Platform::problems( $schema->locales() !== null );
-			if ( array() !== $problems ) {
-				throw new \RuntimeException( implode( '; ', $problems ) );
-			}
-			// A plugin-installed site moves storage it kept under the pre-release name before the app
-			// reads any of it; a managed build does it when the host initializes it.
-			if ( ! self::$managed && BrandUpgrade::pending() ) {
-				BrandUpgrade::ensure( $schema );
-				// Identity waited for the move to install its storage.
-				class_exists( \SpacePress\Identity\Plugin::class, false ) && \SpacePress\Identity\Plugin::install();
-			}
-			self::$plugin   = new Plugin( $dir, $mainFile, $schema ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			self::$app_file = $mainFile; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			\SpacePress\Extensions::schemaDescribe(
-				static function ( array $description ): array {
-					$description['runtime']['wp']                  = Platform::versions();
-					$description['runtime']['wp']['hardening']     = Hardening::switches( self::$plugin->schema );
-					$description['runtime']['wp']['publicAuthors'] = Authors::public( self::$plugin->schema );
-					// The names of what is loaded are for the site's administrators (and `spacepress doctor`
-					// signed in as one); anyone else learns only whether the site is sealed.
-					$sealed = Sealed::report();
-					if ( null !== $sealed ) {
-						$description['runtime']['wp']['sealed'] = current_user_can( 'activate_plugins' ) ? $sealed : array( 'enforced' => $sealed['enforced'] );
-					}
-					$description['runtime']['wp']['incompatibleTables'] = self::$plugin->storageProblems();
-					$description['runtime']['identity']                 = self::identity();
-					$description['runtime']['version']                  = self::VERSION;
-					$description['runtime']['pendingMigrations']        = self::$plugin->pendingMigrations();
-					$description['runtime']['languages']                = function_exists( 'pll_languages_list' ) ? pll_languages_list( array( 'fields' => 'slug' ) ) : array();
-					return $description;
-				}
-			);
-			return self::$plugin;
+			return self::load_app( $dir, $mainFile, $schema ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 		} catch ( \Throwable $error ) {
 			self::notice( $error->getMessage() );
 			return null;
 		}
+	}
+
+	private static function load_app( string $dir, string $main_file, ?\SpacePress\Schema $schema ): Plugin {
+		if ( self::$app_file === $main_file ) {
+			return self::$plugin;
+		}
+		if ( null !== self::$plugin ) {
+			throw new \RuntimeException( 'only one SpacePress app can be active; deactivate the other app first' );
+		}
+		$schema ??= \SpacePress\Schema::load( $dir . '/sp/app/schema.php' );
+		$problems = Platform::problems( $schema->locales() !== null );
+		if ( array() !== $problems ) {
+			throw new \RuntimeException( implode( '; ', $problems ) );
+		}
+		// A plugin-installed site moves storage it kept under the pre-release name before the app
+		// reads any of it; a managed build does it when the host initializes it.
+		if ( ! self::$managed && BrandUpgrade::pending() ) {
+			BrandUpgrade::ensure( $schema );
+			// Identity waited for the move to install its storage.
+			class_exists( \SpacePress\Identity\Plugin::class, false ) && \SpacePress\Identity\Plugin::install();
+		}
+		self::$plugin   = new Plugin( $dir, $main_file, $schema );
+		self::$app_file = $main_file;
+		\SpacePress\Extensions::schemaDescribe(
+			static function ( array $description ): array {
+				$description['runtime']['wp']                  = Platform::versions();
+				$description['runtime']['wp']['hardening']     = Hardening::switches( self::$plugin->schema );
+				$description['runtime']['wp']['publicAuthors'] = Authors::public( self::$plugin->schema );
+				// The names of what is loaded are for the site's administrators (and `spacepress doctor`
+				// signed in as one); anyone else learns only whether the site is sealed.
+				$sealed = Sealed::report();
+				if ( null !== $sealed ) {
+					$description['runtime']['wp']['sealed'] = current_user_can( 'activate_plugins' ) ? $sealed : array( 'enforced' => $sealed['enforced'] );
+				}
+				$description['runtime']['wp']['incompatibleTables'] = self::$plugin->storageProblems();
+				$description['runtime']['identity']                 = self::identity();
+				$description['runtime']['version']                  = self::VERSION;
+				$description['runtime']['pendingMigrations']        = self::$plugin->pendingMigrations();
+				$description['runtime']['languages']                = function_exists( 'pll_languages_list' ) ? pll_languages_list( array( 'fields' => 'slug' ) ) : array();
+				return $description;
+			}
+		);
+		return self::$plugin;
 	}
 
 	/** The runtime plugin's main file (`spacepress-runtime/spacepress-runtime.php`, or the build store's mount). */

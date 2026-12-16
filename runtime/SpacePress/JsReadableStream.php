@@ -396,15 +396,23 @@ final class JsReadableStream {
 		if ( ! $destination instanceof JsWritableStream ) {
 			return JsPromise::rejected( new JsError( 'pipeTo needs a WritableStream', 'TypeError' ) );
 		}
-		$flag = static fn ( string $name ): bool => ! Js::isNullish( $options ) && Js::truthy( Js::dynamicGet( $options, $name ) );
-		if ( ! Js::isNullish( $options ) && ! Js::isNullish( Js::dynamicGet( $options, 'signal' ) ) ) {
+		try {
+			$flag           = static fn ( string $name ): bool => ! Js::isNullish( $options ) && Js::truthy( Js::dynamicGet( $options, $name ) );
+			$prevent_abort  = $flag( 'preventAbort' );
+			$prevent_cancel = $flag( 'preventCancel' );
+			$prevent_close  = $flag( 'preventClose' );
+			$signal         = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'signal' );
+		} catch ( JsError $error ) {
+			return JsPromise::rejected( Js::thrownValue( $error ) );
+		}
+		if ( ! Js::isNullish( $signal ) ) {
 			return JsPromise::rejected( new JsError( 'pipeTo signal is not supported', 'TypeError' ) );
 		}
 		if ( $this->locked() || $destination->get( 'locked' ) ) {
 			return JsPromise::rejected( new JsError( 'Cannot pipe a locked stream', 'TypeError' ) );
 		}
 		return JsJobs::async(
-			function () use ( $destination, $flag ) {
+			function () use ( $destination, $prevent_abort, $prevent_cancel, $prevent_close ) {
 				$reader = $this->getReader();
 				$writer = $destination->getWriter();
 				try {
@@ -412,7 +420,7 @@ final class JsReadableStream {
 						try {
 							$result = JsJobs::await( Js::dynamicCallMethod( $reader, 'read', new JsArray() ) );
 						} catch ( JsError $error ) {
-							if ( ! $flag( 'preventAbort' ) ) {
+							if ( ! $prevent_abort ) {
 								JsJobs::await( Js::dynamicCallMethod( $writer, 'abort', new JsArray( array( Js::thrownValue( $error ) ) ) ) ); }
 							throw $error;
 						}
@@ -421,12 +429,12 @@ final class JsReadableStream {
 						try {
 							JsJobs::await( Js::dynamicCallMethod( $writer, 'write', new JsArray( array( Js::dynamicGet( $result, 'value' ) ) ) ) );
 						} catch ( JsError $error ) {
-							if ( ! $flag( 'preventCancel' ) ) {
+							if ( ! $prevent_cancel ) {
 								JsJobs::await( $this->cancel( Js::thrownValue( $error ) ) ); }
 							throw $error;
 						}
 					}
-					if ( ! $flag( 'preventClose' ) ) {
+					if ( ! $prevent_close ) {
 						JsJobs::await( Js::dynamicCallMethod( $writer, 'close', new JsArray() ) ); }
 				} finally {
 					Js::dynamicCallMethod( $reader, 'releaseLock', new JsArray() );

@@ -250,3 +250,21 @@ export function streamHighWaterMarkBounds() {
   }
   return checks;
 }
+
+export async function pipeToCapturesOptionsAtCallTime() {
+  let finish;
+  let closed = 0;
+  let reads = 0;
+  let prevent = false;
+  const source = new ReadableStream({
+    start(controller) { return new Promise((resolve) => { finish = () => { controller.close(); resolve(); }; }); },
+  });
+  const destination = new WritableStream({ close() { closed++; } });
+  const options = { get preventClose() { reads++; return prevent; } };
+  const pending = source.pipeTo(destination, options);
+  const initialReads = reads;
+  prevent = true;
+  finish();
+  await pending;
+  return [initialReads, reads, closed];
+}

@@ -93,7 +93,7 @@ trait JsDynamic {
 			'BigInt' => $receiver instanceof JsBigInt,
 			'RegExp' => $receiver instanceof RegExp, 'Date' => $receiver instanceof JsDate,
 			'Error' => $receiver instanceof JsError,
-			'Set' => $receiver instanceof JsSet, 'Map' => $receiver instanceof JsMap,
+			'Set' => $receiver instanceof JsSet, 'Map' => $receiver instanceof JsMap, 'Iterator' => $receiver instanceof JsIterator,
 			'AbortSignal' => $receiver instanceof JsAbortSignal, 'AbortController' => $receiver instanceof JsAbortController,
 			'URL' => $receiver instanceof JsUrl, 'URLSearchParams' => $receiver instanceof JsUrlSearchParams,
 			'WeakMap' => $receiver instanceof JsWeakMap, 'WeakSet' => $receiver instanceof JsWeakSet,
@@ -610,6 +610,7 @@ trait JsDynamic {
 			throw new JsError( 'Cannot destructure ' . self::str( $value ) . ' as it is not iterable', 'TypeError' ); }
 		$out = new JsArray();
 		if ( 0 === $count ) {
+			JsIter::try_open_custom( $value )?->close();
 			return $out; }
 		foreach ( self::dynamicIterator( $value ) as $item ) {
 			$out->a[] = $item;
@@ -644,9 +645,8 @@ trait JsDynamic {
 			try {
 				while ( $iter->step() ) {
 					yield $iter->value; }
-			} catch ( \Throwable $error ) {
-				$iter->abrupt();
-				throw $error;
+			} finally {
+				$iter->close();
 			}
 		} else {
 			throw new JsError( 'Value is not iterable', 'TypeError' );
@@ -1216,19 +1216,9 @@ trait JsDynamic {
 	private static function dynamicArrayFrom( mixed $source, mixed $mapper = JsUndefined::Value ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		self::requirePresent( $source );
 		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper );
-		$result   = new JsArray();
-		$iter     = JsIter::try_open_custom( $source );
-		if ( null !== $iter ) {
-			for ( $i = 0; $iter->step(); $i++ ) {
-				try {
-					$result->a[] = null === $callback ? $iter->value : $callback( $iter->value, $i );
-				} catch ( \Throwable $error ) {
-					$iter->abrupt();
-					throw $error;
-				}
-			}
-			return $result;
-		}
+		if ( $source instanceof JsArray && null === $callback ) {
+			return new JsArray( $source->a ); }
+		$result = new JsArray();
 		if ( $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
 			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
 			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {
@@ -1236,6 +1226,14 @@ trait JsDynamic {
 			foreach ( self::dynamicIterator( $source ) as $value ) {
 				$result->a[] = null === $callback ? $value : $callback( $value, $i );
 				++$i;
+			}
+		} elseif ( null !== ( $iter = JsIter::try_open_custom( $source ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Read the iterator method once.
+			try {
+				for ( $i = 0; $iter->step(); $i++ ) {
+					$result->a[] = null === $callback ? $iter->value : $callback( $iter->value, $i ); }
+			} catch ( \Throwable $error ) {
+				$iter->abrupt();
+				throw $error;
 			}
 		} else {
 			$length = min( 9007199254740991, max( 0, self::toInteger( self::toNumber( self::dynamicGet( $source, 'length' ) ) ) ) );

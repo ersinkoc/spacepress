@@ -79,7 +79,7 @@ final class JsIter {
 	}
 
 	private static function is_iterator_object( mixed $value ): bool {
-		return is_object( $value ) && in_array( Js::typeOf( $value ), array( 'object', 'function' ), true );
+		return is_object( $value ) && JsUndefined::Value !== $value && ! $value instanceof JsSymbol && ! $value instanceof JsBigInt;
 	}
 
 	/**
@@ -121,23 +121,21 @@ final class JsIter {
 			$result = $this->next_result( array() );
 			if ( $this->async && ! $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				$result = JsJobs::await( $result ); }
+			if ( ! self::is_iterator_object( $result ) ) {
+				throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' ); }
+			if ( Js::truthy( Js::dynamicGet( $result, 'done' ) ) ) {
+				$this->done = true;
+				return false;
+			}
+			$this->value = Js::dynamicGet( $result, 'value' );
+			if ( $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				$this->value = JsJobs::await( $this->value ); }
+			return true;
 		} catch ( \Throwable $error ) {
-			// An iterator whose next() throws is not closed (IteratorStep is not IteratorClose).
+			// Failure in next(), done or value ends the step without calling return().
 			$this->done = true;
 			throw $error;
 		}
-		if ( ! self::is_iterator_object( $result ) ) {
-			$this->done = true;
-			throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' );
-		}
-		if ( Js::truthy( Js::dynamicGet( $result, 'done' ) ) ) {
-			$this->done = true;
-			return false;
-		}
-		$this->value = Js::dynamicGet( $result, 'value' );
-		if ( $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-			$this->value = $this->await_step( $this->value ); }
-		return true;
 	}
 
 	private bool $started = false;
@@ -186,6 +184,11 @@ final class JsIter {
 			$result = JsJobs::await( $result ); }
 		if ( ! self::is_iterator_object( $result ) ) {
 			throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' ); }
+		if ( $this->fromSync ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+			// AsyncFromSyncIteratorContinuation observes done before unwrapping value.
+			Js::dynamicGet( $result, 'done' );
+			JsJobs::await( Js::dynamicGet( $result, 'value' ) );
+		}
 	}
 
 	private function next_result( array $args ): mixed {

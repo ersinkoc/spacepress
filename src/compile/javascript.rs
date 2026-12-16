@@ -169,6 +169,11 @@ impl Compiler<'_, '_> {
     }
 
     pub(super) fn javascript_args(&mut self, args: &[ArrEl]) -> Result<String> {
+        let list = self.javascript_argument_list(args)?;
+        Ok(format!("new \\SpacePress\\JsArray([{list}])"))
+    }
+
+    pub(super) fn javascript_argument_list(&mut self, args: &[ArrEl]) -> Result<String> {
         let mut parts = Vec::new();
         for arg in args {
             match arg {
@@ -187,7 +192,7 @@ impl Compiler<'_, '_> {
                 }
             }
         }
-        Ok(format!("new \\SpacePress\\JsArray([{}])", parts.join(", ")))
+        Ok(parts.join(", "))
     }
 
     pub(super) fn javascript_arguments(&mut self, f: &Func, indent: usize) -> Result<String> {

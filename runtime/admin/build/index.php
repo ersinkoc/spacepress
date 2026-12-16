@@ -760,22 +760,6 @@ function wp_plugin_build_apps_discover_field_collections() {
 			),
 		),
 		array(
-			'dir' => 'core-media-fields',
-			'fields_module' => 'spacepress-admin-core-media-fields-fields-module',
-			'has_asset' => true,
-			'fields' => array(
-				'alt_text',
-				'attached_to',
-				'caption',
-				'description',
-				'filename',
-				'filesize',
-				'media_dimensions',
-				'media_thumbnail',
-				'mime_type',
-			),
-		),
-		array(
 			'dir' => 'core-plugin-fields',
 			'fields_module' => 'spacepress-admin-core-plugin-fields-fields-module',
 			'has_asset' => true,

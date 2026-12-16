@@ -10,7 +10,8 @@ and returns a preview without storing a booking.
 | Change | Source |
 |---|---|
 | Reference pages and blog posts | `content/docs/` and `content/posts/` |
-| Handbook chapters | `sp/components/guide/` and the chapter list in `scripts/generate-ai-assets.mjs` |
+| Handbook chapters | `sp/components/guide/` and the chapter list in `sp/data/handbook-sections.ts` |
+| Quick Start text and commands | `sp/data/quick-start.ts`, `sp/app/quick-start/page.tsx`, and the Markdown twin in `scripts/generate-ai-assets.mjs` |
 | Quick Start form handler | `../packages/create-spacepress/template/sp/server.ts` |
 | Playground projects | `lib/site-examples.ts` and each project's `playground.json` |
 | Browser editor and WordPress Playground runner | `browser/` and `lib/` |

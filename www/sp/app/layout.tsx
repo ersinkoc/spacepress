@@ -8,7 +8,7 @@ export const template = "blank";
 
 export const metadata = {
   title: { default: "SpacePress · Build WordPress apps in TypeScript", template: "%s · SpacePress" },
-  description: "Full-stack TypeScript & React framework that compiles to WordPress. Runs everywhere PHP runs with no server-side JavaScript.",
+  description: "Full-stack TypeScript & React toolkit that compiles to WordPress. Runs everywhere PHP runs with no server-side JavaScript.",
   scripts: ["/site.js"],
   links: [
     { rel: "preconnect", href: "https://fonts-api.wp.com" },

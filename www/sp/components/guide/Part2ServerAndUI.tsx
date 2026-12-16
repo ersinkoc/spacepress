@@ -1,6 +1,6 @@
 import { Link } from "spacepress/app";
-import { HeadingAnchor } from "../HeadingAnchor";
 import { Code, ProjectExplorer, Sandbox } from "../Code";
+import { HandbookChapter } from "./HandbookChapter";
 
 const HOOKS_SANDBOX = `import { defineConfig, f, table } from "spacepress";
 import { HttpError } from "spacepress/server";
@@ -87,9 +87,7 @@ export function Articles() {
 export function Part2ServerAndUI() {
   return (
     <>
-      <section id="hooks" className="sp-guide-section">
-        <span className="sp-guide-num">05</span>
-        <h2>Hooks and transactions<HeadingAnchor id="hooks" label="Hooks and transactions" /></h2>
+      <HandbookChapter id="hooks">
         <p>
           Suppose the magazine hosts events. An editor pastes a name with extra spaces into a form.
           The <code>beforeCreate</code> hook trims the name before saving it. If nothing remains, the hook
@@ -113,11 +111,9 @@ export function Part2ServerAndUI() {
           need to respond to an event without replacing a value.
         </p>
         <Code file="sp/server.ts" code={WP_HOOK_CODE} />
-      </section>
+      </HandbookChapter>
 
-      <section id="actions-jobs-routes" className="sp-guide-section">
-        <span className="sp-guide-num">06</span>
-        <h2>Mutations, jobs, files, and routes<HeadingAnchor id="actions-jobs-routes" label="Mutations, jobs, files, and routes" /></h2>
+      <HandbookChapter id="actions-jobs-routes">
         <p>
           A mutation handles a request to change something. The first argument to its handler contains
           server tools such as <code>db</code>. The second contains the caller’s input. Here an editor
@@ -145,11 +141,9 @@ export function Part2ServerAndUI() {
         </p>
         <Code file="sp/app/api/headlines/route.ts" code={ROUTE_CODE} />
         <p>See <Link href="/docs/core/actions-jobs-routes">actions, jobs, and routes</Link> for upload rules, job retries, and signed webhooks.</p>
-      </section>
+      </HandbookChapter>
 
-      <section id="pages-islands" className="sp-guide-section">
-        <span className="sp-guide-num">07</span>
-        <h2>Pages and interactive components<HeadingAnchor id="pages-islands" label="Pages and interactive components" /></h2>
+      <HandbookChapter id="pages-islands">
         <p>
           WordPress renders the article on the server. The shared <code>sp/app/layout.tsx</code> wraps
           the page. In <code>articles/[slug]/page.tsx</code>, the generated <code>PageProps</code> type from <code>./$types</code> describes the URL parameters and database. The page looks up the slug, calls <code>notFound()</code> for a missing article, and renders the body with <code>&lt;Content&gt;</code>.
@@ -170,11 +164,9 @@ export function Part2ServerAndUI() {
           JavaScript loads. See <Link href="/docs/core/pages-and-islands">pages and islands</Link> for
           form errors, metadata, and client components.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="clients-astro" className="sp-guide-section">
-        <span className="sp-guide-num">08</span>
-        <h2>Typed clients and Astro<HeadingAnchor id="clients-astro" label="Typed clients and Astro" /></h2>
+      <HandbookChapter id="clients-astro">
         <p>
           An external React app can use the client that <code>npx spacepress build</code> writes
           to <code>sp/_generated/client/</code>. This component lives next to the <code>sp/</code> directory.
@@ -193,7 +185,7 @@ export function Part2ServerAndUI() {
           If Astro caches live articles, <code>spWebhook</code> verifies signed updates and invalidates
           the affected cache tags. See <Link href="/docs/integrations/astro-and-clients">Astro and generated clients</Link>.
         </p>
-      </section>
+      </HandbookChapter>
     </>
   );
 }

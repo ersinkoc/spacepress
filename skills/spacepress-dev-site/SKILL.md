@@ -1,7 +1,7 @@
 ---
 name: spacepress-dev-site
 description: "Use when running a SpacePress project locally or inspecting its local WordPress site: starting and stopping `spacepress dev`, finding the site's URL and login, reading records with `spacepress find`, running an action or a job by hand, or running WP-CLI on the site."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Run and inspect the dev site

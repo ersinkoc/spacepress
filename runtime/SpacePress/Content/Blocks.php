@@ -199,12 +199,8 @@ final class Blocks {
 			self::$registered[ $name ] = true;
 		}
 		if ( array() !== self::$registered ) {
-			// In 7.1, core filters block attributes inside pre_kses. The 7.2 HTML API does
-			// that later, so bracket the entire post filter, including its recursive calls.
-			$hooks = function_exists( 'wp_sanitize_html_kses' )
-				? array( 'content_save_pre', 'excerpt_save_pre', 'content_filtered_save_pre' )
-				: array( 'pre_kses' );
-			foreach ( $hooks as $hook ) {
+			// Both KSES parsers sanitize block attributes inside wp_filter_post_kses.
+			foreach ( array( 'content_save_pre', 'excerpt_save_pre', 'content_filtered_save_pre' ) as $hook ) {
 				add_filter( $hook, array( self::class, 'capture_kses_attrs' ), 9 );
 				add_filter( $hook, array( self::class, 'restore_kses_attrs' ), 11 );
 			}
@@ -780,12 +776,8 @@ final class Blocks {
 
 	/** Mask plain ampersands only in declared attributes of our own blocks. */
 	public static function capture_kses_attrs( mixed $content ): mixed {
-		$hook    = current_filter();
-		$slashed = 'pre_kses' !== $hook;
-		$filter  = $slashed ? 'wp_filter_post_kses' : 'wp_pre_kses_block_attributes';
-
 		self::$kses_tokens[] = null;
-		if ( ! is_string( $content ) || ! str_contains( $content, 'wp:' ) || ! has_filter( $hook, $filter, 10 ) ) {
+		if ( ! is_string( $content ) || ! str_contains( $content, 'wp:' ) || ! has_filter( current_filter(), 'wp_filter_post_kses', 10 ) ) {
 			return $content;
 		}
 		$has_owned = false;
@@ -802,8 +794,7 @@ final class Blocks {
 		if ( array() === $all ) {
 			return $content;
 		}
-		// WordPress passes slashed data to save filters and unslashed data to pre_kses.
-		$normalized = $slashed ? wp_unslash( $content ) : $content;
+		$normalized = wp_unslash( $content );
 		$normalized = str_contains( $normalized, '--->' )
 			? (string) preg_replace_callback( '%<!--(.*?)--->%', static fn ( array $m ): string => '<!--' . rtrim( $m[1], '-' ) . '-->', $normalized )
 			: $normalized;
@@ -814,8 +805,7 @@ final class Blocks {
 			return $content;
 		}
 		self::$kses_tokens[ array_key_last( self::$kses_tokens ) ] = $token;
-		$serialized = serialize_blocks( $blocks );
-		return $slashed ? wp_slash( $serialized ) : $serialized;
+		return wp_slash( serialize_blocks( $blocks ) );
 	}
 
 	/** Restore only our token, leaving every other change made by WordPress intact. */
@@ -824,8 +814,7 @@ final class Blocks {
 		if ( null === $token || ! is_string( $content ) ) {
 			return $content;
 		}
-		$amp = 'pre_kses' === current_filter() ? '\u0026' : wp_slash( '\u0026' );
-		return str_replace( $token, $amp, $content );
+		return str_replace( $token, wp_slash( '\u0026' ), $content );
 	}
 
 	/**

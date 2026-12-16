@@ -48,6 +48,14 @@ export function nodeQueryStringCustomDecode() {
   return [result, calls];
 }
 
+export function nodeQueryStringCustomEncode() {
+  const calls = [];
+  const result = stringify({ a: [], key: [1, {}, null, true], c: "x" }, "&", "=", {
+    encodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
+  });
+  return [result, calls];
+}
+
 export function nodeQueryString() {
   const parsed = parse("x=a+x&x=b%20c&__proto__=key&constructor=plain&x[]=%E0%A4%A");
   return [

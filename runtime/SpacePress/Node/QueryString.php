@@ -154,18 +154,20 @@ final class QueryString {
 		}
 	}
 
-	private static function stringify( mixed $value = JsUndefined::Value, mixed $sep = JsUndefined::Value, mixed $eq = JsUndefined::Value ): string {
+	private static function stringify( mixed $value = JsUndefined::Value, mixed $sep = JsUndefined::Value, mixed $eq = JsUndefined::Value, mixed $options = JsUndefined::Value ): string {
 		if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
 			return '';
 		}
-		$sep   = self::delimiter( $sep, '&' );
-		$eq    = self::delimiter( $eq, '=' );
-		$pairs = array();
+		$sep         = self::delimiter( $sep, '&' );
+		$eq          = self::delimiter( $eq, '=' );
+		$encoder_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'encodeURIComponent' );
+		$encode      = $encoder_arg instanceof \Closure ? $encoder_arg : self::escape( ... );
+		$pairs       = array();
 		foreach ( Js::dynamicKeys( $value )->a as $key ) {
 			$item   = Js::dynamicGet( $value, $key );
-			$prefix = self::escape( $key ) . $eq;
+			$prefix = Js::str( $encode( $key ) ) . $eq;
 			foreach ( $item instanceof JsArray ? $item->a : array( $item ) as $element ) {
-				$pairs[] = $prefix . self::escape( self::primitive( $element ) );
+				$pairs[] = $prefix . Js::str( $encode( self::primitive( $element ) ) );
 			}
 		}
 		return implode( $sep, $pairs );

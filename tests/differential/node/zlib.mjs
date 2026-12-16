@@ -95,3 +95,18 @@ export function zlibPresetDictionaries() {
     errorOf(() => zlib.deflateSync(text, { dictionary: "wrong" })),
   ];
 }
+
+export function zlibFinishFlushModes() {
+  const packed = zlib.gzipSync("hello world");
+  const truncated = packed.subarray(0, packed.length - 4);
+  const partial = { finishFlush: zlib.constants.Z_SYNC_FLUSH };
+  const compressed = zlib.gzipSync("hello", partial);
+  return [
+    errorOf(() => zlib.gunzipSync(truncated)),
+    zlib.gunzipSync(truncated, partial).toString(),
+    zlib.gunzipSync(compressed, partial).toString(),
+    compressed.toString("hex"),
+    errorOf(() => zlib.gunzipSync(Buffer.from("xx"), partial)),
+    errorOf(() => zlib.gzipSync("hi", { finishFlush: 6 })),
+  ];
+}

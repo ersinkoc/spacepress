@@ -24,6 +24,12 @@ final class Zlib {
 		$exports = array(
 			'constants' => new JsObject(
 				array(
+					'Z_NO_FLUSH'            => 0,
+					'Z_PARTIAL_FLUSH'       => 1,
+					'Z_SYNC_FLUSH'          => 2,
+					'Z_FULL_FLUSH'          => 3,
+					'Z_FINISH'              => 4,
+					'Z_BLOCK'               => 5,
 					'Z_NO_COMPRESSION'      => 0,
 					'Z_BEST_SPEED'          => 1,
 					'Z_BEST_COMPRESSION'    => 9,
@@ -69,7 +75,7 @@ final class Zlib {
 		return JsUndefined::Value;
 	}
 
-	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int, dictionary?: string} */
+	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int, finish: int, dictionary?: string} */
 	private static function options( string $mode, mixed $options ): array {
 		$value  = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
 		$window = $value( 'windowBits' );
@@ -87,6 +93,7 @@ final class Zlib {
 			'level'    => self::number_option( 'level', $value( 'level' ), -1, 9, -1 ),
 			'memory'   => self::number_option( 'memLevel', $value( 'memLevel' ), 1, 9, 8 ),
 			'strategy' => self::number_option( 'strategy', $value( 'strategy' ), 0, 4, 0 ),
+			'finish'   => self::number_option( 'finishFlush', $value( 'finishFlush' ), 0, 5, 4 ),
 			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $value( 'maxOutputLength' ), 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
 		);
 		$dictionary = $value( 'dictionary' );
@@ -130,14 +137,15 @@ final class Zlib {
 			'unzip' => \str_starts_with( $bytes, "\x1f\x8b" ) ? ZLIB_ENCODING_GZIP : ZLIB_ENCODING_DEFLATE,
 			default => ZLIB_ENCODING_DEFLATE,
 		};
-		$limit = $options['limit'];
-		unset( $options['limit'] );
+		$limit  = $options['limit'];
+		$finish = $options['finish'];
+		unset( $options['limit'], $options['finish'] );
 		return \in_array( $mode, array( 'gzip', 'deflate', 'deflateRaw' ), true )
-			? self::deflate( $bytes, $format, $options, $limit )
-			: self::inflate( $bytes, $format, $options, $limit, $multiple_members );
+			? self::deflate( $bytes, $format, $options, $limit, $finish )
+			: self::inflate( $bytes, $format, $options, $limit, $finish, $multiple_members );
 	}
 
-	private static function deflate( string $bytes, int $format, array $options, int $limit ): string {
+	private static function deflate( string $bytes, int $format, array $options, int $limit, int $finish ): string {
 		$context = @\deflate_init( $format, $options ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 		if ( false === $context ) {
 			throw JsError::node( 'Could not initialize compression', 'Error', 'Z_STREAM_ERROR' );
@@ -146,7 +154,7 @@ final class Zlib {
 		$length = \strlen( $bytes );
 		for ( $offset = 0; ; $offset += self::INPUT_CHUNK ) {
 			$last  = $offset + self::INPUT_CHUNK >= $length;
-			$chunk = @\deflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? ZLIB_FINISH : ZLIB_NO_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+			$chunk = @\deflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? $finish : ZLIB_NO_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 			if ( false === $chunk ) {
 				throw JsError::node( 'Could not compress data', 'Error', 'Z_STREAM_ERROR' );
 			}
@@ -162,7 +170,7 @@ final class Zlib {
 		return $result;
 	}
 
-	private static function inflate( string $bytes, int $format, array $options, int $limit, bool $multiple_members ): string {
+	private static function inflate( string $bytes, int $format, array $options, int $limit, int $finish, bool $multiple_members ): string {
 		$inflate_options = array_intersect_key( $options, array( 'window' => true, 'dictionary' => true ) );
 		$result  = '';
 		$offset  = 0;
@@ -171,7 +179,7 @@ final class Zlib {
 		while ( true ) {
 			$read_before = \inflate_get_read_len( $context );
 			$last        = $offset + self::INPUT_CHUNK >= $length;
-			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? ZLIB_FINISH : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? $finish : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 			$status      = \inflate_get_status( $context );
 			if ( false === $chunk ) {
 				throw match ( $status ) {
@@ -189,6 +197,8 @@ final class Zlib {
 					return $result;
 				}
 				$context = self::inflate_context( $format, $inflate_options );
+			} elseif ( $last && ZLIB_FINISH !== $finish ) {
+				return $result;
 			} elseif ( $last || 0 === $read ) {
 				throw self::unexpected_end();
 			}

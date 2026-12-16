@@ -188,3 +188,21 @@ export async function blobChunks() {
   out.push(new TextDecoder().decode(head.value));
   return out.join(",");
 }
+
+export async function pipeToRejectsWithoutLeakingReader() {
+  let finish;
+  const source = new ReadableStream({
+    start(controller) { return new Promise((resolve) => { finish = () => { controller.close(); resolve(); }; }); },
+  });
+  const destination = new WritableStream();
+  const writer = destination.getWriter();
+  let rejected;
+  try { await source.pipeTo(destination); } catch (error) { rejected = error.name; }
+  const rejectedLocks = [source.locked, destination.locked];
+  writer.releaseLock();
+  const pipe = source.pipeTo(destination);
+  const activeLocks = [source.locked, destination.locked];
+  finish();
+  await pipe;
+  return [rejected, rejectedLocks, activeLocks, [source.locked, destination.locked]];
+}

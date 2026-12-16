@@ -399,6 +399,9 @@ final class JsReadableStream {
 		if ( ! Js::isNullish( $options ) && ! Js::isNullish( Js::dynamicGet( $options, 'signal' ) ) ) {
 			return JsPromise::rejected( new JsError( 'pipeTo signal is not supported', 'TypeError' ) );
 		}
+		if ( $this->locked() || $destination->get( 'locked' ) ) {
+			return JsPromise::rejected( new JsError( 'Cannot pipe a locked stream', 'TypeError' ) );
+		}
 		return JsJobs::async(
 			function () use ( $destination, $flag ) {
 				$reader = $this->getReader();

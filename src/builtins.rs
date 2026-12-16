@@ -118,6 +118,7 @@ impl BuiltinModule {
                 "delimiter",
                 "posix",
                 "toNamespacedPath",
+                "_makeLong",
             ],
             BuiltinModule::QueryString => &[
                 "parse",

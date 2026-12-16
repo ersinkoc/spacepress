@@ -238,3 +238,15 @@ export async function releasedStreamHandleMethodsReject() {
   }
   return results;
 }
+
+export function streamHighWaterMarkBounds() {
+  const checks = [];
+  for (const highWaterMark of [-1, -Infinity, NaN, 0, null, Infinity]) {
+    const make = (constructor) => {
+      try { return constructor().locked; } catch (error) { return error.name; }
+    };
+    checks.push(make(() => new ReadableStream({}, { highWaterMark })));
+    checks.push(make(() => new WritableStream({}, { highWaterMark })));
+  }
+  return checks;
+}

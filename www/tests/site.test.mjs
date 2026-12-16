@@ -198,7 +198,7 @@ test("the homepage shows the hero highlights and copies an agent prompt", async 
     viewport: { width: 390, height: 800 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
-  assert.equal(await page.locator("h1").innerText(), "Full-stack TypeScript & React framework that compiles to WordPress.");
+  assert.equal(await page.locator("h1").innerText(), "Full-stack TypeScript & React toolkit that compiles to WordPress.");
   assert.equal(await page.locator(".launch-intro").innerText(), "Runs everywhere PHP runs with no server-side JavaScript.");
   const hero = page.locator(".launchpad");
   const links = hero.getByRole("navigation", { name: "Feature highlights" }).getByRole("link");
@@ -559,7 +559,7 @@ test("reference navigation opens synced Markdown and its code examples", async (
   assert.match(copied, /import \{ extend \} from "spacepress"/);
   assert.equal(copied, (await snippet.locator("code").textContent()).trimEnd());
   assert.deepEqual(await widgetRequests(page), []);
-  assert.ok(await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Core Framework" }).count());
+  assert.ok(await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Core", exact: true }).count());
   assert.ok(await page.getByRole("navigation", { name: "Previous and next pages" }).locator("a").count());
 
   const plain = await open(t, "/docs/core/pages-and-islands/", { javaScriptEnabled: false, viewport: { width: 390, height: 800 } });

@@ -79,8 +79,10 @@ compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the 
    endpoint. A mutation also takes `destructive: true` when it deletes or overwrites, and
    `idempotent: true` when a repeat with the same `Idempotency-Key` must not run twice.
 
-6. Handlers compile to PHP. Write plain TypeScript: no Node.js APIs, no dynamic `require`. Run
-   `spacepress check` after each edit and fix what it reports before writing more.
+6. Handlers compile to PHP. Use the supported TypeScript subset and Node built-ins. Avoid
+   `fs`, `child_process` and dynamic `require`. Only `process.env.NAME` and `process.platform`
+   are available on `process`. Use `docs_search` for "Tested Compiler Compatibility" and pass the
+   result’s path to `docs_read`. Run `spacepress check` after each edit and fix any errors.
 
 7. `verifyRating.enqueue(input, { delay, key })` queues a job from a mutation, a hook or another
    job. It runs after the request commits, never inside it, and is retried up to `retries` times

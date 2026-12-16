@@ -311,7 +311,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("Object", &["assign"], overload("build time only in typed code; checked JavaScript also at run time: target: object | function (build time) | object or array (run time), ...sources: object", arity(1, VARIADIC), None, arity(1, VARIADIC))),
     ("Reflect", &["ownKeys"], overload("target: object or array (checked JavaScript only)", None, None, arity(1, 1))),
     ("Array", &["isArray"], overload("value?: unknown", arity(0, 1), arity(1, 1), arity(0, 1))),
-    ("Array", &["from"], overload("source: iterable | {length: number}, mapper?: function", arity(1, 2), arity(1, 2), arity(1, 2))),
+    ("Array", &["from"], overload("source: iterable | {length: number}, mapper?: function, thisArg?: unknown", arity(1, 3), arity(1, 3), arity(1, 3))),
     ("Array", &["of"], overload("...values: unknown[]", None, None, arity(0, VARIADIC))),
     ("String", &["raw"], overload("template: { raw: string[] }, ...substitutions: unknown[]", arity(1, VARIADIC), arity(1, VARIADIC), arity(1, VARIADIC))),
     ("String", &["fromCharCode", "fromCodePoint"], overload("...codes: number[]; a result with an unpaired surrogate is refused", arity(0, VARIADIC), arity(0, VARIADIC), arity(0, VARIADIC))),
@@ -323,7 +323,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("JSON", &["parse"], overload("text: string, reviver?: null|undefined", arity(1, 2), arity(1, 2), arity(1, 2))),
     ("console", &["log", "info", "warn", "error", "debug"], overload("...values: unknown[]", None, arity(0, VARIADIC), arity(0, VARIADIC))),
     ("string", &["toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd", "toString"], overload("no arguments", arity(0, 0), arity(0, 0), arity(0, 0))),
-    ("string", &["includes", "startsWith", "endsWith"], overload("search: string; runtime: search, position?: number", arity(1, 1), arity(1, 1), arity(0, 2))),
+    ("string", &["includes", "startsWith", "endsWith"], overload("search: string, position?: number", arity(1, 2), arity(1, 2), arity(0, 2))),
     ("string", &["slice"], overload("start?: number, end?: number", arity(0, 2), arity(0, 2), arity(0, 2))),
     ("string", &["split"], overload("separator: string, limit?: number", arity(1, 2), arity(0, 2), arity(0, 2))),
     ("string", &["repeat"], overload("count: number", arity(1, 1), arity(1, 1), arity(0, 1))),
@@ -394,8 +394,8 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("map", &["set"], overload("key: unknown, value: unknown", None, arity(2, 2), arity(0, 2))),
     ("set", &["clear", "keys", "values", "entries"], overload("no arguments", None, arity(0, 0), arity(0, VARIADIC))),
     ("map", &["clear", "keys", "values", "entries"], overload("no arguments", None, arity(0, 0), arity(0, VARIADIC))),
-    ("set", &["forEach"], overload("callback: function (thisArg refused)", None, arity(1, 1), arity(1, 2))),
-    ("map", &["forEach"], overload("callback: function (thisArg refused)", None, arity(1, 1), arity(1, 2))),
+    ("set", &["forEach"], overload("callback: function, thisArg?: unknown", None, arity(1, 2), arity(1, 2))),
+    ("map", &["forEach"], overload("callback: function, thisArg?: unknown", None, arity(1, 2), arity(1, 2))),
     ("array", &["keys", "values", "entries"], overload("no arguments", None, arity(0, 0), arity(0, VARIADIC))),
     ("iterator", &["next"], overload("no arguments", None, None, arity(0, VARIADIC))),
     ("constructor", &["AbortController"], overload("no arguments", None, arity(0, 0), arity(0, VARIADIC))),
@@ -636,11 +636,7 @@ pub fn check(surface: &str, name: &str, count: usize, phase: Phase, span: Span) 
     if accepted.is_some_and(|a| (a.min..=a.max).contains(&count)) {
         return Ok(());
     }
-    let message = if surface == "string" && matches!(name, "includes" | "startsWith" | "endsWith") && count > 1 {
-        format!("`{name}()` with a position isn't supported")
-    } else {
-        format!("unsupported overload of `{surface}.{name}` ({count} arguments)")
-    };
+    let message = format!("unsupported overload of `{surface}.{name}` ({count} arguments)");
     Err(Diag::new(span, message).help(format!("accepted contract: {}", c.overload)))
 }
 

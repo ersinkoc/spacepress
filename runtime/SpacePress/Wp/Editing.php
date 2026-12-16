@@ -233,9 +233,13 @@ final class Editing {
 
 	/** Return metadata only. Never copy a schema, a record's fields or a callback into a response. */
 	private static function destinations( Plugin $plugin, Viewer $viewer ): array {
-		$out   = array();
-		$scope = AgentScope::current();
+		$out    = array();
+		$scope  = AgentScope::current();
+		$grants = 'subscriber' === ( $viewer->user['role'] ?? null ) ? CoreAccess::contributions( $plugin, $viewer ) : array();
 		foreach ( $plugin->schema->collections() as $name => $spec ) {
+			if ( $grants && ! isset( $grants[ $name ] ) ) {
+				continue;
+			}
 			$key = Register::kebab( (string) $name );
 			if ( ! empty( $spec['ui']['hidden'] ) || ! empty( $spec['auth'] ) || ! ( $spec['api']['list'] ?? true )
 				|| ( null !== $scope && ! ( $spec['agents'] ?? true ) ) || ! self::granted( $plugin, "$key-list" )
@@ -250,6 +254,9 @@ final class Editing {
 			$create = ( $spec['api']['create'] ?? true ) && empty( $spec['commerce'] ) && self::granted( $plugin, "$key-create" )
 				&& ! isset( $rules['create']['fn'] ) && true === Access::evaluate( $rules['create'], $viewer, 'create' );
 			$out[]  = self::entry( 'collection', (string) $name, $spec, $create );
+		}
+		if ( $grants ) {
+			return $out;
 		}
 		foreach ( $plugin->schema->globals() as $name => $spec ) {
 			if ( ! empty( $spec['ui']['hidden'] ) || ( null !== $scope && ! ( $spec['agents'] ?? true ) )

@@ -271,6 +271,19 @@ final class Facade {
 			}
 			$row = Kinds::row( $kinds['users'], self::dispatch( 'GET', '/wp/v2/users/me', array( 'context' => 'edit' ) ) );
 
+			$contributions = CoreAccess::contributions( $plugin, new \SpacePress\Viewer( $user ) );
+			if ( $contributions ) {
+				$user['contributions'] = $contributions;
+			} elseif ( isset( $row['contributions'] ) ) {
+				// An app-defined profile field cannot advertise a grant to the admin.
+				foreach ( $plugin->schema->collections() as $spec ) {
+					if ( isset( $spec['access']['update']['contributor'] ) ) {
+						unset( $row['contributions'] );
+						break;
+					}
+				}
+			}
+
 			return self::json( 200, array( 'data' => array_merge( is_array( $row ) ? $row : array(), $user ) ) );
 		}
 		if ( 'actions' === $name && count( $segments ) === 2 ) {
@@ -664,8 +677,12 @@ final class Facade {
 			)
 				+ $paging + self::context( $kind );
 		}
+		if ( 'post' === $kind['type'] && '1' === ( $query['sp_review'] ?? null ) ) {
+			$params['sp_review'] = '1';
+		}
 		$response = self::run( self::request( 'GET', $kind['route'], $params ) );
 		$rows     = self::unwrap( $response );
+		$review   = $response->get_headers()['X-SpacePress-Proposals'] ?? null;
 		$total    = $response->get_headers()['X-WP-Total'] ?? null;
 		$cursor   = self::cursor( $offset + $limit, (int) $total );
 
@@ -679,6 +696,7 @@ final class Facade {
 				'data'   => $rows,
 				'cursor' => $cursor,
 			)
+			+ ( null === $review ? array() : array( 'proposalIds' => array_map( 'intval', explode( ',', $review ) ) ) )
 			// The SpacePress users read rule may hide rows after WordPress counted them.
 			+ ( null !== $total && 'users' !== $kind['type'] ? array( 'total' => (int) $total ) : array() )
 		);
@@ -1328,9 +1346,8 @@ final class Facade {
 			throw HttpError::notFound( 'No such revisions route' );
 		}
 		\SpacePress\App::allow( $method, array( 'POST' ) );
-		// The restore is SpacePress's update from the revision as stored, as the viewer (Db::restoreRevision):
-		// fields hidden from the viewer are restored too, and never returned to it. The answer is the
-		// row as core's item read gives it to this viewer, so it is masked like every other read.
+		// Db::restoreRevision checks field permissions for staged snapshots. Core's item read
+		// masks the restored row for this viewer.
 		// Core has no REST restore route; wp-admin restores with wp_restore_post_revision, and this
 		// write is wp_update_post too (WpPostStore), so WordPress's own save hooks fire as for it.
 		// Under the item's revision token and edit lock, like any other update (Rev::guarded).

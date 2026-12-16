@@ -5,8 +5,8 @@ import { getViewConfigStateKey } from './utils';
 const DEFAULT_STATE: State = {
 	fieldCollections: {},
 	viewConfigs: {},
-	editorSettings: null,
-	editorAssets: null,
+	editorSettings: {},
+	editorAssets: {},
 };
 
 /**
@@ -34,13 +34,13 @@ export default function reducer(
 		case 'RECEIVE_EDITOR_SETTINGS': {
 			return {
 				...state,
-				editorSettings: action.settings,
+				editorSettings: { ...state.editorSettings, [ action.post ]: action.settings },
 			};
 		}
 		case 'RECEIVE_EDITOR_ASSETS': {
 			return {
 				...state,
-				editorAssets: action.assets,
+				editorAssets: { ...state.editorAssets, [ action.post ]: action.assets },
 			};
 		}
 		case 'RECEIVE_ENTITY_VIEW_CONFIG': {

@@ -1,36 +1,58 @@
 import { store as coreDataNextStore } from '@spacepress-admin/core-data-next';
 import loadAssets from '@spacepress-admin/load-assets';
 import { useState, useEffect } from '@wordpress/element';
-import { resolveSelect, useSelect } from '@wordpress/data';
+import { dispatch, resolveSelect } from '@wordpress/data';
+import { setCategories } from '@wordpress/blocks';
 
-let loadAssetsPromise: Promise< void > | undefined;
+let activeLoad: {
+	context: number | ( () => Promise< void > );
+	promise: Promise< void >;
+} | undefined;
 let hostLoader: (() => Promise<void>) | undefined;
 
 export function configureEditorAssets( load: () => Promise<void> ): void {
 	hostLoader = load;
 }
 
-export async function loadEditorAssets() {
+export function editorPost( postType?: string, postId?: string ) {
+	return postType?.startsWith( 'sp_' ) && postId && /^[1-9]\d*$/.test( postId ) ? Number( postId ) : undefined;
+}
+
+export function loadEditorAssets( post?: number ): Promise< void > {
+	const context = hostLoader ?? post ?? 0;
+	if ( activeLoad?.context === context ) return activeLoad.promise;
+
+	// Registration changes a single WordPress block registry. Apply contexts
+	// in navigation order and restore the categories on a return visit.
+	const previous = activeLoad?.promise;
 	const load = async () => {
-		if (hostLoader) return hostLoader();
-		const editorAssets =
-			await resolveSelect( coreDataNextStore ).getEditorAssets();
+		if ( typeof context === 'function' ) return context();
+		const data = resolveSelect( coreDataNextStore );
+		const [ assets, settings ] = await Promise.all( [
+			data.getEditorAssets( post ),
+			data.getEditorSettings( post ),
+		] );
+		if ( Array.isArray( settings?.blockCategories ) ) {
+			setCategories( settings.blockCategories );
+		}
 		await loadAssets(
-			editorAssets.scripts || {},
-			editorAssets.inline_scripts || { before: {}, after: {} },
-			editorAssets.styles || {},
-			editorAssets.inline_styles || { before: {}, after: {} }
+			assets.scripts || {},
+			assets.inline_scripts || { before: {}, after: {} },
+			assets.styles || {},
+			assets.inline_styles || { before: {}, after: {} }
 		);
 	};
-
-	if ( ! loadAssetsPromise ) {
-		loadAssetsPromise = load().catch( ( error ) => {
-			loadAssetsPromise = undefined;
-			throw error;
-		} );
-	}
-
-	return loadAssetsPromise;
+	const promise = ( previous ? previous.then( load, load ) : load() ).catch( ( error ) => {
+		if ( activeLoad?.promise === promise ) activeLoad = undefined;
+		if ( typeof context !== 'function' ) {
+			const store = dispatch( coreDataNextStore );
+			store.invalidateResolution( 'getEditorAssets', [ post ] );
+			store.invalidateResolution( 'getEditorSettings', [ post ] );
+		}
+		throw error;
+	} );
+	activeLoad = { context, promise };
+	return promise;
 }
 
 /**
@@ -38,30 +60,21 @@ export async function loadEditorAssets() {
  *
  * @return Editor assets loading state.
  */
-export function useEditorAssets() {
-	const editorAssets = useSelect( ( select ) => {
-		return select( coreDataNextStore ).getEditorAssets();
-	}, [] );
-
-	const [ assetsLoaded, setAssetsLoaded ] = useState( false );
+export function useEditorAssets( post?: number ) {
+	const [ loaded, setLoaded ] = useState< number >();
+	const assetsLoaded = loaded === ( post ?? 0 );
 	const [ loadError, setLoadError ] = useState< Error >();
 
 	useEffect( () => {
-		if ( (hostLoader || editorAssets) && ! assetsLoaded ) {
-			loadEditorAssets()
-				.then( () => {
-					setAssetsLoaded( true );
-				} )
-				.catch( setLoadError );
-		}
-	}, [ editorAssets, assetsLoaded ] );
+		let active = true;
+		setLoaded( undefined );
+		loadEditorAssets( post ).then(
+			() => { if ( active ) setLoaded( post ?? 0 ); },
+			( error ) => { if ( active ) setLoadError( error ); }
+		);
+		return () => { active = false; };
+	}, [ post ] );
 
-	// Surface a failure to the canvas error boundary so Try Again can
-	// remount this hook and request the missing adapters in the same tab.
 	if ( loadError ) throw loadError;
-
-	return {
-		isReady: ( !! hostLoader || !! editorAssets ) && assetsLoaded,
-		assetsLoaded,
-	};
+	return { isReady: assetsLoaded, assetsLoaded };
 }

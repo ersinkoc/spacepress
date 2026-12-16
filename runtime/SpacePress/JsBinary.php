@@ -183,7 +183,8 @@ final class JsBinary {
 			return Js::dynamicObjectTag( $value ); }
 		if ( $value instanceof JsArrayBuffer ) {
 			if ( 'slice' === $name ) {
-				return $value->slice( $a[0] ?? JsUndefined::Value, $a[1] ?? JsUndefined::Value ); }
+				$end = array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value;
+				return $value->slice( $a[0] ?? JsUndefined::Value, $end ); }
 			throw new JsError( $name . ' is not a function', 'TypeError' );
 		}
 		return $value->call( $name, $a );

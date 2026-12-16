@@ -385,6 +385,86 @@ describe("@spacepress/admin-ui client & transports", () => {
     expect(await client.uploadFile("docs", new File(["hi"], "new.pdf"))).toMatchObject({ id: 4 });
   });
 
+  test.each([true, false])("contributor can edit only their own drafts and submissions (native=%s)", async (native) => {
+    const guides: Collection = {
+      name: "guides",
+      kindType: "post",
+      label: "Guides",
+      primaryKey: "id",
+      content: "body",
+      access: { read: "anyone", create: "contributor", update: "contributor" },
+      columns: columns({
+        author: { type: "integer", system: true, readOnly: true },
+        status: { type: "text", system: true, enum: ["draft", "published", "scheduled", "pending"] },
+        body: { type: "richText" },
+      }),
+    };
+    const rows = [
+      { id: 1, author: 42, status: "draft", _rev: "first" },
+      { id: 2, author: 42, status: "pending" },
+      { id: 3, author: 43, status: "draft" },
+      { id: 4, author: 42, status: "published" },
+      { id: 5, author: 42, status: "scheduled" },
+    ];
+    const { transport, calls } = mockTransport(({ path, method, body }) => {
+      if (path === "/spacepress/v1/me") {
+        const data = { id: 42, role: "subscriber", contributions: { guides: 42, other: "42" } };
+        return { status: 200, headers: {}, body: { data } };
+      }
+      if (method === "PATCH") {
+        expect(path).toBe("/spacepress/v1/guides/1");
+        expect(body).toEqual({ status: "pending", _rev: "first" });
+        return { status: 200, headers: {}, body: { data: { ...rows[0], status: "pending", _rev: "second" } } };
+      }
+      const url = new URL(path, "https://example.test");
+      const data = rows.find((row) => url.pathname.endsWith("/" + row.id)) ?? rows.slice(0, 2);
+      return { status: 200, headers: {}, body: path.startsWith("/wp/") ? data : { data } };
+    });
+    const client = new SpacepressAdminClient({
+      transport,
+      native: native ? { guides: { path: "/wp/v2/sp_guides", postType: "sp_guides", terms: {} } } : {},
+    });
+    expect(client.canCreate(guides)).toBe(false);
+    await client.resolveRole();
+    expect(client.canCreate(guides)).toBe(true);
+    expect(client.canCreate({ ...guides, name: "other" })).toBe(false);
+    expect(client.usesNativeEditor(guides, null, true)).toBe(native);
+    await client.list(guides, { page: 1, perPage: 20 });
+    const query = new URL(calls[1].path, "https://example.test").searchParams;
+    if (native) {
+      expect(query.get("status")).toBe("draft,pending");
+      expect(query.get("author")).toBe("42");
+    } else {
+      expect(JSON.parse(query.get("where") ?? "null")).toEqual({ author: 42, status: { in: ["draft", "pending"] } });
+    }
+    expect(client.listStatuses(guides)).toEqual(["draft", "pending", "published"]);
+    expect(client.statuses(guides)).toEqual(["draft", "pending"]);
+    await client.list(guides, { page: 1, perPage: 20, status: "published" });
+    const published = new URL(calls[2].path, "https://example.test").searchParams;
+    if (native) {
+      expect(published.get("author")).toBeNull();
+      expect(published.get("status")).toBe("publish");
+    } else {
+      expect(JSON.parse(published.get("where") ?? "null")).toEqual({ status: "published" });
+    }
+    const records = await Promise.all(rows.map(({ id }) => client.read(guides, String(id))));
+    expect(records.map(({ editable }) => editable)).toEqual([true, true, false, false, false]);
+    expect(client.usesNativeEditor(guides, records[0].row, true)).toBe(false); // Missing body.
+    expect(records.map(({ row }) => client.usesNativeEditor(guides, { ...row, body: "Ready" }, true)))
+      .toEqual([native, native, false, false, false]);
+    expect(client.usesNativeEditor({ ...guides, columns: {
+      ...guides.columns, body: { ...guides.columns.body, write: "editor" },
+    } }, null, true)).toBe(false);
+    const saved = await client.save(guides, { status: "pending", _rev: records[0].row._rev }, "1");
+    expect(saved).toMatchObject({ status: "pending", _rev: "second" });
+    client.setRole("editor");
+    expect(client.canCreate(guides)).toBe(true);
+    expect((await client.read(guides, "4")).editable).toBe(true);
+    expect(client.usesNativeEditor(guides, null, true)).toBe(native);
+    client.setRole("subscriber");
+    expect(client.canCreate(guides)).toBe(false);
+  });
+
   test("native authors come only from the post when the schema provides a system author", () => {
     const { transport } = mockTransport(() => { throw new Error("Unexpected request"); });
     const client = new SpacepressAdminClient({ transport });

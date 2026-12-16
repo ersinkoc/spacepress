@@ -19,8 +19,8 @@ use SpacePress\Viewer;
  * A write that names a token the item no longer has is refused with `409 stale_revision`: the item's
  * PATCH and DELETE take the live token, stage, promote, discard and a scheduled promote the staged
  * one. The problem says what changed since (the fields, as the caller may read them, and whether
- * the staged version changed) and carries the current token. Leaving `_rev` out is an
- * unconditional write, as on core's own routes.
+ * the staged version changed) and carries the current token. Contributor proposals require
+ * `_rev` when writing or approving changes. Ordinary edits may omit it for an unconditional write.
  *
  * The edit lock is core's: `_edit_lock` and `wp_check_post_lock()`, which the block editor and the
  * classic editor set and refresh. While another user holds it, the item's writes are refused with
@@ -47,8 +47,8 @@ final class Rev {
 	}
 
 	/** The token a staged version read carries: the live state and the staged revision. */
-	public static function staged( string $collection, int $id ): ?string {
-		$state = self::state( $collection, $id );
+	public static function staged( string $collection, int $id, int $revision ): ?string {
+		$state = self::state( $collection, $id, $revision );
 
 		return null === $state ? null : self::encode( $state, true );
 	}
@@ -106,6 +106,17 @@ final class Rev {
 		return array( $body, $rev, $takeover );
 	}
 
+	/** A writer has no live update permission. Only check the token after checking proposal ownership. */
+	public static function proposal( string $collection, int $id, mixed $expected, ?int $revision ): void {
+		if ( ! is_string( $expected ) || '' === $expected ) {
+			throw HttpError::invalidInput( 'Send the _rev of the item or proposal you read', '/_rev' );
+		}
+		$state = self::state( $collection, $id, $revision ) ?? throw HttpError::notFound( 'No such item' );
+		if ( ! self::current( $state, $expected, true ) ) {
+			throw new StaleRevision( self::encode( $state, true ), array( 'fields' => null ) );
+		}
+	}
+
 	/**
 	 * Refuse a write to item $id when another user holds its edit lock (unless $takeover), or when
 	 * $expected (null: not sent) is not its current token. $staged: the token covers the staged
@@ -114,8 +125,8 @@ final class Rev {
 	 * A caller the item's update rule doesn't cover is left to the write, which refuses it as it
 	 * refuses anyone: neither the lock nor the token is theirs to learn about.
 	 */
-	public static function require( string $collection, int|string $id, mixed $expected, bool $takeover, ?Viewer $viewer, bool $staged = false, ?array $data = null ): void {
-		$state = self::state( $collection, $id );
+	public static function require( string $collection, int|string $id, mixed $expected, bool $takeover, ?Viewer $viewer, bool $staged = false, ?array $data = null, ?int $revision = null ): void {
+		$state = self::state( $collection, $id, null === $expected ? null : $revision );
 		if ( null === $state ) {
 			return;
 		}
@@ -254,15 +265,30 @@ final class Rev {
 	 *
 	 * @return ?array{id: int|string, live: string, revision: int, staged: ?string}
 	 */
-	private static function state( string $collection, int|string $id ): ?array {
-		return self::states( $collection, array( $id ) )[ $id ] ?? null;
+	private static function state( string $collection, int|string $id, ?int $revision = null ): ?array {
+		$state = self::states( $collection, array( $id ) )[ $id ] ?? null;
+		if ( null === $revision || null === $state ) {
+			return $state;
+		}
+
+		// A preview can name a different revision than the one currently open for editing.
+		$db   = Plugin::instance()->connection();
+		$wpdb = $db->wpdb();
+		$rows = $db->run(
+			"SELECT r.ID, r.post_modified_gmt, r.post_title, r.post_content, m.meta_value FROM `{$wpdb->posts}` r LEFT JOIN `{$wpdb->postmeta}` m ON m.post_id = r.ID AND m.meta_key = ?"
+			. " WHERE r.ID = ? AND r.post_parent = ? AND r.post_type = 'revision'",
+			array( Staged::META, $revision, $id )
+		);
+		if ( $rows ) {
+			$meta            = $db->run( "SELECT meta_key, meta_value FROM `{$wpdb->postmeta}` WHERE post_id = ? ORDER BY meta_key, meta_id", array( $revision ) );
+			$state['staged'] = self::digest( array( $rows, $meta ) );
+		}
+
+		return $state;
 	}
 
 	/**
-	 * {@see state()} of each of $ids that exists, read from the database as it is now (never from a
-	 * cache: a write is checked against it). Three statements however many items there are (the
-	 * posts, their SpacePress meta, their newest and staged revisions), and two more when one of them
-	 * has a staged version.
+	 * Live tokens need only posts, their SpacePress meta and the newest live revisions.
 	 *
 	 * @param list<int> $ids
 	 * @return array<int, array{id: int, live: string, revision: int, staged: ?string}>
@@ -333,42 +359,19 @@ final class Rev {
 				'meta_value' => $row['meta_value'],
 			);
 		}
-		// The newest revision of each item, and whether it has a staged one: both are revisions of
-		// the item, told apart by the name they are stored under. Nothing is staged for most items.
+		// Retired drafts use core's revision name but retain their staged metadata.
+		// Only revisions of the live item should advance its edit token.
 		// The names are listed too, so the database can find the rows by `post_name`'s index, as
 		// each item's own read did, whatever number of revisions an item has.
-		$name_list = array( ...array_map( static fn ( int $id ): string => $id . '-revision-v1', $ids ), ...array_map( array( WpPostStore::class, 'stagedName' ), $ids ) );
-		$revisions = $holding = array(); // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments.Found -- Keep the assignment and its test together.
+		$names     = array_map( static fn ( int $id ): string => $id . '-revision-v1', $ids );
+		$revisions = array();
 		foreach ( $db->run(
-			"SELECT post_parent, MAX(CASE WHEN post_name = CONCAT(post_parent, '-revision-v1') THEN ID ELSE 0 END) AS revision,"
-			. ' MAX(CASE WHEN post_name = CONCAT(post_parent, ?) THEN ID ELSE 0 END) AS staged'
-			. " FROM `{$wpdb->posts}` WHERE post_parent IN ({$in($ids)}) AND post_type = 'revision' AND post_name IN ({$in($name_list)}) GROUP BY post_parent",
-			array( WpPostStore::STAGED_SUFFIX, ...$ids, ...$name_list ),
+			"SELECT post_parent, MAX(r.ID) AS revision FROM `{$wpdb->posts}` r LEFT JOIN `{$wpdb->postmeta}` m ON m.post_id = r.ID AND m.meta_key = ?"
+			. " WHERE post_parent IN ({$in($ids)}) AND post_type = 'revision' AND post_name IN ({$in($names)})"
+			. " AND post_name = CONCAT(post_parent, '-revision-v1') AND m.meta_id IS NULL GROUP BY post_parent",
+			array( Staged::META, ...$ids, ...$names ),
 		) as $row ) {
 			$revisions[ (int) $row['post_parent'] ] = (int) $row['revision'];
-			if ( (int) $row['staged'] > 0 ) {
-				$holding[] = (int) $row['post_parent'];
-			}
-		}
-		$staged = $stagedMeta = array(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase, Squiz.PHP.DisallowMultipleAssignments.Found -- Preserve the existing PHP variable name. Keep the assignment and its test together.
-		if ( array() !== $holding ) {
-			foreach ( $db->run(
-				"SELECT r.post_parent, r.ID, r.post_modified_gmt, r.post_title, r.post_content, m.meta_value FROM `{$wpdb->posts}` r LEFT JOIN `{$wpdb->postmeta}` m ON m.post_id = r.ID AND m.meta_key = ?"
-				. " WHERE r.post_parent IN ({$in($holding)}) AND r.post_type = 'revision' AND r.post_name IN ({$in($holding)}) AND r.post_name = CONCAT(r.post_parent, ?) ORDER BY r.ID",
-				array( Staged::META, ...$holding, ...array_map( array( WpPostStore::class, 'stagedName' ), $holding ), WpPostStore::STAGED_SUFFIX ),
-			) as $row ) {
-				$parent = (int) $row['post_parent'];
-				unset( $row['post_parent'] );
-				$staged[ $parent ][] = $row;
-			}
-			// A staged revision's fields change through its meta; its id, record and copy of the post cover a re-stage.
-			$first = array_values( array_map( static fn ( array $rows ): int => (int) $rows[0]['ID'], $staged ) );
-			foreach ( array() === $first ? array() : $db->run( "SELECT post_id, meta_key, meta_value FROM `{$wpdb->postmeta}` WHERE post_id IN ({$in($first)}) ORDER BY post_id, meta_key, meta_id", $first ) as $row ) {
-				$stagedMeta[ (int) $row['post_id'] ][] = array( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-					'meta_key'   => $row['meta_key'],
-					'meta_value' => $row['meta_value'],
-				);
-			}
 		}
 		$out = array();
 		foreach ( $posts as $id => $post ) {
@@ -376,7 +379,7 @@ final class Rev {
 				'id'       => $id,
 				'live'     => self::digest( array( $post, $meta[ $id ] ) ),
 				'revision' => $revisions[ $id ] ?? 0,
-				'staged'   => isset( $staged[ $id ] ) ? self::digest( array( $staged[ $id ], $stagedMeta[ (int) $staged[ $id ][0]['ID'] ] ?? array() ) ) : null, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+				'staged'   => null,
 			);
 		}
 

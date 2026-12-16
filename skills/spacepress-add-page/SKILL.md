@@ -1,7 +1,7 @@
 ---
 name: spacepress-add-page
 description: "Use when adding a page or an HTTP route to a SpacePress project under `sp/app/`: a `page.tsx` rendered by WordPress on each request, a `layout.tsx`, a dynamic segment such as `[slug]`, a guarded section, or a `route.ts` that answers its own HTTP methods."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Add a page under sp/app/

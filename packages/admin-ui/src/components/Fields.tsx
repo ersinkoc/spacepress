@@ -21,7 +21,7 @@ import {
   EditingObjects,
   allowed,
   defaults,
-  label as humanLabel,
+  postStatusLabel,
   object,
   safeHref,
   text,
@@ -545,7 +545,7 @@ function SelectField({
   status?: boolean;
   onChange: (value: string) => void;
 }) {
-  const optionLabel = (option: string) => (status ? humanLabel(option) : option);
+  const optionLabel = (option: string) => (status ? postStatusLabel(option) : option);
   return (
     <Field.Root className={status ? "sp-ui-field sp-ui-status" : "sp-ui-field"} disabled={disabled}>
       <Field.Label className="sp-ui-label">{label}</Field.Label>

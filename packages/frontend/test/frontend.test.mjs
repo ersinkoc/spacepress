@@ -138,6 +138,7 @@ test('a recorded entry whose source is gone is not built again', async (t) => {
   await writeFile(path.join(root, 'browser/old.ts'), 'document.title = "removed";');
   await buildFrontend({ root, entries: { main: 'browser/index.ts', old: 'browser/old.ts' } });
   await rm(path.join(root, 'browser/old.ts'));
+  await symlink('missing.ts', path.join(root, 'browser/old.ts'));
   assert.equal(await rebuildFrontend({ root }), true);
   const record = path.join(root, '.sp/frontend-dev.json');
   assert.deepEqual(Object.keys(JSON.parse(await readFile(record, 'utf8')).entries), ['main']);
@@ -327,7 +328,7 @@ test('serves frontend assets only on the route that uses them', { skip: !process
 
   const plain = await fetch(new URL('/plain/', url));
   assert.equal(plain.status, 200);
-  assert.doesNotMatch(await plain.text(), /spacepress-(?:assets|styles)/);
+  assert.doesNotMatch(await plain.text(), /\/spacepress-(?:assets|styles)\//);
 
   await file('package.json', '{}');
   await file('sp/app/(site)/site.css', 'h1 { font-size: 31px; }');

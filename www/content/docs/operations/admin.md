@@ -27,6 +27,46 @@ Use **New** followed by the record type to create a record, or choose **Edit** f
 
 If you have delete permission, you can select several rows on the current page and choose **Delete** with the selection count. Check the selection before confirming. Each record is processed separately, so a failed deletion can leave other changes in place.
 
+## Let contributors write for review
+
+To let writers submit Guides without publishing them, enable contributions on the collection in `sp/schema.ts`.
+
+```ts
+import { collection, f } from "spacepress";
+
+export const guides = collection({
+  title: f.text(),
+  slug: f.slug({ source: "title" }).optional(),
+  content: f.richText().optional(),
+}, { contributors: true });
+```
+
+In Spacefast, open **Share**, enter the writer’s email and choose **Contributor**. The writer can view the live Space and submit changes to any collection with `contributors: true`. Manage or remove their role in Share.
+
+On standalone WordPress, give a named Subscriber the `sp_contribute` capability to write for all collections that accept contributions. To limit a writer to Guides, give them only `sp_contribute_guides`. The suffix is the collection’s storage name. Use WordPress roles to group capabilities, including your own custom roles. For example, `wp cap add guide_writer sp_contribute_guides` grants access to an existing Guide Writer role. Other capabilities the account already holds still apply.
+
+- **New guides.** Writers can save their own drafts and submit them for review. They can keep editing until an editor schedules or publishes the guide. API clients should send the reviewed `_rev` when publishing a draft.
+- **Published guides.** Writers can suggest changes to the title and body of a readable, unprotected guide. With staged revisions enabled, each guide can have one open revision at a time. Other writers can’t open the suggestion. Its author can revise it until an editor edits or schedules it. The published guide stays unchanged during review.
+- **Permissions.** This capability gives no access to other writers’ drafts, uploads, deletion, scheduling or publication. Editors can compare, accept or decline suggestions.
+
+### Suggest a block edit from code
+
+Use the writer’s identity for WordPress Abilities over REST or MCP. A trusted operator can test the same permissions with WP-CLI’s `--user` flag. Keep shell access and the privileged `wp spacepress staged` commands with administrators.
+
+For an app named `handbook`, this example uses `jq` to read a published guide’s revision and suggest a replacement for its first block.
+
+```bash
+rev=$(wp --user=writer spacepress run handbook/guides-get --input='{"id":42}' | jq -er '.data._rev')
+wp --user=writer spacepress run handbook/guides-stage-block \
+  --input="$(jq -nc --arg rev "$rev" '{id:42,_rev:$rev,path:[0],block:"<!-- wp:paragraph --><p>Open Space settings.</p><!-- /wp:paragraph -->"}')"
+```
+
+For operators with Space write access, `sf run handbook/guides-stage-block --space example --input @edit.json` takes the same JSON object. The zero-based path counts named blocks, so `[1, 0]` selects the first child of the second block. For a follow-up edit, read `handbook/guides-staged-get` and use its `_rev`.
+
+An editor reviews `handbook/guides-staged-compare` and sends its exact `_rev` with the guide ID to `handbook/guides-staged-promote`. Include `at` to schedule publication. If the guide changes after scheduling, publication stops for a fresh review. On `409 stale_revision`, read and compare again before retrying.
+
+After a rollback, older versions cannot edit, schedule or publish a suggestion. An editor can still stage a separate change on the same guide. When you return to a compatible version, finish or discard that newer change first. The suggestion then reappears. If the older version missed a scheduled publication, review the suggestion again before rescheduling.
+
 ## Import an editable page
 
 Use Node.js 22 or later. Run the importer on trusted source. Choose a new directory for a complete site, or an unused route for an article in an existing project.

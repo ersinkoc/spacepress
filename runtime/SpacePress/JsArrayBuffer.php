@@ -15,7 +15,16 @@ final class JsArrayBuffer {
 	public function __construct( public string $bytes = '' ) {}
 
 	public static function allocate( mixed $length ): self {
-		return new self( str_repeat( "\0", self::byteCount( $length ) ) );
+		$bytes = self::byteCount( $length );
+		if ( ! self::can_allocate( $bytes ) ) {
+			throw new JsError( 'Array buffer allocation failed', 'RangeError' ); }
+		return new self( str_repeat( "\0", $bytes ) );
+	}
+
+	public static function can_allocate( int|float $bytes ): bool {
+		$limit = ini_parse_quantity( (string) ini_get( 'memory_limit' ) );
+		// Leave room for PHP string overhead and a catchable error.
+		return $bytes <= self::MAX && ( $limit <= 0 || $bytes <= $limit - memory_get_usage() - 65536 );
 	}
 
 	/** ToIndex for lengths and offsets, refusing what PHP cannot allocate. */

@@ -70,6 +70,17 @@ final class Access {
 			// "self" (auth collections, §6.2): the viewer's own row; anonymous viewers get nothing.
 			return null === $user ? false : array( 'id' => $user['id'] );
 		}
+		if ( isset( $rule['contributor'] ) && ! self::editor( $viewer ) ) {
+			if ( ! self::contributes( $rule, $viewer ) || ! in_array( $op, array( 'create', 'update' ), true ) ) {
+				return false;
+			}
+			if ( null !== $data && ! self::own_draft( $data, $viewer, 'create' === $op ) ) {
+				return false;
+			}
+
+			// Db also checks the stored WordPress status, including private and custom statuses.
+			return 'create' === $op ? true : array( 'author' => $user['id'] );
+		}
 		if ( isset( $rule['role'] ) ) {
 			return match ( $rule['role'] ) {
 				'anyone' => true,
@@ -129,6 +140,22 @@ final class Access {
 		}
 
 		throw new \LogicException( 'Invalid access rule' );
+	}
+
+	public static function editor( Viewer $viewer ): bool {
+		return null !== $viewer->user && Schema::roleRank( $viewer->user['role'] ) >= Schema::roleRank( 'editor' );
+	}
+
+	public static function contributes( array $rule, Viewer $viewer ): bool {
+		return isset( $rule['contributor'] ) && null !== $viewer->user && ! self::editor( $viewer )
+			&& ( user_can( (int) $viewer->user['id'], 'sp_contribute' )
+				|| user_can( (int) $viewer->user['id'], $rule['contributor'] ) );
+	}
+
+	/** On updates these fields may be absent. A full record must still be the writer's own draft. */
+	public static function own_draft( array $data, Viewer $viewer, bool $full ): bool {
+		return ( ! $full && ! array_key_exists( 'status', $data ) || in_array( $data['status'] ?? null, array( 'draft', 'pending' ), true ) )
+			&& ( ! $full && ! array_key_exists( 'author', $data ) || (int) ( $data['author'] ?? 0 ) === (int) $viewer->user['id'] );
 	}
 
 	/** True when the rule can only return a boolean (draft visibility applies to these, §1.6). */

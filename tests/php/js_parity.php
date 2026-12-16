@@ -29,6 +29,29 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
+		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
+	),
+	array(
+		'(() => { const r = /a/y; r.lastIndex = 1; const a = "baa".replace(r, "X"); const b = r.lastIndex; const g = /a/gy; g.lastIndex = 4; return [a, b, "aaba".replaceAll(g, "X"), g.lastIndex]; })()',
+		function () use ( $re ) {
+			$r            = $re( 'a', 'y' );
+			$r->lastIndex = 1;
+			$a            = Js::replace( 'baa', $r, 'X' );
+			$g            = $re( 'a', 'gy' );
+			$g->lastIndex = 4;
+			return array( $a, $r->lastIndex, Js::replaceAll( 'aaba', $g, 'X' ), $g->lastIndex );
+		},
+	),
+	array(
+		'["😀x".includes("x", 1), "😀x".includes("😀", 1), "😀x".startsWith("x", 1), "a😀".endsWith("a", 2), "a😀".endsWith("", 2), "abc".startsWith("b", 1.8), "abc".endsWith("bc", Infinity), "abc".includes("a", 1)]',
+		static function () {
+			$call = static fn ( $source, $method, $value, $at ) => Js::dynamicCallMethod( $source, $method, new JsArray( array( $value, $at ) ) );
+			return array( $call( '😀x', 'includes', 'x', 1 ), $call( '😀x', 'includes', '😀', 1 ), $call( '😀x', 'startsWith', 'x', 1 ), $call( 'a😀', 'endsWith', 'a', 2 ), $call( 'a😀', 'endsWith', '', 2 ), $call( 'abc', 'startsWith', 'b', 1.8 ), $call( 'abc', 'endsWith', 'bc', INF ), $call( 'abc', 'includes', 'a', 1 ) );
+		},
+	),
+	array( '"".repeat(Infinity)', fn () => Js::repeat( '', INF ) ),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),
@@ -194,6 +217,26 @@ $cases = array(
 			$s = Js::dynamicConstruct( 'Set', new JsArray( array( new JsArray( array( 1, 1, NAN, NAN ) ) ) ) );
 			$m = Js::dynamicConstruct( 'Map', new JsArray( array( new JsArray( array( new JsArray( array( 'a', 1 ) ), new JsArray( array( 'a', 2 ) ), new JsArray( array( null, 3 ) ) ) ) ) ) );
 			return array( Js::dynamicIterable( $s ), Js::dynamicIterable( $m ), Js::dynamicGet( $s, 'size' ), Js::dynamicCallMethod( $m, 'get', new JsArray( array( null ) ) ), Js::dynamicCallMethod( $m, 'has', new JsArray( array( 'x' ) ) ), Js::dynamicObjectTag( $s ), Js::dynamicObjectTag( $m ), Js::dynamicCallMethod( Js::dynamicConstruct( 'Date', new JsArray( array( 0 ) ) ), 'toISOString', new JsArray() ) ); },
+	),
+	array(
+		'(() => { const a = BigInt("9007199254740993"); const b = BigInt("9007199254740993"); const map = new Map([[a, 1]]); const set = new Set([a, b]); return [map.get(b), set.size, map.delete(b), map.size]; })()',
+		static function () {
+			$a   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$b   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$map = ( new \SpacePress\JsMap() )->set( $a, 1 );
+			$set = ( new \SpacePress\JsSet() )->add( $a )->add( $b );
+			return array( $map->get( $b ), $set->size(), $map->delete( $b ), $map->size() );
+		},
+	),
+	array(
+		'(() => { const source = 9007199254740993; const rounded = 9007199254740992; const map = new Map([[source, "value"]]); const set = new Set([source, rounded]); return [map.get(rounded), map.has(rounded), set.size]; })()',
+		static function () {
+			$source = 9007199254740993;
+			$rounded = 9007199254740992;
+			$map = ( new \SpacePress\JsMap() )->set( $source, 'value' );
+			$set = ( new \SpacePress\JsSet() )->add( $source )->add( $rounded );
+			return array( $map->get( $rounded ), $map->has( $rounded ), $set->size() );
+		},
 	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
@@ -543,6 +586,61 @@ $cases = array(
 			$e = new \SpacePress\RegExp( 'a*', 'g' );
 			return array( $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $y->test( 'ba' ), $y->lastIndex, $y->test( 'a' ), $y->lastIndex, Js::dynamicRegExpExec( $y, 'a' ), $y->lastIndex, $e->test( 'b' ), $e->lastIndex, Js::dynamicGet( Js::dynamicRegExpExec( $e, 'b' ), 'index' ), $e->lastIndex ); },
 	),
+	array(
+		'[/./uy, /a/gu, /a/y, /a/g, /\B/y].map(r => { r.lastIndex = 1; const match = r.exec("🙂a"); return [match && match[0], match && match.index, r.lastIndex]; })',
+		static function () use ( $re ) {
+			return array_map(
+				static function ( $regex ) {
+					$regex->lastIndex = 1;
+					$match            = Js::dynamicRegExpExec( $regex, '🙂a' );
+					return array( $match->a[0] ?? null, $match->p['index'] ?? null, $regex->lastIndex );
+				},
+				array( $re( '.', 'uy' ), $re( 'a', 'gu' ), $re( 'a', 'y' ), $re( 'a', 'g' ), $re( '\B', 'y' ) )
+			);
+		},
+	),
+	array(
+		'(() => { const r = /\B/g; const m = r.exec("a🙂b"); return [m.index, r.lastIndex, "🙂\uFDD0".match(/\uFDD0/g)]; })()',
+		static function () use ( $re ) {
+			$r = $re( '\B', 'g' );
+			$m = Js::dynamicRegExpExec( $r, 'a🙂b' );
+			return array( $m->p['index'], $r->lastIndex, Js::strMatch( "🙂\u{FDD0}", $re( '\uFDD0', 'g' ) ) );
+		},
+	),
+	array(
+		'(() => { const r = /a*/y; r.lastIndex = 1; let offset; const out = "🙂a".replace(r, (_, i) => { offset = i; return ""; }); return [out, offset, r.lastIndex]; })()',
+		static function () use ( $re ) {
+			$r = $re( 'a*', 'y' );
+			$r->lastIndex = 1;
+			$out = Js::replace( '🙂a', $r, static function ( $match, $i ) use ( &$offset ) {
+				$offset = $i;
+				return '';
+			} );
+			return array( $out, $offset, $r->lastIndex );
+		},
+	),
+	array(
+		'["a".replace("a", "$<a$$>"), "a".replace(/(a)/, "$<x$1>"), "ababa".replaceAll("a", "$<$$>"), "a".replace(/(?<a>a)/, "$<a>")]',
+		static fn () => array( Js::replace( 'a', 'a', '$<a$$>' ), Js::replace( 'a', $re( '(a)', '' ), '$<x$1>' ), Js::replaceAll( 'ababa', 'a', '$<$$>' ), Js::replace( 'a', $re( '(?<a>a)', '' ), '$<a>' ) ),
+	),
+	array(
+		'(() => { const k = String.fromCharCode(92) + "k"; return [k + "<word>", k + "(?<x>a)", "[" + k + "](?<x>a)"].map(pattern => { try { return new RegExp(pattern).test("k<word>"); } catch (error) { return error.name; } }); })()',
+		static function () use ( $re ) {
+			return array_map(
+				static function ( $pattern ) use ( $re ) {
+					try {
+						return $re( $pattern, '' )->test( 'k<word>' );
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( '\k<word>', '\k(?<x>a)', '[\k](?<x>a)' )
+			);
+		},
+	),
+	array(
+		'[/\k<b>(?<b>x)/.test("x"), /(?<b>x)\k<b>/.test("xx"), /(?<=a)\k<b>/.test("ak<b>"), /[(?<]\k<b>/.test("(k<b>"), /\((a)\1/.test("(aa")]',
+		static fn () => array( $re( '\k<b>(?<b>x)', '' )->test( 'x' ), $re( '(?<b>x)\k<b>', '' )->test( 'xx' ), $re( '(?<=a)\k<b>', '' )->test( 'ak<b>' ), $re( '[(?<]\k<b>', '' )->test( '(k<b>' ), $re( '\((a)\1', '' )->test( '(aa' ) ),
+	),
 	// ---- RegExp translation
 	array(
 		'[/HELLO/i.test("hello"), /a.b/s.test("a\nb"), /a.b/.test("a\nb"), /a.b/.test("a b"), /^.$/u.test("🙂"), /^\d$/.test("٣"), /^\w$/.test("é"), /^\s$/.test(" ")]',
@@ -636,6 +734,34 @@ $cases = array(
 			return array( $a, $b, $c ); },
 	),
 	array(
+		'((a) => [a.fill(9, 2, 2) === a, a.fill(9, 1, 0) === a, [...a]])`a${0}b`',
+		static function () {
+			$a = Js::templateStrings( 'parity-frozen-fill', array( 'a', 'b' ), array( 'a', 'b' ) );
+			return array( Js::fill( $a, 9, 2, 2 ) === $a, Js::dynamicMethod( $a, 'fill' )( 9, 1, 0 ) === $a, $a->a );
+		},
+	),
+	array(
+		'((a) => { const trace = []; try { a.splice({valueOf() { trace.push("start"); return 1; }}, {valueOf() { trace.push("count"); return 0; }}); } catch (e) { return [trace, e.name, [...a]]; } })`a${0}b`',
+		static function () {
+			$a     = Js::templateStrings( 'parity-frozen-splice', array( 'a', 'b' ), array( 'a', 'b' ) );
+			$trace = array();
+			$start = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'start';
+				return 1;
+			} ) );
+			$count = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'count';
+				return 0;
+			} ) );
+			try {
+				Js::dynamicMethod( $a, 'splice' )( $start, $count );
+			} catch ( JsError $error ) {
+				return array( $trace, $error->jsName, $a->a );
+			}
+			throw new LogicException( 'Expected a frozen array error.' );
+		},
+	),
+	array(
 		'[[NaN].includes(NaN), [NaN].indexOf(NaN), [1, 2, 1].lastIndexOf(1), [0].includes(-0), [1, "1"].indexOf("1"), [1, 2, 3].indexOf(1, -2)]',
 		fn () => array( Js::includes( jsValue( array( NAN ) ), NAN ), Js::indexOf( jsValue( array( NAN ) ), NAN ), Js::lastIndexOf( jsValue( array( 1, 2, 1 ) ), 1 ), Js::includes( jsValue( array( 0 ) ), -0.0 ), Js::indexOf( jsValue( array( 1, '1' ) ), '1' ), Js::indexOf( jsValue( array( 1, 2, 3 ) ), 1, -2 ) ),
 	),
@@ -654,6 +780,52 @@ $cases = array(
 	),
 	array( 'Array.from({length: 3}, (_, i) => i * i)', fn () => Js::range( 3, fn ( $_, $i ) => $i * $i ) ),
 
+	// ---- URL
+	array(
+		'[new URL(null, "https://example.test/").href, new URL("https://example.test/").href]',
+		static fn () => array(
+			Js::dynamicConstruct( 'URL', new JsArray( array( null, 'https://example.test/' ) ) )->toString(),
+			Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/' ) ) )->toString(),
+		),
+	),
+	array( 'new URL("https://example.test/", null)', static fn () => Js::dynamicConstruct( 'URL', new JsArray( array( 'https://example.test/', null ) ) ) ),
+	array(
+		'URL.parse({ toString() { throw new RangeError("conversion"); } })',
+		static fn () => \SpacePress\JsUrl::parse( new JsObject( array( 'toString' => static fn () => throw new JsError( 'conversion', 'RangeError' ) ) ) ),
+	),
+	array(
+		'new URLSearchParams({10: "a", 2: "b", z: "c"}).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsObject( array( 10 => 'a', 2 => 'b', 'z' => 'c' ) ) )->toString(),
+	),
+	array(
+		'new URLSearchParams({ [Symbol.toStringTag]: 1 }).toString()',
+		static function () {
+			$record = new JsObject();
+			$record->define_symbol( \SpacePress\JsSymbol::wellKnown( 'toStringTag' ), 1 );
+			return \SpacePress\JsUrlSearchParams::construct( $record )->toString();
+		},
+	),
+	array(
+		'(() => { const f = new FormData(); f.append("x", "one"); f.append("x", "two"); const g = (function* () { yield ["q", "one"]; yield ["q", "two"]; })(); return [new URLSearchParams(f).toString(), new URLSearchParams(g).toString(), new URLSearchParams({ [Symbol.iterator]: () => [["a","b"]].values() }).toString(), new URLSearchParams(null).toString()]; })()',
+		static function () {
+			$form = new \SpacePress\JsFormData();
+			$form->append( 'x', 'one' );
+			$form->append( 'x', 'two' );
+			$generator = new \SpacePress\JsGenerator(
+				( static function () {
+					yield new JsArray( array( 'q', 'one' ) );
+					yield new JsArray( array( 'q', 'two' ) );
+				} )()
+			);
+			$iterable = new JsObject();
+			$iterable->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => Js::dynamicMethod( new JsArray( array( new JsArray( array( 'a', 'b' ) ) ) ), 'values' )() );
+			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString(), \SpacePress\JsUrlSearchParams::construct( $iterable )->toString(), \SpacePress\JsUrlSearchParams::construct( null )->toString() );
+		},
+	),
+	array(
+		'new URLSearchParams(["ab"]).toString()',
+		static fn () => \SpacePress\JsUrlSearchParams::construct( new JsArray( array( 'ab' ) ) )->toString(),
+	),
 	// ---- objects
 	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',
@@ -689,6 +861,61 @@ $cases = array(
 		),
 	),
 
+	// ---- AbortSignal
+	array(
+		'AbortSignal.any("").aborted',
+		static fn () => Js::dynamicStaticCall( 'AbortSignal', 'any', new JsArray( array( '' ) ) )->aborted,
+	),
+	array(
+		'AbortSignal.any([AbortSignal.abort("early"), null]).reason',
+		static fn () => \SpacePress\JsAbortSignal::any( array( \SpacePress\JsAbortSignal::aborted( 'early' ), null ) )->reason,
+	),
+	array(
+		'(() => { const c = new AbortController(); let event; let during; c.signal.addEventListener("abort", e => { event = e; during = event.currentTarget === c.signal; }); c.abort(); return [during, event.target === c.signal, event.currentTarget]; })()',
+		static function () {
+			$c      = new \SpacePress\JsAbortController();
+			$event  = null;
+			$during = false;
+			$c->signal->addEventListener(
+				'abort',
+				static function ( $e ) use ( $c, &$event, &$during ) {
+					$event  = $e;
+					$during = Js::dynamicGet( $e, 'currentTarget' ) === $c->signal;
+				}
+			);
+			$c->abort();
+			return array( $during, Js::dynamicGet( $event, 'target' ) === $c->signal, Js::dynamicGet( $event, 'currentTarget' ) );
+		},
+	),
+	array(
+		'["1", null, 1.5, Infinity, 4294967296].map(value => { try { return AbortSignal.timeout(value).aborted; } catch (error) { return error.name; } })',
+		static function () {
+			return array_map(
+				static function ( $value ) {
+					try {
+						return \SpacePress\JsAbortSignal::timeout( $value )->aborted;
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( '1', null, 1.5, INF, 4294967296 )
+			);
+		},
+	),
+	array(
+		'["reason", 5, null, {}].map(reason => { try { AbortSignal.abort(reason).throwIfAborted(); } catch (error) { return error === reason; } })',
+		static function () {
+			return array_map(
+				static function ( $reason ) {
+					try {
+						\SpacePress\JsAbortSignal::aborted( $reason )->throwIfAborted();
+					} catch ( JsError $error ) {
+						return Js::thrownValue( $error ) === $reason; }
+					return false;
+				},
+				array( 'reason', 5, null, new JsObject() )
+			);
+		},
+	),
 	// ---- JSON
 	array(
 		'JSON.stringify({a: [1, {b: 2}], c: "x/é \"", d: 1.0, e: NaN, f: -0, g: [], h: 1e21, i: () => 1, j: [() => 1, Infinity]}, null, 2)',
@@ -748,6 +975,94 @@ $cases = array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
+	array(
+		'[1n, Symbol.iterator, { valueOf: () => 1n }].map(value => { try { return new Date(value).getTime(); } catch (error) { return error.name; } })',
+		static function () {
+			$big = \SpacePress\JsBigInt::of( '1' );
+			return array_map(
+				static function ( $value ) {
+					try {
+						return Js::dynamicConstruct( 'Date', new JsArray( array( $value ) ) )->getTime();
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( $big, \SpacePress\JsSymbol::wellKnown( 'iterator' ), new JsObject( array( 'valueOf' => static fn () => $big ) ) )
+			);
+		},
+	),
+	array(
+		'[Date.UTC(), Date.UTC(99.9, 1, 1.8), Date.UTC(2023, Infinity), Date.UTC(2024, 0, 1, 0, 0, 0, 1, Symbol.iterator), Date.UTC(0, -1)]',
+		static fn () => array( Js::dateUTC(), Js::dateUTC( 99.9, 1, 1.8 ), Js::dateUTC( 2023, INF ), Js::dateUTC( 2024, 0, 1, 0, 0, 0, 1, \SpacePress\JsSymbol::wellKnown( 'iterator' ) ), Js::dateUTC( 0, -1 ) ),
+	),
+	array(
+		'(() => { const seen = []; const month = { valueOf() { seen.push("month"); return 0; } }; return [Date.UTC(NaN, month), new Date(NaN, month).getTime(), seen]; })()',
+		static function () {
+			$seen  = array();
+			$month = new JsObject(
+				array( 'valueOf' => static function () use ( &$seen ) {
+					$seen[] = 'month';
+					return 0;
+				} )
+			);
+			return array( Js::dateUTC( NAN, $month ), Js::dynamicConstruct( 'Date', new JsArray( array( NAN, $month ) ) )->getTime(), $seen );
+		},
+	),
+	array(
+		'["setHours", "setUTCHours", "setUTCMinutes"].map(method => { const date = new Date(0); return date[method](1, { valueOf() { date.setTime(Date.UTC(2010, 5, 12)); return 2; } }); })',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map(
+					static function ( $method ) {
+						$date   = new \SpacePress\JsDate( 0 );
+						$second = new JsObject(
+							array( 'valueOf' => static function () use ( $date ) {
+								$date->setTime( Js::dateUTC( 2010, 5, 12 ) );
+								return 2;
+							} )
+						);
+						return $date->$method( 1, $second );
+					},
+					array( 'setHours', 'setUTCHours', 'setUTCMinutes' )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
+		'(() => { const old = process.env.TZ; try { process.env.TZ = "Etc/GMT-1"; const max = Date.parse("+275760-09-13T00:30"); process.env.TZ = "Etc/GMT+1"; return [max, Date.parse("-271821-04-19T23:30")]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			try {
+				date_default_timezone_set( 'Etc/GMT-1' );
+				$max = Js::dateParse( '+275760-09-13T00:30' );
+				date_default_timezone_set( 'Etc/GMT+1' );
+				return array( $max, Js::dateParse( '-271821-04-19T23:30' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "America/New_York"; try { return [new Date(2024, 10, 3, 1, 30).toISOString(), new Date("2024-03-10T02:30").toISOString(), Date.parse("2000-01-01"), Date.parse("2000-01-01."), Date.parse("Jan 1 2000 (UTC).")]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'America/New_York' );
+			try {
+				return array(
+					Js::dynamicConstruct( 'Date', new JsArray( array( 2024, 10, 3, 1, 30 ) ) )->toISOString(),
+					Js::iso( Js::dateParse( '2024-03-10T02:30' ) ),
+					Js::dateParse( '2000-01-01' ),
+					Js::dateParse( '2000-01-01.' ),
+					Js::dateParse( 'Jan 1 2000 (UTC).' )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',
@@ -755,6 +1070,20 @@ $cases = array(
 	),
 	array( 'new Date(NaN).toISOString()', fn () => Js::iso( NAN ) ),
 );
+
+foreach ( array(
+	array( '0', '12', '32', '50', '100', '999', '13', '31' ),
+	array( '1970 01', '1970 1 1', '2000 12 31', '2000 13 1', '2000 1 32', '0013 01 01', '0001 02 03', '2000 1 1 1999', '2024 03 10 +0500', '2000 1 1 1:00pm', '2000 1 1 1:00 P.M.', '2000 1 1 EST +0200' ),
+	array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100', 'Jan 1 2000 UTC+0100', 'Jan 1 2000 GMT +0100', '2000/1/1 GMT+0100 (UTC)', '1/1/2000 (EST)' ),
+	array( 'Jan 1 2000.', 'Jan 1 2000 GMT.', 'Jan 1 2000 foo.', '01 Jan 50.', '50.', '2000-01-01T00:00:00Z.', '2000-01-01 11:22:33.' ),
+	array( 'Jan 1 2000 UT', 'Jan 1 2000 CET', 'Jan 1 2000 EET', 'Jan 1 2000 EST', 'Jan 1 2000 PST', 'Jan 1 2000 GMT EST' ),
+	array( 'Fri Jan 01 1970', 'Mon, 01 Jan 2000 00:00:00 GMT', 'Thu Jan 01 1970', 'Friday Jan 01 1970' ),
+	array( '01 Jan 49', '01 Jan 50', '01 Jan 60', '01 Jan 99', 'Jan 01, 50', '01 January 50', '2000 Jan', '2000 January' ),
+	array( '2000/00/01', '2000/01/00', '00/01/2000', '01/00/2000', '2000/03/01', '01/02/50', '2000/01/00 12:00' ),
+	array( '2000-01-01 23:59:60', 'Thu, 01 Jan 1970 00:00:60 GMT', '2000-01-01 23:59:59', 'Thu, 01 Jan 1970 00:00:59 GMT', '1 Jan 2000 12:34:60.012 GMT', '1 Jan 2000 12:34:60.123 GMT' ),
+) as $dates ) {
+	$cases[] = array( json_encode( $dates ) . '.map(Date.parse)', static fn () => array_map( Js::dateParse( ... ), $dates ) );
+}
 
 $deviations = array(
 	array(
@@ -929,6 +1258,26 @@ foreach ( $walks as $method ) {
 		);
 	}
 }
+$deviations[] = array(
+	'AbortSignal runs dependent listeners before reporting the original listener error',
+	static function () {
+		$source = new \SpacePress\JsAbortSignal();
+		$next   = \SpacePress\JsAbortSignal::any( array( $source ) );
+		$seen   = array();
+		$source->addEventListener( 'abort', static function () {
+			throw new JsError( 'source-error' );
+		} );
+		$next->addEventListener( 'abort', static function () use ( &$seen ) {
+			$seen[] = 'dependent';
+		} );
+		try {
+			$source->signalAbort( 'reason' );
+		} catch ( JsError $error ) {
+			$seen[] = $error->getMessage(); }
+		return $seen;
+	},
+	array( 'dependent', 'source-error' ),
+);
 $deviations[] = array( 'past-end writes reject sparse arrays', fn () => Js::setAt( new JsArray( array( 1 ) ), 2, 9 ), array( '$err' => 'RangeError' ) );
 $deviations[] = array(
 	'compound index write rejects a sparse result',
@@ -1296,6 +1645,62 @@ $deviations = array_merge(
 			$resolved = \SpacePress\JsIntl::construct( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->resolvedOptions()->p['locale'];
 			return array( $filtered, $dedup, $resolved );
 		}, array( array( 'fr' ), array( 'he-IL' ), 'fr' ) ),
+		array( 'Intl accepts array-like locale lists and converts object entries', function () {
+			$locales = new JsObject( array( 'length' => 3, 1 => new JsObject( array( 'toString' => static fn () => 'FR' ) ), 2 => 'fr' ) );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'fr' ) ),
+		array( 'Intl skips gaps in sparse locale lists and observes additions during conversion', function () {
+			$locales       = new JsObject( array( 'length' => 1000000000000, 900000000000 => 'fr', '02' => 'en', 1000000000000 => null ) );
+			$locales->p[1] = new JsObject( array( 'toString' => static function () use ( $locales ) {
+				$locales->p[2] = 'nl';
+				return 'de';
+			} ) );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'de', 'nl', 'fr' ) ),
+		array( 'Intl reads options after converting the locale list', function () {
+			$options = new JsObject( array( 'useGrouping' => false ) );
+			$tag     = new JsObject( array( 'toString' => static function () use ( $options ) {
+				$options->p['useGrouping'] = 'always';
+				return 'en';
+			} ) );
+			return \SpacePress\JsIntl::construct( 'NumberFormat', new JsArray( array( $tag ) ), $options )->format( 12345 );
+		}, '12,345' ),
+		array( 'Intl reads sparse arguments beyond array-index range', function () {
+			$locales = Js::arguments( array( 'fr' ) );
+			Js::dynamicSet( $locales, 'length', 4294967297 );
+			Js::dynamicSet( $locales, 4294967296, 'de' );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'fr', 'de' ) ),
+		array( 'Intl BigInt respects locale grouping thresholds', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'es-ES' )->format( \SpacePress\JsBigInt::of( '1234' ) ), '1234' ),
+		array( 'Intl uses the numbering system digits for exact BigInts and parts', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-u-nu-hanidec' );
+			$parts     = $formatter->formatToParts( 1234 )->a;
+			return array( $formatter->format( \SpacePress\JsBigInt::of( '12345678901234567890' ) ), array_map( static fn ( $part ) => $part->p['type'], $parts ) );
+		}, array( '一二,三四五,六七八,九〇一,二三四,五六七,八九〇', array( 'integer', 'group', 'integer' ) ) ),
+		array( 'Intl rejects explicit null in locale lists', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( null ) ) ), array( '$err' => 'TypeError' ) ),
+		array( 'Intl NumberFormat rejects null notation', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'notation' => null ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat rejects an invalid unit display with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'unitDisplay' => null ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat min2 grouping applies to numbers and BigInts', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'useGrouping' => 'min2' ) ) );
+			return array( $formatter->resolvedOptions()->p['useGrouping'], $formatter->format( 1234 ), $formatter->format( \SpacePress\JsBigInt::of( '12345' ) ) );
+		}, array( 'min2', '1234', '12,345' ) ),
+		array( 'Intl NumberFormat honors high and explicit null fraction-digit limits', function () {
+			$high  = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'minimumFractionDigits' => 21 ) ) );
+			$whole = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'maximumFractionDigits' => null ) ) );
+			return array( $high->format( 1.25 ), $whole->format( 1.25 ) );
+		}, array( '1.25' . str_repeat( '0', 19 ), '1' ) ),
+		array( 'Intl NumberFormat derives precision from the style before applying notation', function () {
+			$decimal = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'scientific' ) ) );
+			$percent = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'engineering', 'style' => 'percent' ) ) );
+			$compact = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'compact' ) ) )->resolvedOptions()->p;
+			return array( $decimal->format( 12345 ), $percent->format( 12345 ), $compact['maximumFractionDigits'], $compact['maximumSignificantDigits'] ?? null );
+		}, array( '1.235E4', '1E6%', 0, 2 ) ),
+		array( 'Intl NumberFormat falls back for unsupported numbering systems', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US-u-nu-unknown' );
+			$resolved  = $formatter->resolvedOptions()->p;
+			return array( $resolved['locale'], $resolved['numberingSystem'], $formatter->format( 0 ) );
+		}, array( 'en-US', 'latn', '0' ) ),
 		array( 'Intl rejects duplicate region subtags in locale tags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-US-GB' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl rejects incomplete Unicode extension subtags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-u' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat.formatToParts, calendar, numberingSystem override, PluralRules digits, Collator search, unit/compact, NumberFormat.formatToParts, call_method null, and BigInt precision work', function () {

@@ -485,8 +485,14 @@ export function decodeHtmlEntities(input: string): string {
 
 const ROLE_ORDER = ["guest", "subscriber", "author", "editor", "admin"];
 
+export function postStatusLabel(value: string): string {
+  return value === "pending" ? "Pending review" : label(value);
+}
+
 export function allowed(rule: unknown, role: string): boolean {
   if (rule === false) return false;
+  // A collection-specific grant is checked by the client, never inferred from role rank.
+  if (rule === "contributor") return role === "editor" || role === "admin";
   return (
     typeof rule !== "string" ||
     !ROLE_ORDER.includes(rule) ||

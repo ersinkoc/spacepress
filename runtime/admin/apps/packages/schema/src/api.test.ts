@@ -1,5 +1,5 @@
 import apiFetch from '@wordpress/api-fetch';
-import { resetSchemaCache, schema } from './api';
+import { getAdminClient, nativeEditor, resetSchemaCache, schema } from './api';
 
 jest.mock('@wordpress/api-fetch', () => jest.fn());
 
@@ -126,4 +126,35 @@ test('resetSchemaCache() bypasses the initial page-load inline schema and fetche
 
 	expect(mockedApiFetch).toHaveBeenCalledTimes(1);
 	expect(Object.keys(refreshed.collections)).toEqual(['articles', 'notes']);
+});
+
+test('a scoped grant opens Gutenberg for new articles and the writer’s drafts only', async () => {
+	window.spAdmin = {
+		native: { articles: { path: '/wp/v2/sp_articles', postType: 'sp_articles' } },
+		readable: ['articles'],
+		role: 'subscriber',
+		contributions: { articles: 42 },
+		schema: {
+			...describedPayload,
+			kinds: {
+				articles: {
+					...describedPayload.kinds.articles,
+					content: 'body',
+					access: { read: 'anyone', create: 'contributor', update: 'contributor' },
+					columns: {
+						...describedPayload.kinds.articles.columns,
+						body: { type: 'richText' },
+					},
+				},
+			},
+		},
+	};
+	const { articles } = (await schema()).collections;
+	expect(getAdminClient().canCreate(articles)).toBe(true);
+	expect(nativeEditor(articles, null, true)).toBe(true);
+	const draft = { title: 'Start here', body: 'Hello', author: 42, status: 'draft' };
+	expect(nativeEditor(articles, draft, true)).toBe(true);
+	expect(nativeEditor(articles, { ...draft, author: 43 }, true)).toBe(false);
+	expect(nativeEditor(articles, { ...draft, status: 'published' }, true)).toBe(false);
+	expect(nativeEditor(articles, { title: 'Start here', body: 'Hello' }, true)).toBe(false);
 });

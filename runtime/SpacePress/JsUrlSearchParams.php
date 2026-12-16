@@ -17,24 +17,59 @@ final class JsUrlSearchParams implements \Stringable {
 
 	/** `new URLSearchParams(init?)`: a string, a sequence of [name, value] pairs, or a record. */
 	public static function construct( mixed $init = JsUndefined::Value ): self {
-		if ( JsUndefined::Value === $init ) {
+		if ( null === $init || JsUndefined::Value === $init ) {
 			return new self( new WhatwgParams() ); }
 		if ( $init instanceof self ) {
 			return new self( new WhatwgParams( (string) $init->params ) ); }
-		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments || $init instanceof JsIterator ) {
-			$pairs = array();
-			foreach ( Js::dynamicIterator( $init ) as $pair ) {
-				$items = iterator_to_array( Js::dynamicIterator( $pair ), false );
-				if ( count( $items ) !== 2 ) {
-					throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' ); }
-				$pairs[] = array( Js::str( $items[0] ), Js::str( $items[1] ) );
+		$outer = $init instanceof JsObject && ( $init->symbols || $init->class ) ? JsIter::try_open_custom( $init ) : null;
+		if ( null !== $outer || $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
+			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray ) {
+			$outer ??= JsIter::open( $init );
+			$inner   = null;
+			$params  = new WhatwgParams();
+			try {
+				while ( $outer->step() ) {
+					$pair = $outer->value;
+					// Key conversion can change the value before it is read.
+					if ( $pair instanceof JsArray ) {
+						if ( 2 === count( $pair->a ) ) {
+							$name = Js::str( $pair->a[0] );
+							$params->append( $name, Js::str( array_key_exists( 1, $pair->a ) ? $pair->a[1] : JsUndefined::Value ) );
+							continue;
+						}
+					} elseif ( is_object( $pair ) ) {
+						$inner  = JsIter::open( $pair );
+						$length = 0;
+						while ( $inner->step() ) {
+							$value = Js::str( $inner->value );
+							if ( 1 === ++$length ) {
+								$name = $value; }
+						}
+						if ( 2 === $length ) {
+							$params->append( $name, $value );
+							continue;
+						}
+					}
+					throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' );
+				}
+			} catch ( JsError $error ) {
+				$inner?->abrupt();
+				$outer->abrupt();
+				throw $error;
 			}
-			return new self( new WhatwgParams( $pairs ) );
+			return new self( $params );
 		}
 		if ( $init instanceof JsObject ) {
-			$params = new WhatwgParams();
-			foreach ( $init->p as $name => $value ) {
-				$params->append( (string) $name, Js::str( $value ) ); }
+			$params     = new WhatwgParams();
+			$symbol_ids = array_keys( $init->symbols );
+			foreach ( Js::ownKeys( $init->p ) as $name ) {
+				if ( array_key_exists( $name, $init->p ) ) {
+					$params->append( (string) $name, Js::str( $init->p[ $name ] ) ); }
+			}
+			foreach ( $symbol_ids as $id ) {
+				if ( $init->symbols[ $id ][2] ?? false ) {
+					throw new JsError( 'Cannot convert a Symbol value to a string', 'TypeError' ); }
+			}
 			return new self( $params );
 		}
 		return new self( new WhatwgParams( Js::str( $init ) ) );

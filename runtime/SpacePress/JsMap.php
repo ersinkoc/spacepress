@@ -26,12 +26,15 @@ final class JsMap {
 			is_int( $key ) => 'd' . $key,
 			is_float( $key ) => is_nan( $key ) ? 'N' : ( 0.0 === $key ? 'd0' : ( floor( $key ) === $key && abs( $key ) < 9.2e18 ? 'd' . (int) $key : 'd' . sprintf( '%.17g', $key ) ) ),
 			is_string( $key ) => 's' . $key,
+			$key instanceof JsBigInt => 'b' . (string) $key,
 			is_object( $key ) => 'o' . spl_object_id( $key ),
 			default => throw new JsError( 'Unsupported Map key', 'TypeError' ),
 		};
 	}
 
 	public static function normalize( mixed $key ): mixed {
+		if ( is_int( $key ) ) {
+			return Js::n( $key ); }
 		return is_float( $key ) && 0.0 === $key ? 0 : $key;
 	}
 

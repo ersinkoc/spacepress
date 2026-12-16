@@ -16,6 +16,30 @@ const caught = (run) => {
   }
 };
 
+class FormatInput {
+  constructor(history, withDir) { this.history = history; this.withDir = withDir; }
+  get dir() { this.history.push("dir"); return this.withDir ? "/d" : ""; }
+  get root() { this.history.push("root"); return "/"; }
+  get base() { this.history.push("base"); return "file"; }
+}
+
+class FormatName {
+  constructor(history) { this.history = history; }
+  get name() { return { toString: () => { this.history.push("name"); return "file"; } }; }
+  get ext() { this.history.push("ext"); return [".php"]; }
+}
+
+export function nodePathFormatAccessors() {
+  const withDirectory = [];
+  const withoutDirectory = [];
+  const nameOrder = [];
+  return [
+    path.format(new FormatInput(withDirectory, true)), withDirectory,
+    path.format(new FormatInput(withoutDirectory, false)), withoutDirectory,
+    path.format(new FormatName(nameOrder)), nameOrder,
+  ];
+}
+
 export function nodePath() {
   return [
     pathConstants, path === posix, path.posix.join("a", "b"), path["sep"],
@@ -38,6 +62,64 @@ export function nodePath() {
     caught(() => path.join("a", 1)), caught(() => path.basename("a", null)),
     caught(() => path.resolve(1, "/a")), caught(() => path.parse(null)),
   ];
+}
+
+class QueryOptions {
+  constructor() { this.calls = []; }
+  get maxKeys() { this.calls.push("max"); return 1; }
+  get decodeURIComponent() { this.calls.push("decode"); return value => value; }
+  get encodeURIComponent() { this.calls.push("encode"); return value => value; }
+}
+
+class ChangingCodec {
+  constructor() { this.read = false; }
+  get encodeURIComponent() {
+    if (this.read) return null;
+    this.read = true;
+    return value => value;
+  }
+  get decodeURIComponent() { return this.encodeURIComponent; }
+}
+
+export function nodeQueryStringOptions() {
+  const options = new QueryOptions();
+  return [
+    parse("a=b&c=d", "&", "=", options), stringify({ a: 1 }, "&", "=", options), options.calls,
+    parse("a=+", "&", "=", new ChangingCodec()),
+    caught(() => stringify({ a: 1 }, "&", "=", new ChangingCodec())),
+  ];
+}
+
+export function nodeQueryStringCustomDecode() {
+  const calls = [];
+  const result = parse("a=+&b&c=%GG&&=d&d=", "&", "=", {
+    decodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
+  });
+  return [
+    result, calls,
+    parse("a=+%zz", "&", "=", { decodeURIComponent: unescape }),
+    parse("%41%41=é%zz"),
+    caught(() => parse("a=3&a=4", "&", "=", { decodeURIComponent: v => v === "3" ? null : v })),
+  ];
+}
+
+export function nodeQueryStringCustomEncode() {
+  const calls = [];
+  const result = stringify({ a: [], key: [1, {}, null, true], c: "x" }, "&", "=", {
+    encodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
+  });
+  const values = ["one", "two"];
+  const live = stringify({ key: values }, "&", "=", {
+    encodeURIComponent(value) {
+      if (value === "one") { values[1] = "changed"; values.push("extra"); }
+      return value;
+    },
+  });
+  return [result, calls, live];
+}
+
+export function nodeQueryStringUnescapeFallback() {
+  return ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true));
 }
 
 export function nodeQueryString() {
@@ -71,6 +153,7 @@ export function nodeStringDecoder() {
     new StringDecoder("binary").end(Buffer.from([255, 233])), new StringDecoder("hex").end(Buffer.from([97, 255])),
     new StringDecoder().end(new Uint8Array([0x61])), caught(() => decoder.write(null)),
     caught(() => decoder.end(null)), caught(() => new StringDecoder("bad")),
+    caught(() => new StringDecoder(false)), caught(() => new StringDecoder(0)),
   ];
 }
 
@@ -144,7 +227,7 @@ export function nodeEvents() {
   const first = (n) => result.push(`first:${n}`);
   const single = (n) => result.push(`once:${n}`);
   const chain = counter.setMaxListeners(4).on("count", listener).once("count", single).prependListener("count", first);
-  const before = [counter.listeners("count").length, counter.listeners("count")[2] === single, counter.listenerCount("count")];
+  const before = [counter.listeners("count").length, counter.listeners("count")[2] === single, counter.listenerCount("count"), counter.listenerCount("count", null)];
   counter.increment();
   counter.removeListener("count", first);
   counter.increment();
@@ -163,10 +246,44 @@ export function nodeEvents() {
   return [
     EventEmitter === NamedEmitter, EventEmitter.EventEmitter === NamedEmitter, EventEmitter.once === once, eventClassIdentity(),
     EventEmitter.defaultMaxListeners, counter.getMaxListeners(), chain === counter,
+    caught(() => counter.setMaxListeners("4")), caught(() => counter.setMaxListeners(-1)),
     counter.on === counter.addListener, counter.off === counter.removeListener,
     counter instanceof EventEmitter, counter instanceof Counter, new DefaultCounter().value, before, result, empty,
     events, leftover, counter.eventNames(), propagated, caught(() => counter.emit("error", "bad")),
   ];
+}
+
+export function nodeEventRegistrationName() {
+  const emitter = new EventEmitter();
+  const names = [];
+  emitter.on("newListener", name => names.push([typeof name, name]));
+  const removed = [];
+  const listener = () => {};
+  emitter.on("removeListener", name => removed.push([typeof name, name]));
+  emitter.on("1", listener);
+  emitter.off(1, listener);
+  emitter.once(2, listener);
+  emitter.emit("2");
+  emitter.on(3, listener);
+  once(emitter, 3);
+  emitter.emit(3);
+  emitter.on("label", () => {});
+  emitter.on(4, listener);
+  emitter.removeAllListeners(4);
+  return [names, removed, emitter.eventNames(), emitter.listenerCount("3")];
+}
+
+export function nodeEventRemovalSnapshot() {
+  const emitter = new EventEmitter();
+  const removed = [];
+  const listener = () => {};
+  emitter.on("x", listener);
+  emitter.on("removeListener", name => {
+    removed.push(name);
+    if (name === "x") emitter.on("z", listener);
+  });
+  emitter.removeAllListeners();
+  return [removed, emitter.eventNames()];
 }
 
 export async function nodeEventsAsync() {
@@ -180,5 +297,100 @@ export async function nodeEventsAsync() {
   try { await failed; } catch (error) { message = error.message; }
   const pendingError = once(emitter, "error");
   emitter.emit("error", "caught");
-  return [resolved, message, await pendingError, emitter.eventNames()];
+  const failedSetup = new EventEmitter();
+  failedSetup.on("newListener", name => {
+    if (name === "error") throw new Error("registration");
+  });
+  let registration;
+  let mode = "synchronous";
+  try {
+    const rejectedRegistration = once(failedSetup, "data");
+    mode = "promise";
+    await rejectedRegistration;
+  } catch (error) {
+    registration = [mode, error.message, failedSetup.listenerCount("data")];
+  }
+  return [resolved, message, await pendingError, emitter.eventNames(), registration];
+}
+
+export function utilFormatCssModifier() {
+  return [
+    format("%c%s", "color:red", "hello"),
+    format("%s %c %%", "hello"),
+    format("%c alone"),
+    format("%cx", {}, "tail"),
+    format("%%c", "blue"),
+  ];
+}
+
+class UtilityComparisonError extends Error {}
+
+class ObservedError extends Error {
+  reads = [];
+  get message() { this.reads.push("message"); return ""; }
+  get name() { this.reads.push("name"); return "Error"; }
+  get cause() { this.reads.push("cause"); return undefined; }
+  get errors() { this.reads.push("errors"); return []; }
+}
+
+export function utilDeepEqualErrorFields() {
+  const observed = new ObservedError();
+  const explicit = new ObservedError(undefined, { cause: undefined });
+  const withCause = new UtilityComparisonError("message", { cause: { code: 1 } });
+  const matching = new UtilityComparisonError("message", { cause: { code: 1 } });
+  withCause.stack = "one";
+  matching.stack = "two";
+  return [
+    isDeepStrictEqual(observed, explicit), observed.reads, explicit.reads,
+    isDeepStrictEqual(new UtilityComparisonError("first"), new UtilityComparisonError("second")),
+    isDeepStrictEqual(new UtilityComparisonError(), new UtilityComparisonError("")),
+    isDeepStrictEqual(new UtilityComparisonError("message"), new UtilityComparisonError("message", { cause: undefined })),
+    isDeepStrictEqual(withCause, matching),
+    isDeepStrictEqual(withCause, new UtilityComparisonError("message", { cause: { code: 2 } })),
+  ];
+}
+
+export function utilDeepEqualUrlValues() {
+  const left = new URL("https://example.test/a");
+  const right = new URL("HTTPS://EXAMPLE.TEST:443/a");
+  const normalized = isDeepStrictEqual({ url: left }, { url: right });
+  right.searchParams.set("x", "1");
+  const changed = isDeepStrictEqual(left, right);
+  left.search = "x=1";
+  return [normalized, changed, isDeepStrictEqual(left, right), isDeepStrictEqual(left, right.href)];
+}
+
+export function utilInspectHiddenSymbolKeys() {
+  const hidden = {};
+  const visible = { [Symbol("shown")]: 2 };
+  Object.defineProperty(hidden, Symbol("flag"), { value: 1 });
+  return [
+    inspect(hidden),
+    inspect(visible),
+    inspect(hidden, { showHidden: true }),
+    format("%o", hidden),
+    inspect({ x: hidden }, { depth: 0 }),
+    inspect({ x: hidden }, { depth: 0, showHidden: true }),
+  ];
+}
+
+export function utilInspectArrayBufferContents() {
+  const bytes = new Uint8Array([0, 31, 255]).buffer;
+  return [
+    inspect(bytes),
+    inspect(new ArrayBuffer(0)),
+    inspect({ bytes }, { depth: 0 }),
+    inspect(new ArrayBuffer(7)),
+    inspect(new ArrayBuffer(101)),
+    inspect(bytes, { maxArrayLength: 2 }),
+    inspect([1, 2, 3], { maxArrayLength: 1e19 }),
+    inspect(bytes, { maxArrayLength: 1e19 }),
+    caught(() => inspect(bytes, { maxArrayLength: -1 })),
+    inspect({ bytes }, { maxArrayLength: 0 }),
+    inspect(Buffer.from([4, 5, 6, 7]).subarray(1, 3)),
+    inspect([1, 2, 3], { maxArrayLength: 1 }),
+    inspect(new Uint8Array([0, 1]), { maxArrayLength: 0 }),
+    inspect(new Map([[1, 2], [3, 4]]), { maxArrayLength: 1 }),
+    inspect(new Set([1, 2, 3]), { maxArrayLength: 1 }),
+  ];
 }

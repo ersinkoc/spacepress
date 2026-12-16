@@ -226,7 +226,7 @@ async function resolveTemplatePosts( routeCanvas: RouteCanvas ) {
 			} ),
 		] );
 
-		if ( ! theme.is_block_theme || ! canManageSite ) {
+		if ( ! theme?.is_block_theme || ! canManageSite ) {
 			return null;
 		}
 		/* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
@@ -241,7 +241,7 @@ async function resolveTemplatePosts( routeCanvas: RouteCanvas ) {
 		// PostCanvas — only the theme check is needed as a gate.
 		/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 		const theme = await resolveSelect( coreStore ).getCurrentTheme();
-		if ( ! theme.is_block_theme ) {
+		if ( ! theme?.is_block_theme ) {
 			return null;
 		}
 		/* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
@@ -280,8 +280,8 @@ export async function canvasLoader(
 	// Core-data parses and caches a post's blocks when resolving its record.
 	// Register editor blocks before that first parse, including on direct loads.
 	try {
-		const { loadEditorAssets } = await import( '@spacepress-admin/lazy-editor' );
-		await loadEditorAssets();
+		const { editorPost, loadEditorAssets } = await import( '@spacepress-admin/lazy-editor' );
+		await loadEditorAssets( 'postType' in routeCanvas ? editorPost( routeCanvas.postType, routeCanvas.postId ) : undefined );
 	} catch ( cause ) {
 		throw new EditorAssetError( 'Could not load editor assets', { cause } );
 	}

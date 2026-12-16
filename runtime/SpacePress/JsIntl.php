@@ -888,9 +888,9 @@ final class JsIntl {
 		return $instance;
 	}
 
-	private static function number_string_option( array $opts, string $name, array $allowed, ?string $default ): ?string {
+	private static function number_string_option( array $opts, string $name, array $allowed, ?string $fallback ): ?string {
 		if ( ! array_key_exists( $name, $opts ) || JsUndefined::Value === $opts[ $name ] ) {
-			return $default;
+			return $fallback;
 		}
 		$value = Js::str( $opts[ $name ] );
 		if ( $allowed && ! in_array( $value, $allowed, true ) ) {
@@ -2359,8 +2359,10 @@ final class JsIntl {
 			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
 		}
 		static $systems = null;
+
 		$systems ??= \ResourceBundle::create( 'numberingSystems', 'ICUDATA', false )?->get( 'numberingSystems' );
-		$system    = $systems?->get( $numbering );
+
+		$system = $systems?->get( $numbering );
 		if ( ! $system instanceof \ResourceBundle || 0 !== $system->get( 'algorithmic' ) || 10 !== $system->get( 'radix' ) ) {
 			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
 		}

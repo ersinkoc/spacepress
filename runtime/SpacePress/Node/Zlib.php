@@ -62,6 +62,28 @@ final class Zlib {
 					'Z_DEFAULT_LEVEL'       => -1,
 				)
 			),
+			'codes'     => new JsObject(
+				array(
+					'Z_OK'            => 0,
+					'Z_STREAM_END'    => 1,
+					'Z_NEED_DICT'     => 2,
+					'Z_ERRNO'         => -1,
+					'Z_STREAM_ERROR'  => -2,
+					'Z_DATA_ERROR'    => -3,
+					'Z_MEM_ERROR'     => -4,
+					'Z_BUF_ERROR'     => -5,
+					'Z_VERSION_ERROR' => -6,
+					0                 => 'Z_OK',
+					1                 => 'Z_STREAM_END',
+					2                 => 'Z_NEED_DICT',
+					-1                => 'Z_ERRNO',
+					-2                => 'Z_STREAM_ERROR',
+					-3                => 'Z_DATA_ERROR',
+					-4                => 'Z_MEM_ERROR',
+					-5                => 'Z_BUF_ERROR',
+					-6                => 'Z_VERSION_ERROR',
+				)
+			),
 		);
 		foreach ( array( 'gzip', 'gunzip', 'deflate', 'inflate', 'deflateRaw', 'inflateRaw', 'unzip' ) as $mode ) {
 			$exports[ $mode . 'Sync' ] = static fn ( mixed $input = JsUndefined::Value, mixed $options = JsUndefined::Value ): JsTypedArray

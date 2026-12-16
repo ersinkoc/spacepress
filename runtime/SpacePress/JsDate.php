@@ -177,6 +177,10 @@ final class JsDate {
 		} catch ( \Throwable ) {
 			return NAN;
 		}
+		$issues = \DateTimeImmutable::getLastErrors();
+		if ( false !== $issues && in_array( 'Double timezone specification', $issues['warnings'], true ) ) {
+			return NAN;
+		}
 		$sec = $dt->getTimestamp();
 		$ms  = (int) floor( (int) $dt->format( 'u' ) / 1000 );
 		return self::time_clip( (float) ( $sec * 1000 + $ms ) );

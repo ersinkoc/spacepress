@@ -323,7 +323,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("JSON", &["parse"], overload("text: string, reviver?: null|undefined", arity(1, 2), arity(1, 2), arity(1, 2))),
     ("console", &["log", "info", "warn", "error", "debug"], overload("...values: unknown[]", None, arity(0, VARIADIC), arity(0, VARIADIC))),
     ("string", &["toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd", "toString"], overload("no arguments", arity(0, 0), arity(0, 0), arity(0, 0))),
-    ("string", &["includes", "startsWith", "endsWith"], overload("search: string; runtime: search, position?: number", arity(1, 1), arity(1, 1), arity(0, 2))),
+    ("string", &["includes", "startsWith", "endsWith"], overload("search: string, position?: number", arity(1, 2), arity(1, 2), arity(0, 2))),
     ("string", &["slice"], overload("start?: number, end?: number", arity(0, 2), arity(0, 2), arity(0, 2))),
     ("string", &["split"], overload("separator: string, limit?: number", arity(1, 2), arity(0, 2), arity(0, 2))),
     ("string", &["repeat"], overload("count: number", arity(1, 1), arity(1, 1), arity(0, 1))),
@@ -636,11 +636,7 @@ pub fn check(surface: &str, name: &str, count: usize, phase: Phase, span: Span) 
     if accepted.is_some_and(|a| (a.min..=a.max).contains(&count)) {
         return Ok(());
     }
-    let message = if surface == "string" && matches!(name, "includes" | "startsWith" | "endsWith") && count > 1 {
-        format!("`{name}()` with a position isn't supported")
-    } else {
-        format!("unsupported overload of `{surface}.{name}` ({count} arguments)")
-    };
+    let message = format!("unsupported overload of `{surface}.{name}` ({count} arguments)");
     Err(Diag::new(span, message).help(format!("accepted contract: {}", c.overload)))
 }
 

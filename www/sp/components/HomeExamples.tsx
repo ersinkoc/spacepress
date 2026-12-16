@@ -150,7 +150,7 @@ import { f, mutation, table } from "spacepress";
 export const rsvps = table({
   email: f.email().max(191),
   seats: f.integer().min(1).max(5),
-});
+}, { access: { read: "editor" } });
 
 export const reserve = mutation(
   { access: "anyone", rateLimit: "30/min", input: { email: rsvps.email, seats: rsvps.seats } },

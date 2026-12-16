@@ -58,6 +58,14 @@ final class JsPromise {
 		return array( $resolve, $reject );
 	}
 
+	/** Plain arrays and objects without a then property need no thenable lookup. */
+	public static function may_adopt_thenable( mixed $value ): bool {
+		if ( $value instanceof JsObject ) {
+			return null !== $value->class || isset( $value->p['then'] ) || isset( $value->hidden['then'] ); }
+		return ( $value instanceof JsArray || $value instanceof JsArguments ) && isset( $value->p['then'] )
+			|| $value instanceof JsClass;
+	}
+
 	/** Promise Resolve Functions step 7-16: self-resolution, thenable adoption, or fulfilment. */
 	public function resolve( mixed $value ): void {
 		if ( self::PENDING !== $this->state ) {
@@ -76,9 +84,9 @@ final class JsPromise {
 			);
 			return;
 		}
-		if ( $value instanceof JsObject || $value instanceof JsArray || $value instanceof \Closure ) {
+		if ( is_object( $value ) && self::may_adopt_thenable( $value ) ) {
 			try {
-				$then = $value instanceof \Closure ? JsUndefined::Value : Js::dynamicGet( $value, 'then' );
+				$then = Js::dynamicGet( $value, 'then' );
 			} catch ( JsError $error ) {
 				$this->reject( Js::thrownValue( $error ) );
 				return;
@@ -251,81 +259,65 @@ final class JsPromise {
 
 	/** PerformPromiseAll / AllSettled / Any. Each element goes through Promise.resolve, then `then`. */
 	private static function combine( string $method, mixed $iterable ): self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP parameter name.
-		$result = new self();
-		try {
-			$items = Js::dynamicIterable( $iterable )->a;
-		} catch ( JsError $error ) {
-			$result->reject( Js::thrownValue( $error ) );
-			return $result;
-		}
+		$result    = new self();
 		$values    = array();
 		$remaining = 1;
 		$finish    = static function () use ( &$values, &$remaining, $result, $method ): void {
 			if ( 0 !== --$remaining ) {
 				return; }
-			ksort( $values );
 			if ( 'any' === $method ) {
 				$error         = new JsError( 'All promises were rejected', 'AggregateError' );
-				$error->errors = new JsArray( array_values( $values ) );
+				$error->errors = new JsArray( $values );
 				$result->reject( $error );
 				return;
 			}
-			$result->resolve( new JsArray( array_values( $values ) ) );
+			$result->resolve( new JsArray( $values ) );
 		};
-		foreach ( $items as $index => $item ) {
-			++$remaining;
-			$values[ $index ] = JsUndefined::Value;
-			// A fresh flag per element: a by-reference capture would otherwise be shared by the loop.
-			unset( $called );
-			$called       = false;
-			$on_fulfilled = static function ( $value ) use ( &$values, &$called, $index, $method, $finish, $result ) {
-				if ( $called ) {
-					return JsUndefined::Value; }
-				$called = true;
-				if ( 'any' === $method ) {
-					$result->resolve( $value );
-					return JsUndefined::Value; }
-				$values[ $index ] = 'allSettled' === $method ? new JsObject(
-					array(
-						'status' => 'fulfilled',
-						'value'  => $value,
-					)
-				) : $value;
-				$finish();
-				return JsUndefined::Value;
-			};
-			$on_rejected  = static function ( $reason ) use ( &$values, &$called, $index, $method, $finish, $result ) {
-				if ( $called ) {
-					return JsUndefined::Value; }
-				$called = true;
-				if ( 'all' === $method ) {
-					$result->reject( $reason );
-					return JsUndefined::Value; }
-				$values[ $index ] = 'allSettled' === $method ? new JsObject(
-					array(
-						'status' => 'rejected',
-						'reason' => $reason,
-					)
-				) : $reason;
-				$finish();
-				return JsUndefined::Value;
-			};
-			self::from( $item )->then( $on_fulfilled, $on_rejected );
+		$resolve   = 'any' === $method ? $result->resolvingFunctions()[0] : null;
+		$reject    = 'all' === $method ? $result->reject( ... ) : null;
+		try {
+			// Read live: a then getter can mutate the source before the next iteration.
+			foreach ( Js::dynamicIterator( $iterable ) as $item ) {
+				++$remaining;
+				$index    = count( $values );
+				$values[] = JsUndefined::Value;
+				// from() gives a native promise, so exactly one reaction runs, once.
+				$on_fulfilled = $resolve ?? static function ( $value ) use ( &$values, $index, $method, $finish ): void {
+					$values[ $index ] = 'allSettled' === $method ? new JsObject(
+						array(
+							'status' => 'fulfilled',
+							'value'  => $value,
+						)
+					) : $value;
+					$finish();
+				};
+				$on_rejected  = $reject ?? static function ( $reason ) use ( &$values, $index, $method, $finish ): void {
+					$values[ $index ] = 'allSettled' === $method ? new JsObject(
+						array(
+							'status' => 'rejected',
+							'reason' => $reason,
+						)
+					) : $reason;
+					$finish();
+				};
+				self::from( $item )->then( $on_fulfilled, $on_rejected, false );
+			}
+		} catch ( JsError $error ) {
+			$result->reject( Js::thrownValue( $error ) );
+			return $result;
 		}
 		$finish();
 		return $result;
 	}
 
 	private static function race( mixed $iterable ): self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Preserve the existing PHP parameter name.
-		$result = new self();
+		$result             = new self();
+		[$resolve, $reject] = $result->resolvingFunctions();
 		try {
-			$items = Js::dynamicIterable( $iterable )->a;
+			foreach ( Js::dynamicIterator( $iterable ) as $item ) {
+				self::from( $item )->then( $resolve, $reject, false ); }
 		} catch ( JsError $error ) {
 			$result->reject( Js::thrownValue( $error ) );
-			return $result;
-		}
-		foreach ( $items as $item ) {
-			self::from( $item )->then( static fn ( $v ) => $result->resolve( $v ), static fn ( $r ) => $result->reject( $r ) );
 		}
 		return $result;
 	}

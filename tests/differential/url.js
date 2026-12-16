@@ -13,6 +13,14 @@ export function parseAll(cases) {
 export function searchParams() {
   const p = new URLSearchParams("?a=1&b=2&a=3&c=%20x+y&d");
   const fromPairs = new URLSearchParams([["x", "1"], ["y", "a b"], ["x", "&"]]);
+  // Converting the key can change the next value before the constructor reads it.
+  const pair = ["key", "old"];
+  pair[0] = { toString() { pair[1] = null; return "array"; } };
+  function* entries(state) {
+    yield { toString() { state.value = "new"; return "generator"; } };
+    yield state.value;
+  }
+  const livePairs = new URLSearchParams([pair, entries({ value: "old" })]);
   const fromRecord = new URLSearchParams({ "response-content-disposition": 'attachment; filename="a b.txt"', n: 1 });
   const seen = [];
   p.forEach((value, name) => { seen.push(name + "=" + value); });
@@ -39,7 +47,7 @@ export function searchParams() {
   const tilde = new URL("http://h/a~b?c~d#e~f");
   tilde.searchParams.append("x", "~");
   return [p.get("a"), p.get("missing"), p.getAll("a"), p.has("c"), p.has("a", "z"), p.size, seen, before, p.toString(), [...p.keys()], [...fromPairs], fromPairs.toString(), fromRecord.toString(), url.href, url.search, String(url), JSON.stringify({ url }), relative.href, URL.canParse("nope"), URL.canParse("/x", "http://h"),
-    URL.canParse("https://aהb.test/q"), URL.canParse("https://a%D7%94b.test/q"), String(encoded), new URLSearchParams("x=%zz").get("x"), String(new URLSearchParams(encoded)), tilde.href, live];
+    URL.canParse("https://aהb.test/q"), URL.canParse("https://a%D7%94b.test/q"), String(encoded), new URLSearchParams("x=%zz").get("x"), String(new URLSearchParams(encoded)), tilde.href, live, String(livePairs)];
 }
 
 export function invalid() {
@@ -48,5 +56,14 @@ export function invalid() {
   for (const attempt of attempts) {
     try { attempt(); errors.push("parsed"); } catch (e) { errors.push(e.name); }
   }
+  function* pair(log) {
+    try { yield { toString() { throw new RangeError("key"); } }; }
+    finally { log.push("inner"); }
+  }
+  function* pairs(log) {
+    try { yield pair(log); }
+    finally { log.push("outer"); throw new TypeError("close"); }
+  }
+  try { new URLSearchParams(pairs(errors)); } catch (e) { errors.push(e.name); }
   return errors;
 }

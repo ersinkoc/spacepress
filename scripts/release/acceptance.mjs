@@ -18,7 +18,7 @@ const exec = promisify(execFile);
 const repo = fileURLToPath(root);
 const compiler = process.env.SP_SETUP_BINARY;
 const work = process.env.SP_SETUP_EVIDENCE;
-if (!compiler || !work || !resolve(work).startsWith('/tmp/spacepress-framework-setup-')) throw new Error('Set SP_SETUP_BINARY to your real built compiler and SP_SETUP_EVIDENCE to a NEW /tmp/spacepress-framework-setup-* directory.');
+if (!compiler || !work || !resolve(work).startsWith('/tmp/spacepress-setup-')) throw new Error('Set SP_SETUP_BINARY to your real built compiler and SP_SETUP_EVIDENCE to a NEW /tmp/spacepress-setup-* directory.');
 await mkdir(work, { mode: 0o700 }); // Exclusive ownership, never adopt a pre-existing test directory.
 const release = join(work, 'release');
 const cache = join(work, 'cache');

@@ -202,6 +202,21 @@
     "fold": true
   },
   {
+    "name": "positionedSearch",
+    "expression": "['😀x'.includes('x', 1), '😀x'.includes('😀', 1), '😀x'.startsWith('x', 1), 'a😀'.endsWith('a', 2), 'a😀'.includes('', 2), 'abc'.startsWith('b', 1.8), 'abc'.endsWith('bc', Infinity), 'ab'.endsWith('b', undefined), 'ab'.endsWith('b', null), 'ab'.endsWith('b', NaN), 'ab'.startsWith('a', -1)]",
+    "fold": true
+  },
+  {
+    "name": "globalStickyReplace",
+    "expression": "['ba'.replace(/a/gy, 'X'), 'aaba'.replaceAll(/a/gy, 'X'), 'aa'.replace(/^a/gy, 'X'), 'ba'.replace(/a*/gy, 'X')]",
+    "fold": true
+  },
+  {
+    "name": "emptyRepeat",
+    "expression": "[''.repeat(1e19), ''.repeat(1e300), ''.repeat(-0.5), 'x'.repeat(2.9)]",
+    "fold": true
+  },
+  {
     "name": "stringNumericCoercion",
     "expression": "['abcd'.substring(1, null), 'abcd'.substring(undefined, 2), 'ab'.repeat(undefined), 'ab'.charAt(undefined), 'ab'.padStart(null), 'ab'.at(null)]",
     "fold": false

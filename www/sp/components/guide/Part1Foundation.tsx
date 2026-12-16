@@ -1,6 +1,6 @@
 import { Link } from "spacepress/app";
-import { HeadingAnchor } from "../HeadingAnchor";
 import { Code, ProjectExplorer, Sandbox } from "../Code";
+import { HandbookChapter } from "./HandbookChapter";
 
 const COMPILER_SANDBOX = `import { collection, defineConfig, f, table } from "spacepress";
 
@@ -78,9 +78,7 @@ export default defineConfig({ name: "newsroom" });`;
 export function Part1Foundation() {
   return (
     <>
-      <section id="mental-model" className="sp-guide-section">
-        <span className="sp-guide-num">01</span>
-        <h2>Project files<HeadingAnchor id="mental-model" label="Project files" /></h2>
+      <HandbookChapter id="mental-model">
         <p>
           In this magazine, authors publish articles in WordPress and readers clap for stories they like.
           An article needs a title, an editor, and a public URL. A clap needs only a counter tied to that article.
@@ -101,11 +99,9 @@ export function Part1Foundation() {
           under <code>sp/</code> and writes generated types and clients to <code>sp/_generated/</code>.
           See the <Link href="/docs/getting-started/project-structure">project structure</Link> for the full file list.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="compiler" className="sp-guide-section">
-        <span className="sp-guide-num">02</span>
-        <h2>Compiler output<HeadingAnchor id="compiler" label="Compiler output" /></h2>
+      <HandbookChapter id="compiler">
         <p>
           SpacePress compiles the schema and server functions into a WordPress plugin. WordPress runs the
           resulting PHP. You can inspect the output in this browser without starting a WordPress site.
@@ -124,11 +120,9 @@ export function Part1Foundation() {
           The same declarations also produce TypeScript types for database calls and a client for other
           apps. When you rename a field, run <code>npx spacepress check</code> to find callers that still use the old name.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="data-modeling" className="sp-guide-section">
-        <span className="sp-guide-num">03</span>
-        <h2>Storage and migrations<HeadingAnchor id="data-modeling" label="Storage and migrations" /></h2>
+      <HandbookChapter id="data-modeling">
         <p>
           Use <code>collection()</code> when editors need WordPress publishing features. Use <code>extend()</code> to
           add fields to existing WordPress posts or pages. Set the public site title and description in <code>spacepress.config.ts</code> under <code>meta</code>.
@@ -156,11 +150,9 @@ export function Part1Foundation() {
           make a new one. See <Link href="/docs/core/schema-and-storage">schema and storage</Link> for field
           types, defaults, and nullable columns.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="queries-access" className="sp-guide-section">
-        <span className="sp-guide-num">04</span>
-        <h2>Queries and access<HeadingAnchor id="queries-access" label="Queries and access" /></h2>
+      <HandbookChapter id="queries-access">
         <p>
           A query reads data on behalf of the caller. For example, this query returns the first page of
           built-in WordPress posts, newest first. Anyone can call it. The caller’s permissions still
@@ -182,7 +174,7 @@ export function Part1Foundation() {
           it, the action stops. Only then does it use <code>db.system.claps</code> to update the protected counter.
           Keep that permission check close to the privileged write. See <Link href="/docs/core/queries-and-access">queries and access</Link>.
         </p>
-      </section>
+      </HandbookChapter>
     </>
   );
 }

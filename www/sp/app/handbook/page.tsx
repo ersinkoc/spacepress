@@ -1,4 +1,4 @@
-import { sections } from "../../data/handbook";
+import { handbookSections } from "../../data/handbook-sections";
 import { HandbookContents } from "../../components/HandbookContents";
 import { PageActions } from "../../components/PageActions";
 import { Part1Foundation } from "../../components/guide/Part1Foundation";
@@ -29,7 +29,7 @@ export default function HandbookPage() {
 
       <div className="sp-container">
         <div className="sp-guide-layout">
-          <HandbookContents sections={sections} />
+          <HandbookContents sections={handbookSections} />
 
           <article className="sp-guide-article">
             <Part1Foundation />

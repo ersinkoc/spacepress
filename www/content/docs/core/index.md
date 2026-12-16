@@ -1,6 +1,6 @@
 ---
 uid: zr_d0b2392cf818d42828f0
-title: Core Framework
+title: Core
 description: Data modeling, queries, access rules, server functions, jobs, routes, and TSX rendering.
 order: 2
 status: published

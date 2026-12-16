@@ -901,7 +901,7 @@ trait JsDynamic {
 				'get' => $receiver->get( $get( 0 ) ),
 				'getAll' => $receiver->getAll( $get( 0 ) ),
 				'has' => $receiver->has( $get( 0 ) ),
-				'forEach' => $get( 1 ) !== JsUndefined::Value ? throw new JsError( 'forEach thisArg is not supported', 'TypeError' ) : $receiver->forEach( self::callback( $get( 0 ) ) ),
+				'forEach' => $receiver->forEach( self::callback( $get( 0 ) ), $get( 1 ) ),
 				'keys' => new JsIterator( $receiver->keysIterator(), 'FormData Iterator' ),
 				'values' => new JsIterator( $receiver->valuesIterator(), 'FormData Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'FormData Iterator' ),

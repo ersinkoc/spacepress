@@ -184,3 +184,21 @@ export function bufferBase64ByteLength() {
     values.map((value) => Buffer.byteLength(value, "base64url")),
   ];
 }
+
+class BufferArrayLike {
+  reads = [];
+  get length() { return 2; }
+  get 1() { this.reads.push(1); return 5; }
+  get 0() { this.reads.push(0); return 4; }
+}
+
+export function bufferArrayLikeProperties() {
+  const value = new BufferArrayLike();
+  return [
+    Buffer.from(value).toString("hex"),
+    value.reads,
+    Buffer.from({ length: 2, type: "Buffer", data: [1, 2] }).toString("hex"),
+    Buffer.from({ length: "2", 0: 4 }).length,
+    caught(() => Buffer.from({ length: undefined })),
+  ];
+}

@@ -228,23 +228,23 @@ final class Buffer {
 			return self::wrap( '' );
 		}
 		if ( $value instanceof JsObject ) {
-			$data = $value->p['data'] ?? null;
-			if ( ( $value->p['type'] ?? null ) === 'Buffer' && $data instanceof JsArray ) {
-				return self::from( $data );
-			}
-			if ( array_key_exists( 'length', $value->p ) ) {
-				$count = $value->p['length'];
+			$count = Js::dynamicGet( $value, 'length' );
+			if ( JsUndefined::Value !== $count || Js::dynamicGet( $value, 'buffer' ) instanceof JsArrayBuffer ) {
 				if ( ! is_int( $count ) && ! is_float( $count ) ) {
 					return self::wrap( '' );
 				}
 				$count = self::allocation_size( max( 0, Js::toInteger( $count ) ) );
-				$bytes = str_repeat( "\0", $count );
-				foreach ( $value->p as $index => $item ) {
-					if ( is_int( $index ) && $index >= 0 && $index < $count ) {
-						$bytes[ $index ] = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $item ) );
-					}
+				$bytes = '';
+				for ( $index = 0; $index < $count; $index++ ) {
+					$bytes .= JsTypedArray::encode( 'Uint8Array', Js::toNumber( Js::dynamicGet( $value, $index ) ) );
 				}
 				return self::wrap( $bytes );
+			}
+			if ( 'Buffer' === Js::dynamicGet( $value, 'type' ) ) {
+				$data = Js::dynamicGet( $value, 'data' );
+				if ( $data instanceof JsArray ) {
+					return self::from( $data );
+				}
 			}
 		}
 		throw JsError::node( 'The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received ' . self::received( $value ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );

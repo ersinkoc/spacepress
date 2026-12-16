@@ -241,8 +241,11 @@ final class Crypto {
 		if ( strlen( $info ) > 1024 ) {
 			throw self::out_of_range( 'info', 'at most 1024 bytes' );
 		}
+		if ( 0 === $length ) {
+			throw new JsError( 'Deriving bits failed', 'Error' );
+		}
 		// PHP rejects empty IKM. Compute its empty-message extraction step explicitly.
-		if ( '' === $key && $length > 0 ) {
+		if ( '' === $key ) {
 			$prk   = hash_hmac( $name, '', $salt, true );
 			$out   = '';
 			$block = '';
@@ -252,7 +255,7 @@ final class Crypto {
 			}
 			return new JsArrayBuffer( substr( $out, 0, $length ) );
 		}
-		return new JsArrayBuffer( 0 === $length ? '' : hash_hkdf( $name, $key, $length, $info, $salt ) );
+		return new JsArrayBuffer( hash_hkdf( $name, $key, $length, $info, $salt ) );
 	}
 
 	private static function integer( mixed $value, string $name, int $min, int $max ): int {

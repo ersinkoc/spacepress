@@ -209,7 +209,7 @@ final class Js {
 			$sign = '-' === $s[0] ? -1 : 1;
 			$s    = substr( $s, 1 );
 		}
-		$r            = null === $radix ? 0 : self::toInt32( $radix );
+		$r            = null === $radix ? 0 : self::toInt32( self::n( $radix ) );
 		$strip_prefix = true;
 		if ( 0 !== $r ) {
 			if ( $r < 2 || $r > 36 ) {

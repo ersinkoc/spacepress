@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[parseInt("f", 9007199254741007), parseInt("10", 9007199254740993), parseInt("10", 9007199254740995)]',
+		fn () => array( Js::parseInt( 'f', 9007199254741007 ), Js::parseInt( '10', 9007199254740993 ), Js::parseInt( '10', 9007199254740995 ) ),
+	),
+	array(
 		'[String(Math.max(9007199254740993, 0)), String(Math.min(-9007199254740993, 0)), String(Math.max(9223372036854775807))]',
 		fn () => array( Js::numStr( Js::max( 9007199254740993, 0 ) ), Js::numStr( Js::min( -9007199254740993, 0 ) ), Js::numStr( Js::max( PHP_INT_MAX ) ) ),
 	),

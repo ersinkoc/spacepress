@@ -70,10 +70,13 @@ export async function cryptoCallbacks() {
 	const zeroPbkdf2 = new Promise((resolve) => {
 		pbkdf2("password", "salt", 1, 0, "sha256", (error, bytes) => resolve([sync, error.name, error.code, error.message, bytes]));
 	});
+	const zeroHkdf = new Promise((resolve) => {
+		hkdf("sha256", "key", "", "", 0, (error, bytes) => resolve([sync, error.name, error.code, error.message, bytes]));
+	});
   sync = false;
   const bytes = Buffer.alloc(12);
   const same = randomFillSync(bytes.subarray(2, 10), 2, 4);
-	return [await random, await uniform, await derived, await expanded, await zeroPbkdf2, same.length, bytes.subarray(0, 4).toString("hex"), bytes.subarray(8).toString("hex")];
+	return [await random, await uniform, await derived, await expanded, await zeroPbkdf2, await zeroHkdf, same.length, bytes.subarray(0, 4).toString("hex"), bytes.subarray(8).toString("hex")];
 }
 
 export function cryptoErrors() {
@@ -90,6 +93,10 @@ export function cryptoErrors() {
 		() => hkdfSync("sha256", "key", "", "", 0),
 		() => pbkdf2("password", "salt", 0, 1, "sha256", 0),
 		() => pbkdf2("password", "salt", 1, 1, "unknown", 0),
+		() => hkdf("sha256", null, "", "", 1, 0),
+		() => hkdf("sha256", "key", "", "", -1, 0),
+		() => hkdf("unknown", "key", "", "", 1, 0),
+		() => hkdf("sha256", "key", "", "", 9000, 0),
   ];
   for (const run of checks) {
     try { run(); } catch (error) { out.push([error.name, error.code]); }

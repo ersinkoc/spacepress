@@ -66,8 +66,17 @@ final class Crypto {
 			},
 			'hkdfSync'        => self::hkdf( ... ),
 			'hkdf'            => static function ( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value, mixed $callback = JsUndefined::Value ): JsUndefined {
+				self::validate_hkdf_inputs( $key, $salt, $info, $length );
 				self::require_callback( $callback );
-				return self::callback( $callback, self::hkdf( $digest, $key, $salt, $info, $length ) );
+				try {
+					$value = self::hkdf( $digest, $key, $salt, $info, $length );
+				} catch ( JsError $error ) {
+					if ( 0 === (int) $length && 'Error' === $error->jsName && 'Deriving bits failed' === $error->getMessage() ) {
+						return self::callback_error( $callback, $error );
+					}
+					throw $error;
+				}
+				return self::callback( $callback, $value );
 			},
 			'getHashes'       => static fn (): JsArray => new JsArray( array_keys( self::HASHES ) ),
 			'constants'       => new JsObject(
@@ -272,6 +281,15 @@ final class Crypto {
 			return new JsArrayBuffer( substr( $out, 0, $length ) );
 		}
 		return new JsArrayBuffer( hash_hkdf( $name, $key, $length, $info, $salt ) );
+	}
+
+	private static function validate_hkdf_inputs( mixed $key, mixed $salt, mixed $info, mixed $length ): void {
+		if ( ! $key instanceof KeyObject ) {
+			Buffer::bytes( $key, 'ikm' );
+		}
+		Buffer::bytes( $salt, 'salt' );
+		Buffer::bytes( $info, 'info' );
+		self::integer( $length, 'length', 0, self::MAX_SAFE_INTEGER );
 	}
 
 	private static function integer( mixed $value, string $name, int $min, int $max ): int {

@@ -547,7 +547,7 @@ final class Buffer {
 				return $buffer;
 			}
 		}
-				if ( is_string( $value ) ) {
+		if ( is_string( $value ) ) {
 			$pattern = '' === $value ? "\0" : self::decode( $value, $known );
 			if ( '' === $pattern ) {
 				throw JsError::node( "The argument 'value' is invalid. Received '$value'", 'TypeError', 'ERR_INVALID_ARG_VALUE' );

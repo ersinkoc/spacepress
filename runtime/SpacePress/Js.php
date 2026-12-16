@@ -1592,7 +1592,9 @@ final class Js {
 		if ( $object instanceof JsError ) {
 			if ( 'stack' === $key ) {
 				return true; }
-			return self::prototypeHas( 'Error', $key );
+			return ( 'code' === $key && null !== $object->node_code )
+				|| ( 'errors' === $key && null !== $object->errors )
+				|| self::prototypeHas( 'Error', $key );
 		}
 		if ( $object instanceof RegExp ) {
 			return 'lastIndex' === $key || self::prototypeHas( 'RegExp', $key ); }

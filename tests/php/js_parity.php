@@ -883,6 +883,28 @@ $cases = array(
 		},
 	),
 	array(
+		'(() => { let node; try { Buffer.from(1); } catch (e) { node = e; } return [node, new AggregateError([], "m"), new Error()].map(e => [Reflect.ownKeys(e), Object.hasOwn(e, "code"), "code" in e, Object.hasOwn(e, "errors"), "errors" in e]); })()',
+		static function () {
+			try {
+				\SpacePress\Node\Buffer::from( 1 );
+			} catch ( JsError $node ) {
+				$aggregate = \SpacePress\JsPromise::staticCall( 'any', array( new JsArray() ) );
+				$aggregate->then( null, null, false );
+				return array_map(
+					static fn ( $error ) => array(
+						Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ),
+						Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $error, 'code' ) ) ),
+						Js::hasProperty( 'code', $error ),
+						Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $error, 'errors' ) ) ),
+						Js::hasProperty( 'errors', $error ),
+					),
+					array( $node, $aggregate->result, new JsError( '', 'Error', false ) )
+				);
+			}
+			return null;
+		},
+	),
+	array(
 		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; const before = Reflect.ownKeys(e); delete e.cause; return [before, Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
 		function () {
 			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm', new JsObject( array( 'cause' => 1 ) ) );

@@ -1477,6 +1477,9 @@ trait JsDynamic {
 						return false; }
 					throw new JsError( 'Unsupported ' . $source->name . ' property ' . $key, 'TypeError' );
 				}
+				if ( $source instanceof JsError && ( 'code' === $key || 'errors' === $key ) ) {
+					return 'code' === $key ? null !== $source->node_code : null !== $source->errors;
+				}
 				if ( $source instanceof JsError ) {
 					return 'stack' === $key || 'message' === $key && $source->hasMessage; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				}

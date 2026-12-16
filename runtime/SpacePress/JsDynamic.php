@@ -1334,9 +1334,17 @@ trait JsDynamic {
 			return JsBinary::staticCall( $owner, $method, $a ); }
 		$get = static fn ( int $i, mixed $default = JsUndefined::Value ): mixed => array_key_exists( $i, $a ) ? $a[ $i ] : $default; // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Preserve the existing PHP parameter name.
 		if ( 'AbortSignal' === $owner ) {
+			$arg = $get( 0 );
 			return match ( $method ) {
-				'abort' => JsAbortSignal::aborted( $get( 0 ) ), 'timeout' => JsAbortSignal::timeout( $get( 0 ) ),
-				'any' => JsAbortSignal::any( ( $a[0] ?? null ) instanceof JsArray ? $a[0]->a : self::dynamicIterator( $get( 0 ) ) ),
+				'abort' => JsAbortSignal::aborted( $arg ),
+				'timeout' => JsAbortSignal::timeout( $arg ),
+				'any' => JsAbortSignal::any(
+					match ( true ) {
+						$arg instanceof JsArray => $arg->a,
+						self::is_object_value( $arg ) => self::dynamicIterator( $arg ),
+						default => throw new JsError( 'AbortSignal.any requires an iterable object', 'TypeError' ),
+					}
+				),
 				default => throw new JsError( 'AbortSignal.' . $method . ' is not a function', 'TypeError' ),
 			};
 		}

@@ -54,8 +54,7 @@ final class JsAbortSignal {
 
 	/** @param iterable<mixed> $signals */
 	public static function any( iterable $signals ): self {
-		$signals = is_array( $signals ) ? $signals : iterator_to_array( $signals, false );
-		$result        = new self();
+		$signals       = is_array( $signals ) ? $signals : iterator_to_array( $signals, false );
 		$first_aborted = null;
 		foreach ( $signals as $signal ) {
 			if ( ! $signal instanceof self ) {
@@ -64,6 +63,7 @@ final class JsAbortSignal {
 				$first_aborted ??= $signal;
 			}
 		}
+		$result = new self();
 		if ( null !== $first_aborted ) {
 			$result->aborted = true;
 			$result->reason  = $first_aborted->reason;
@@ -85,13 +85,8 @@ final class JsAbortSignal {
 
 	public function throwIfAborted(): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( $this->aborted ) {
-			throw self::thrown( $this->reason ); }
+			throw $this->reason instanceof \Throwable ? $this->reason : Js::throwable( $this->reason ); }
 		return JsUndefined::Value;
-	}
-
-	/** Use the checked JavaScript throw carrier for non-Error abort reasons. */
-	public static function thrown( mixed $reason ): \Throwable {
-		return $reason instanceof \Throwable ? $reason : Js::throwable( $reason );
 	}
 
 	public function addEventListener( mixed $type, mixed $listener, mixed $options = JsUndefined::Value ): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
@@ -157,6 +152,9 @@ final class JsAbortSignal {
 	}
 
 	private function dispatch(): ?\Throwable {
+		if ( array() === $this->listeners ) {
+			return null;
+		}
 		$event = new JsObject(
 			array(
 				'type'          => 'abort',

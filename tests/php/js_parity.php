@@ -851,8 +851,11 @@ $cases = array(
 		),
 	),
 
-
 	// ---- AbortSignal
+	array(
+		'AbortSignal.any("").aborted',
+		static fn () => Js::dynamicStaticCall( 'AbortSignal', 'any', new JsArray( array( '' ) ) )->aborted,
+	),
 	array(
 		'AbortSignal.any([AbortSignal.abort("early"), null]).reason',
 		static fn () => \SpacePress\JsAbortSignal::any( array( \SpacePress\JsAbortSignal::aborted( 'early' ), null ) )->reason,

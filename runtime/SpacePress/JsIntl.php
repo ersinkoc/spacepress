@@ -722,10 +722,7 @@ final class JsIntl {
 		$opts                               = self::read_options( $options );
 		[$locale, $icu_locale, $u_keywords] = self::resolve_locale( 'NumberFormat', $locales, $opts );
 
-		$style = isset( $opts['style'] ) && JsUndefined::Value !== $opts['style'] ? Js::str( $opts['style'] ) : 'decimal';
-		if ( ! in_array( $style, array( 'decimal', 'percent', 'currency', 'unit' ), true ) ) {
-			throw new JsError( "Invalid style option: $style", 'RangeError' );
-		}
+		$style = self::number_string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 
 		$kept_u_ext = array();
 		if ( isset( $opts['numberingSystem'] ) && JsUndefined::Value !== $opts['numberingSystem'] ) {
@@ -743,47 +740,26 @@ final class JsIntl {
 		}
 		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
 
-		$currency         = null;
-		$currency_display = 'symbol';
-		$currency_sign    = 'standard';
-		$unit             = null;
-		$unit_display     = 'short';
-
-		if ( 'currency' === $style ) {
-			if ( ! isset( $opts['currency'] ) || JsUndefined::Value === $opts['currency'] ) {
-				throw new JsError( 'Currency code is required with currency style', 'TypeError' );
-			}
-			$currency = strtoupper( Js::str( $opts['currency'] ) );
+		$currency = self::number_string_option( $opts, 'currency', array(), null );
+		if ( null !== $currency ) {
+			$currency = strtoupper( $currency );
 			if ( preg_match( '/^[A-Z]{3}$/D', $currency ) !== 1 ) {
 				throw new JsError( "Invalid currency code: $currency", 'RangeError' );
 			}
-			if ( isset( $opts['currencyDisplay'] ) && JsUndefined::Value !== $opts['currencyDisplay'] ) {
-				$currency_display = Js::str( $opts['currencyDisplay'] );
-				if ( ! in_array( $currency_display, array( 'symbol', 'narrowSymbol', 'code', 'name' ), true ) ) {
-					throw new JsError( "Invalid currencyDisplay option: $currency_display", 'RangeError' );
-				}
-			}
-			if ( isset( $opts['currencySign'] ) && JsUndefined::Value !== $opts['currencySign'] ) {
-				$currency_sign = Js::str( $opts['currencySign'] );
-				if ( ! in_array( $currency_sign, array( 'standard', 'accounting' ), true ) ) {
-					throw new JsError( "Invalid currencySign option: $currency_sign", 'RangeError' );
-				}
-			}
-		} elseif ( 'unit' === $style ) {
-			if ( ! isset( $opts['unit'] ) || JsUndefined::Value === $opts['unit'] ) {
-				throw new JsError( 'Unit is required with unit style', 'TypeError' );
-			}
-			$unit = Js::str( $opts['unit'] );
-			if ( null === self::icu_unit_skeleton( $unit ) ) {
-				throw new JsError( "Invalid unit argument for Intl.NumberFormat(): $unit", 'RangeError' );
-			}
-			if ( isset( $opts['unitDisplay'] ) && JsUndefined::Value !== $opts['unitDisplay'] ) {
-				$unit_display = Js::str( $opts['unitDisplay'] );
-				if ( ! in_array( $unit_display, array( 'short', 'long', 'narrow' ), true ) ) {
-					throw new JsError( "Invalid unitDisplay option: $unit_display", 'RangeError' );
-				}
-			}
+		} elseif ( 'currency' === $style ) {
+			throw new JsError( 'Currency code is required with currency style', 'TypeError' );
 		}
+		$currency_display = self::number_string_option( $opts, 'currencyDisplay', array( 'symbol', 'narrowSymbol', 'code', 'name' ), 'symbol' );
+		$currency_sign    = self::number_string_option( $opts, 'currencySign', array( 'standard', 'accounting' ), 'standard' );
+
+		$unit = self::number_string_option( $opts, 'unit', array(), null );
+		if ( null !== $unit && null === self::icu_unit_skeleton( $unit ) ) {
+			throw new JsError( "Invalid unit argument for Intl.NumberFormat(): $unit", 'RangeError' );
+		}
+		if ( 'unit' === $style && null === $unit ) {
+			throw new JsError( 'Unit is required with unit style', 'TypeError' );
+		}
+		$unit_display = self::number_string_option( $opts, 'unitDisplay', array( 'short', 'long', 'narrow' ), 'short' );
 
 		$notation = isset( $opts['notation'] ) && JsUndefined::Value !== $opts['notation'] ? Js::str( $opts['notation'] ) : 'standard';
 		if ( ! in_array( $notation, array( 'standard', 'scientific', 'engineering', 'compact' ), true ) ) {
@@ -926,6 +902,17 @@ final class JsIntl {
 		$instance->explicit_frac    = $explicit_frac;
 		$instance->number_skeleton  = $instance->build_number_skeleton( $numbering );
 		return $instance;
+	}
+
+	private static function number_string_option( array $opts, string $name, array $allowed, ?string $default ): ?string {
+		if ( ! array_key_exists( $name, $opts ) || JsUndefined::Value === $opts[ $name ] ) {
+			return $default;
+		}
+		$value = Js::str( $opts[ $name ] );
+		if ( $allowed && ! in_array( $value, $allowed, true ) ) {
+			throw new JsError( "Invalid $name option: $value", 'RangeError' );
+		}
+		return $value;
 	}
 
 	private static function icu_unit_skeleton( string $unit ): ?string {

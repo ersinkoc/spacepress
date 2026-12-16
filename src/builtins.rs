@@ -119,7 +119,15 @@ impl BuiltinModule {
                 "posix",
                 "toNamespacedPath",
             ],
-            BuiltinModule::QueryString => &["parse", "decode", "stringify", "encode", "escape", "unescape"],
+            BuiltinModule::QueryString => &[
+                "parse",
+                "decode",
+                "stringify",
+                "encode",
+                "escape",
+                "unescape",
+                "unescapeBuffer",
+            ],
             BuiltinModule::StringDecoder => &["StringDecoder"],
             BuiltinModule::Events => &["EventEmitter", "once"],
             BuiltinModule::Util => &[

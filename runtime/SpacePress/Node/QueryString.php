@@ -283,9 +283,10 @@ final class QueryString {
 	}
 
 	private static function unescape_buffer( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): JsTypedArray {
-		$units = array_values( unpack( 'v*', mb_convert_encoding( Js::str( $value ), 'UTF-16LE', 'UTF-8' ) ) ?: array() );
-		$out   = '';
-		$count = count( $units );
+		$unpacked = unpack( 'v*', mb_convert_encoding( Js::str( $value ), 'UTF-16LE', 'UTF-8' ) );
+		$units    = array_values( false === $unpacked ? array() : $unpacked );
+		$out      = '';
+		$count    = count( $units );
 		for ( $index = 0; $index < $count; ++$index ) {
 			$unit = $units[ $index ];
 			if ( 0x2B === $unit && Js::truthy( $decode_spaces ) ) {

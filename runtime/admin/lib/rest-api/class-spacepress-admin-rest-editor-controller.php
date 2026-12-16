@@ -405,31 +405,14 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 		);
 	}
 
-	/**
-	 * Match the URLs WordPress 7.2 prints and prefetches, including loader filters.
-	 * The editor appends ?ver= itself. Keep that contract whenever it produces
-	 * the same URL, and send a complete URL otherwise.
-	 */
+	/** Core resolves versions, URL filters and the replacement RTL stylesheet before the editor loads them. */
 	private function asset_source( $registry, $handle ) {
-		$asset  = $registry->registered[ $handle ];
-		$source = array(
-			'src'     => $this->asset_url( $asset->src, $registry->base_url ),
-			'version' => $asset->ver,
-		);
-		if ( ! $asset->src || ! method_exists( $registry, 'get_src' ) ) {
-			return $source;
-		}
-
 		$url = $registry->get_src( $handle );
 		if ( '' !== $url && $registry instanceof WP_Styles && 'replace' === $registry->get_data( $handle, 'rtl' ) ) {
 			$url = $registry->get_rtl_src( $handle ) ?? $url;
 		}
-		$url = esc_url_raw( $url );
-		if ( $url === $source['src'] . ( $asset->ver ? '?ver=' . $asset->ver : '' ) ) {
-			return $source;
-		}
 		return array(
-			'src'     => $url,
+			'src'     => esc_url_raw( $url ),
 			'version' => null,
 		);
 	}

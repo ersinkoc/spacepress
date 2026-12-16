@@ -968,6 +968,7 @@ if (!subdir) {
         await page.getByRole('link', { name: 'Edit image', exact: true }).click();
         await expect(page).toHaveURL(adminAt(site, `/types/attachment/edit/${mediaId}`));
         await page.reload();
+        await expect(page.getByRole('textbox', { name: 'Alt text', exact: true })).toHaveValue('Saved on media leave');
         await page.getByRole('tab', { name: 'Edit', exact: true }).click();
         await page.getByRole('button', { name: 'Rotate 90° right', exact: true }).click();
         await page.screenshot({ path: test.info().outputPath('native-image-editor.png') });
@@ -1014,7 +1015,7 @@ test('an editor sees a byline fallback for a draft whose writer is no longer ass
         const editor = wp.data.select('core/editor');
         return { author: editor.getEditedPostAttribute('author'), embed: editor.getCurrentPost()._embedded?.author?.[0], dirty: editor.isEditedPostDirty() };
     })()`)).toMatchObject({
-        author, embed: { code: 'rest_user_cannot_view', data: { status: 403 } }, dirty: false,
+        author, embed: { code: 'rest_user_cannot_view', name: 'Author unavailable', data: { status: 403 } }, dirty: false,
     });
     await page.goto(`${site}/wp-admin/new/types/post/list/all`);
     await expect(page.getByRole('row').filter({ hasText: title })).toContainText('Author unavailable');

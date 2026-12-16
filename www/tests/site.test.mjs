@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
+import { releaseVersion } from "../../scripts/release/version.mjs";
 
 const base = new URL(process.env.SITE_URL).origin;
 let browser;
@@ -144,6 +145,15 @@ test("search, navigation and Markdown cover the same published reference pages",
   await page.locator('.sp-search-results a[href="/docs/core/actions-jobs-routes/"]').waitFor();
 });
 
+test("Quick Start shows the matching starter command and form handler", async () => {
+  const response = await fetch(base + "/md/quick-start.md");
+  assert.equal(response.status, 200);
+  const quickStart = await response.text();
+  const starter = new URL("../../packages/create-spacepress/template/sp/server.ts", import.meta.url);
+  assert.ok(quickStart.includes(`npm create spacepress@${await releaseVersion()} my-app`));
+  assert.ok(quickStart.includes(readFileSync(starter, "utf8").trim()));
+});
+
 test("the changelog matches its Markdown export and links to published documentation", async (t) => {
   const page = await open(t, "/changelog/", { javaScriptEnabled: false, viewport: { width: 360, height: 800 } });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -198,7 +208,7 @@ test("the homepage shows the hero highlights and copies an agent prompt", async 
     viewport: { width: 390, height: 800 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
-  assert.equal(await page.locator("h1").innerText(), "Full-stack TypeScript & React framework that compiles to WordPress.");
+  assert.equal(await page.locator("h1").innerText(), "Full-stack TypeScript & React toolkit that compiles to WordPress.");
   assert.equal(await page.locator(".launch-intro").innerText(), "Runs everywhere PHP runs with no server-side JavaScript.");
   const hero = page.locator(".launchpad");
   const links = hero.getByRole("navigation", { name: "Feature highlights" }).getByRole("link");
@@ -559,7 +569,7 @@ test("reference navigation opens synced Markdown and its code examples", async (
   assert.match(copied, /import \{ extend \} from "spacepress"/);
   assert.equal(copied, (await snippet.locator("code").textContent()).trimEnd());
   assert.deepEqual(await widgetRequests(page), []);
-  assert.ok(await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Core Framework" }).count());
+  assert.ok(await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Core", exact: true }).count());
   assert.ok(await page.getByRole("navigation", { name: "Previous and next pages" }).locator("a").count());
 
   const plain = await open(t, "/docs/core/pages-and-islands/", { javaScriptEnabled: false, viewport: { width: 390, height: 800 } });

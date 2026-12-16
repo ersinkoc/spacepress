@@ -31,4 +31,8 @@ $reason = JsJobs::run(
 	array()
 );
 eq( 'the caller can handle an awaited rejection', $reason, 'no tasks' );
+
+$thenable = new JsObject( array( 'then' => static fn ( $resolve ) => $resolve( 'Tasks' ) ) );
+eq( 'idle Playground await adopts thenables', JsJobs::run( static fn () => JsJobs::await( $thenable ), array() ), 'Tasks' );
+eq( 'the synchronous await shortcut adopts thenables', JsJobs::run( static fn () => JsJobs::sync( $thenable ), array() ), 'Tasks' );
 finish( 'wasm_async' );

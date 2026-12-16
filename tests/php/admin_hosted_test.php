@@ -98,19 +98,15 @@ if ( ! $embedded ) {
 	add_filter( 'style_loader_src', static fn ( $src, $handle ) => 'editor-theme' === $handle ? $src . '&theme=dark' : $src, 10, 2 );
 	$assets = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/editor/assets' ) )->get_data();
 	$blocks = $assets['scripts']['jetpack-blocks-editor'];
-	eq( 'Jetpack blocks keep their separate version', array( $blocks['src'], $blocks['version'] ), array( 'https://example.test/blocks.js', 'test' ) );
+	eq( 'Jetpack blocks use the final versioned URL', array( $blocks['src'], $blocks['version'] ), array( 'https://example.test/blocks.js?ver=test', null ) );
 	$alias = $assets['scripts']['editor-alias'];
 	eq( 'a script alias has only its dependencies', array( $alias['src'], $alias['deps'] ), array( '', array( 'jetpack-blocks-editor' ) ) );
 	$theme = $assets['styles']['editor-theme'];
-	if ( method_exists( wp_scripts(), 'get_src' ) ) {
-		$rtl = $assets['styles']['editor-direction'];
-		eq( 'a replacement stylesheet uses the right-to-left URL', array( $rtl['src'], $rtl['version'] ), array( 'https://example.test/layout-rtl.css?ver=v4', null ) );
-		$plugin = $assets['scripts']['editor-plugin'];
-		eq( 'the editor gets one version between the query and fragment', array( $plugin['src'], $plugin['version'] ), array( 'https://example.test/editor.js?lang=en&ver=v2#app', null ) );
-		eq( 'the theme uses the filtered stylesheet URL without a second version', array( $theme['src'], $theme['version'] ), array( 'https://example.test/theme.css?ver=v3&theme=dark', null ) );
-	} else {
-		eq( 'the older editor gets the registered style and version', array( $theme['src'], $theme['version'] ), array( 'https://example.test/theme.css', 'v3' ) );
-	}
+	$rtl = $assets['styles']['editor-direction'];
+	eq( 'a replacement stylesheet uses the right-to-left URL', array( $rtl['src'], $rtl['version'] ), array( 'https://example.test/layout-rtl.css?ver=v4', null ) );
+	$plugin = $assets['scripts']['editor-plugin'];
+	eq( 'the editor gets one version between the query and fragment', array( $plugin['src'], $plugin['version'] ), array( 'https://example.test/editor.js?lang=en&ver=v2#app', null ) );
+	eq( 'the theme uses the filtered stylesheet URL without a second version', array( $theme['src'], $theme['version'] ), array( 'https://example.test/theme.css?ver=v3&theme=dark', null ) );
 	check( 'the sidebar hook runs after the blocks load', ! empty( $assets['inline_scripts']['after']['jetpack-blocks-editor'] ) );
 
 	wp_set_current_user( 0 );

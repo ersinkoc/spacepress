@@ -162,9 +162,9 @@ export declare function sanitize_text_field(str: string): string;
 /** WordPress `sanitize_title()`. */
 export declare function sanitize_title(title: string): string;
 /** WordPress `esc_html()`. */
-export declare function esc_html(text: string): string;
+export declare function esc_html(text: string | number): string;
 /** WordPress `esc_attr()`. */
-export declare function esc_attr(text: string): string;
+export declare function esc_attr(text: string | number): string;
 /** WordPress `esc_url()`. */
 export declare function esc_url(url: string): string;
 /** WordPress `wp_strip_all_tags()`. */

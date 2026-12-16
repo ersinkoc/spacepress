@@ -24,6 +24,7 @@ use SpacePress\JsPromise;
 use SpacePress\JsText;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUrlSearchParams;
+use SpacePress\JsWritableStream;
 use SpacePress\Media;
 use SpacePress\Media\RemoteDownload;
 use SpacePress\Media\VerifiedDownload;
@@ -918,6 +919,17 @@ try {
 				$lock_rd->p['releaseLock']();
 				$after_unlock = JsJobs::await( $r_lock->text() );
 
+				// Starting a pipe disturbs the body even if the destination cannot take a single chunk.
+				$piped    = FetchResponse::from( 'unused' );
+				$dest     = new JsWritableStream();
+				$pipe_err = '';
+				JsJobs::await( $dest->close() );
+				try {
+					JsJobs::await( $piped->body()->pipeTo( $dest, new JsObject( array( 'preventCancel' => true ) ) ) );
+				} catch ( JsError $e ) {
+					$pipe_err = $e->jsName;
+				}
+
 				// Null body (204): reusable across text() calls; empty non-null string body: one-shot.
 				$r_204      = JsJobs::await( Fetch::call( $test_origin . '/no-content' ) );
 				$nc_1       = JsJobs::await( $r_204->text() );
@@ -939,6 +951,7 @@ try {
 					'usedLocked'   => $used_locked,
 					'lockedErr'    => $locked_err,
 					'afterUnlock'  => $after_unlock,
+					'failedPipe'   => array( $pipe_err, $piped->bodyUsed(), $piped->body()->locked() ),
 					'nc'           => array( $nc_1, $nc_used, $nc_2 ),
 					'emptyOneShot' => array( $empty_1, $empty_used, $empty_err ),
 				);
@@ -955,6 +968,7 @@ try {
 			'usedLocked'   => false,
 			'lockedErr'    => 'TypeError',
 			'afterUnlock'  => 'locked-ok',
+			'failedPipe'   => array( 'TypeError', true, false ),
 			'nc'           => array( '', false, '' ),
 			'emptyOneShot' => array( '', true, 'TypeError' ),
 		)

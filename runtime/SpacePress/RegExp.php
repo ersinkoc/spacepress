@@ -26,11 +26,8 @@ final class RegExp implements \Stringable {
 	/** The compiled PCRE pattern, including delimiters and modifiers. */
 	public readonly string $pattern;
 	private readonly string $anchoredPattern; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
-	/** @var list<string> named groups, in declaration order */
-	private array $names    = array();
-	private int $groupCount = 0; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
-
 	private bool $has_named_capture = false;
+	private int $groupCount         = 0; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 
 	// translation state
 	private string $src;
@@ -146,32 +143,27 @@ final class RegExp implements \Stringable {
 	/** Stateful RegExpBuiltinExec, shared by test and exec. Empty matches keep lastIndex. */
 	public function execMatch( string $s ): ?array {
 		$stateful = $this->global || $this->sticky;
-		$index    = max( 0, Js::toInteger( Js::toNumber( $this->lastIndex ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-		$offset   = $stateful ? $index : 0;
-		if ( $offset > Js::length( $s ) ) {
-			$this->lastIndex = 0; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-			return null; }
+		$index    = $this->lastIndex; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		$index    = is_int( $index ) ? $index : Js::toInteger( Js::toNumber( $index ) );
+		$offset   = 0;
+		if ( $stateful && $index > 0 ) {
+			$offset = Js::byte_offset( $s, $index, $this->unicode );
+			if ( null === $offset ) {
+				$this->lastIndex = 0; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				return null;
+			}
+		}
 		if ( ! $this->unicode && $this->requiresUnitMatching && preg_match( '/[\x{10000}-\x{10FFFF}]/u', $s ) === 1 ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			throw new JsError( 'This RegExp on astral text requires the u flag', 'RangeError' );
 		}
-		if ( $this->unicode && $offset > 0 ) {
-			$units = mb_convert_encoding( $s, 'UTF-16LE', 'UTF-8' );
-			$end   = 2 * (int) $offset;
-			// A Unicode match started on a low surrogate begins at its code point.
-			if ( isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
-				$end -= 2; }
-			$byte_offset = strlen( mb_convert_encoding( substr( $units, 0, $end ), 'UTF-8', 'UTF-16LE' ) );
-		} else {
-			$byte_offset = 0 === $offset ? 0 : strlen( Js::slice( $s, 0, $offset ) );
-		}
-		$match = $this->matchAt( $s, $byte_offset, $this->sticky );
+		$match = $this->matchAt( $s, $offset, $this->sticky );
 		if ( $stateful ) {
 			$this->lastIndex = null === $match ? 0 : Js::length( substr( $s, 0, $match[1] ) ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		return $match;
 	}
 
 	public function hasNamedGroups(): bool {
-		return array() !== $this->names;
+		return $this->has_named_capture;
 	}
 
 	/**
@@ -336,6 +328,14 @@ final class RegExp implements \Stringable {
 				if ( str_starts_with( $tail, '*' ) || $special && ! $named && ! preg_match( '/^\?(?::|=|!|<=|<!)/', $tail ) ) {
 					throw new JsError( 'This regex group syntax is not supported', 'SyntaxError' );
 				}
+				if ( $named ) {
+					if ( preg_match( '/^\?<([A-Za-z_$][\w$]*)>/', $tail, $group ) && str_contains( $group[1], '$' ) ) {
+						throw new JsError( "Group name '{$group[1]}' is not supported", 'SyntaxError' );
+					}
+					$this->has_named_capture = true;
+				} elseif ( $special && ! str_starts_with( $tail, '?:' ) ) {
+					$this->requiresUnicodeOnAstral = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				}
 				$stack[] = array( $captures, $i );
 				if ( ! $special || $named ) {
 					++$captures; }
@@ -361,6 +361,7 @@ final class RegExp implements \Stringable {
 				}
 			}
 		}
+		$this->groupCount = $captures; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 	}
 
 	private function consuming_group_body( string $body ): bool {
@@ -391,11 +392,8 @@ final class RegExp implements \Stringable {
 	}
 
 	private function translate(): string {
-		$group_source            = preg_replace( '/\\\\.|\[(?:\\\\.|[^\]\\\\])*\]/s', '', $this->src ) ?? '';
-		$this->groupCount        = preg_match_all( '/\((?!\?)|\(\?<(?![=!])/', $group_source, $groups ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-		$this->has_named_capture = in_array( '(?<', $groups[0], true );
-		$out                     = '';
-		$len                     = strlen( $this->src );
+		$out = '';
+		$len = strlen( $this->src );
 		while ( $this->pos < $len ) {
 			$c = $this->src[ $this->pos++ ];
 			if ( '.' === $c ) {
@@ -408,7 +406,6 @@ final class RegExp implements \Stringable {
 				'^' => $this->multiline ? '(?<![^' . self::LINE_TERMINATORS . '])' : '^',
 				'$' => $this->multiline ? '(?![^' . self::LINE_TERMINATORS . '])' : '\z',
 				'/' => '\/',
-				'(' => $this->group_open(),
 				'{' => $this->quantifier_open(),
 				'}' => $this->unicode ? throw new JsError( 'Unmatched regular expression brace', 'SyntaxError' ) : '\\}',
 				']' => $this->unicode ? throw new JsError( 'Unmatched regular expression bracket', 'SyntaxError' ) : '\\]',
@@ -428,20 +425,6 @@ final class RegExp implements \Stringable {
 			throw new JsError( 'Invalid regular expression quantifier', 'SyntaxError' );
 		}
 		return '\\{';
-	}
-
-	private function group_open(): string {
-		if ( preg_match( '/\G\?<?[=!]/A', $this->src, $look, 0, $this->pos ) ) {
-			$this->requiresUnicodeOnAstral = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-		}
-		if ( preg_match( '/\G\?<([A-Za-z_$][\w$]*)>/A', $this->src, $m, 0, $this->pos ) ) {
-			if ( str_contains( $m[1], '$' ) ) {
-				throw new JsError( "Group name '{$m[1]}' is not supported", 'SyntaxError' );
-			}
-			$this->names[] = $m[1];
-		}
-
-		return '(';
 	}
 
 	/** Escape sequence after a backslash. Inside a class, returns a class-body fragment. */

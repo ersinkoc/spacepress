@@ -1027,6 +1027,25 @@ final class Js {
 		return intdiv( strlen( self::units( $s ) ), 2 );
 	}
 
+	/** Map a positive UTF-16 position to bytes, rounding inside a pair only in Unicode mode. */
+	public static function byte_offset( string $s, int|float $index, bool $unicode ): ?int {
+		if ( $index > strlen( $s ) ) {
+			return null;
+		}
+		if ( ! preg_match( '/[\x80-\xff]/', $s ) ) {
+			return (int) $index;
+		}
+		$units = self::units( $s );
+		$end   = 2 * (int) $index;
+		if ( $end > strlen( $units ) ) {
+			return null;
+		}
+		if ( $unicode && isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
+			$end -= 2;
+		}
+		return strlen( self::fromUnits( substr( $units, 0, $end ) ) );
+	}
+
 	/** `s.at(i)` and `s[i]`: one code unit, relative indexes allowed. */
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function strAt( string $s, mixed $i = 0 ): string|JsUndefined {
@@ -1314,11 +1333,10 @@ final class Js {
 		if ( ! str_contains( $tpl, '$' ) ) {
 			return $tpl;
 		}
-		$m           = count( $groups );
-		$named_token = null === $names ? '' : '|<([^>]*)>';
+		$m = count( $groups );
 
 		return preg_replace_callback(
-			'/\$(?:(\$)|(&)|(`)|(\')|(\d\d?)' . $named_token . ')/',
+			null === $names ? '/\$(?:[$&`\']|(\d\d?))/' : '/\$(?:[$&`\']|(\d\d?)|<([^>]*)>)/',
 			static function ( array $x ) use ( $s, $start, $end, $groups, $names, $m, $between ): string {
 				$tok = $x[0];
 				return match ( true ) {
@@ -1326,8 +1344,8 @@ final class Js {
 					'$&' === $tok => substr( $s, $start, $end - $start ),
 					'$`' === $tok => $between ? self::loneSurrogate() : substr( $s, 0, $start ),
 					"\$'" === $tok => $between ? self::loneSurrogate() : substr( $s, $end ),
-					'<' === $tok[1] => $names[ $x[6] ] ?? '',
-					default => self::numberedGroup( $x[5], $groups, $m ),
+					'<' === $tok[1] => $names[ $x[2] ] ?? '',
+					default => self::numberedGroup( $x[1], $groups, $m ),
 				};
 			},
 			$tpl
@@ -1353,8 +1371,6 @@ final class Js {
 		if ( $n < 0 || is_infinite( $n ) ) {
 			throw new JsError( 'Invalid count value: ' . self::numStr( $n ), 'RangeError' );
 		}
-		if ( '' === $s ) {
-			return ''; }
 		if ( $n * strlen( $s ) > 536870888 ) {
 			throw new JsError( 'Invalid string length', 'RangeError' );
 		}

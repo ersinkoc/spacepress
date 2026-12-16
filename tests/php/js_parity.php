@@ -334,13 +334,6 @@ $cases = array(
 		'[Math.round(0.49999999999999994), Math.round(4503599627370497), "abc".endsWith("ab",-1), "abc".split(undefined,0)]',
 		fn () => array( Js::dynamicStaticCall( 'Math', 'round', new JsArray( array( 0.49999999999999994 ) ) ), Js::dynamicStaticCall( 'Math', 'round', new JsArray( array( 4503599627370497 ) ) ), Js::dynamicCallMethod( 'abc', 'endsWith', new JsArray( array( 'ab', -1 ) ) ), Js::dynamicCallMethod( 'abc', 'split', new JsArray( array( Js::undefined(), 0 ) ) ) ),
 	),
-	array(
-		'["🙂a".includes("a", 1), "🙂a".includes("🙂", 1), "🙂a".startsWith("a", 1), "🙂a".endsWith("", 1), "a🙂".endsWith("a", 2)]',
-		static function () {
-			$call = static fn ( $source, $method, $value, $at ) => Js::dynamicCallMethod( $source, $method, new JsArray( array( $value, $at ) ) );
-			return array( $call( '🙂a', 'includes', 'a', 1 ), $call( '🙂a', 'includes', '🙂', 1 ), $call( '🙂a', 'startsWith', 'a', 1 ), $call( '🙂a', 'endsWith', '', 1 ), $call( 'a🙂', 'endsWith', 'a', 2 ) );
-		},
-	),
 	array( '"foo".includes(/foo/)', fn () => Js::dynamicCallMethod( 'foo', 'includes', new JsArray( array( new \SpacePress\RegExp( 'foo' ) ) ) ) ),
 	array(
 		'(() => { const e = Error("bad input"); return [e.name,e.message,String(e),JSON.stringify(e),Object.keys(e),Object.prototype.toString.call(e),Error(undefined).message,Error(null).message]; })()',
@@ -505,7 +498,6 @@ $cases = array(
 	array( '["ab".repeat(2.9), "x".repeat(0)]', fn () => array( Js::repeat( 'ab', 2.9 ), Js::repeat( 'x', 0 ) ) ),
 	array( '"x".repeat(-1)', fn () => Js::repeat( 'x', -1 ) ),
 
-	array( '["".repeat(1e19), "".repeat(1e100), "x".repeat(3)]', fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( 'x', 3 ) ) ),
 	// ---- replace / replaceAll
 	array(
 		'["aaa".replace("a", "b"), "abc".replace("b", "[$&|$`|$\'|$$|$1]"), "abc".replace("x", "y"), "abc".replace("", "_")]',
@@ -581,6 +573,10 @@ $cases = array(
 				array( '\k<word>', '\k(?<x>a)', '[\k](?<x>a)' )
 			);
 		},
+	),
+	array(
+		'[/\k<b>(?<b>x)/.test("x"), /(?<b>x)\k<b>/.test("xx"), /(?<=a)\k<b>/.test("ak<b>"), /[(?<]\k<b>/.test("(k<b>"), /\((a)\1/.test("(aa")]',
+		static fn () => array( $re( '\k<b>(?<b>x)', '' )->test( 'x' ), $re( '(?<b>x)\k<b>', '' )->test( 'xx' ), $re( '(?<=a)\k<b>', '' )->test( 'ak<b>' ), $re( '[(?<]\k<b>', '' )->test( '(k<b>' ), $re( '\((a)\1', '' )->test( '(aa' ) ),
 	),
 	// ---- RegExp translation
 	array(

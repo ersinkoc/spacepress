@@ -2275,9 +2275,13 @@ final class Js {
 		foreach ( self::dynamicIterator( $entries ) as $entry ) {
 			if ( ! self::is_object_value( $entry ) ) {
 				throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
-			$key                         = self::dynamicGet( $entry, '0' );
-			$value                       = self::dynamicGet( $entry, '1' );
-			$out->p[ self::key( $key ) ] = $value;
+			$key   = self::dynamicGet( $entry, '0' );
+			$value = self::dynamicGet( $entry, '1' );
+			if ( $key instanceof JsSymbol ) {
+				$out->define_symbol( $key, $value );
+			} else {
+				$out->p[ self::key( $key ) ] = $value;
+			}
 		}
 		return $out;
 	}

@@ -173,7 +173,13 @@ final class Zlib {
 	}
 
 	private static function inflate( string $bytes, int $format, array $options, int $limit, int $finish, bool $multiple_members ): string {
-		$inflate_options = array_intersect_key( $options, array( 'window' => true, 'dictionary' => true ) );
+		$inflate_options = array_intersect_key(
+			$options,
+			array(
+				'window'     => true,
+				'dictionary' => true,
+			)
+		);
 		$result  = '';
 		$offset  = 0;
 		$length  = \strlen( $bytes );

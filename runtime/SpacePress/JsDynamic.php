@@ -1603,11 +1603,18 @@ trait JsDynamic {
 		if ( 'WeakMap' === $constructor || 'WeakSet' === $constructor ) {
 			$result = 'WeakSet' === $constructor ? new JsWeakSet() : new JsWeakMap();
 			if ( ! self::isNullish( $a[0] ?? JsUndefined::Value ) ) {
-				foreach ( self::dynamicIterable( $a[0] )->a as $value ) {
-					if ( $result instanceof JsWeakSet ) {
-						$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
-						$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
-							throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
+				$iterator = JsIter::open( $a[0] );
+				try {
+					while ( $iterator->step() ) {
+						$value = $iterator->value;
+						if ( $result instanceof JsWeakSet ) {
+							$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
+							$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
+								throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
+					}
+				} catch ( \Throwable $error ) {
+					$iterator->abrupt();
+					throw $error;
 				}
 			}
 			return $result;
@@ -1615,11 +1622,18 @@ trait JsDynamic {
 		if ( 'Set' === $constructor || 'Map' === $constructor ) {
 			$result = 'Set' === $constructor ? new JsSet() : new JsMap();
 			if ( ! self::isNullish( $a[0] ?? JsUndefined::Value ) ) {
-				foreach ( self::dynamicIterable( $a[0] )->a as $value ) {
-					if ( $result instanceof JsSet ) {
-						$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
-						$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
-							throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
+				$iterator = JsIter::open( $a[0] );
+				try {
+					while ( $iterator->step() ) {
+						$value = $iterator->value;
+						if ( $result instanceof JsSet ) {
+							$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
+							$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
+								throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
+					}
+				} catch ( \Throwable $error ) {
+					$iterator->abrupt();
+					throw $error;
 				}
 			}
 			return $result;

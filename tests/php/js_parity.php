@@ -253,6 +253,37 @@ $cases = array(
 			}, $make );
 		},
 	),
+	array(
+		'(() => { const events = []; const source = { [Symbol.iterator]() { let step = 0; return { next() { events.push("next"); if (step++ === 0) return { value: 1, done: false }; throw new RangeError("late"); }, return() { events.push("return"); return { done: true }; } }; } }; let error; try { new WeakMap(source); } catch (caught) { error = caught.name; } return [error, events]; })()',
+		static function () {
+			$events = array();
+			$step = 0;
+			$result = static fn ( $value, $done ) => new JsObject( array( 'value' => $value, 'done' => $done ) );
+			$iterator = new JsObject(
+				array(
+					'next' => static function () use ( &$events, &$step, $result ) {
+						$events[] = 'next';
+						if ( 0 === $step++ ) {
+							return $result( 1, false ); }
+						throw new JsError( 'late', 'RangeError' );
+					},
+					'return' => static function () use ( &$events, $result ) {
+						$events[] = 'return';
+						return $result( Js::undefined(), true );
+					},
+				)
+			);
+			$source = new JsObject();
+			$source->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => $iterator );
+			try {
+				Js::dynamicConstruct( 'WeakMap', new JsArray( array( $source ) ) );
+				$error = 'accepted';
+			} catch ( JsError $caught ) {
+				$error = $caught->jsName;
+			}
+			return array( $error, $events );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',

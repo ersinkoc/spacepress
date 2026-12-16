@@ -29,6 +29,20 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const f = new FormData(); f.append("file", new Blob(["x"]), undefined); let error; try { f.append("text", "x", undefined); } catch (e) { error = e.name; } return [f.get("file").name, error, f.has("text")]; })()',
+		function () {
+			$form = new \SpacePress\JsFormData();
+			$blob = new \SpacePress\JsBlob( 'x', '', null, 0, array( 1 ) );
+			Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'file', $blob, Js::undefined() ) ) );
+			try {
+				Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'text', 'x', Js::undefined() ) ) );
+			} catch ( JsError $error ) {
+				return array( $form->get( 'file' )->name, $error->jsName, $form->has( 'text' ) );
+			}
+			return null;
+		},
+	),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),

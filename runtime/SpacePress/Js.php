@@ -1350,6 +1350,9 @@ final class Js {
 		if ( $n < 0 || is_infinite( $n ) ) {
 			throw new JsError( 'Invalid count value: ' . self::numStr( $n ), 'RangeError' );
 		}
+		if ( '' === $s ) {
+			return '';
+		}
 		if ( $n * strlen( $s ) > 536870888 ) {
 			throw new JsError( 'Invalid string length', 'RangeError' );
 		}

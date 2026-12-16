@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'["".repeat(1e19), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
+		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
+	),
+	array(
 		'(() => { const r = /a/y; r.lastIndex = 1; const a = "baa".replace(r, "X"); const b = r.lastIndex; const g = /a/gy; g.lastIndex = 4; return [a, b, "aaba".replaceAll(g, "X"), g.lastIndex]; })()',
 		function () use ( $re ) {
 			$r            = $re( 'a', 'y' );

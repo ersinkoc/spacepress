@@ -1409,6 +1409,10 @@ trait JsDynamic {
 		if ( 'Object' === $owner ) {
 			$source = $get( 0 );
 			if ( 'freeze' === $method ) {
+				if ( $source instanceof JsArray ) {
+					$source->frozen = true;
+					return $source;
+				}
 				if ( $source instanceof JsObject && null === $source->class ) {
 					$source->freeze();
 					return $source;

@@ -828,6 +828,20 @@ $cases = array(
 	),
 	// ---- objects
 	array(
+		'(() => { const a = Object.freeze([1]); let error; try { a.push(2); } catch (e) { error = e.name; } return [Object.freeze(a) === a, error, a]; })()',
+		function () {
+			$array  = new JsArray( array( 1 ) );
+			$frozen = Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $array ) ) );
+			try {
+				Js::dynamicMethod( $array, 'push' )( 2 );
+				$error = Js::undefined();
+			} catch ( JsError $caught ) {
+				$error = $caught->jsName;
+			}
+			return array( Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $array ) ) ) === $frozen, $error, $array );
+		},
+	),
+	array(
 		'[Object.keys(3n), Object.values(3n), Object.entries(3n), Object.hasOwn(3n, "toString")]',
 		function () {
 			$args = new JsArray( array( \SpacePress\JsBigInt::of( '3' ) ) );

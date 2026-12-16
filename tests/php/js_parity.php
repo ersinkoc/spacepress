@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $init ) {
+				try {
+					return Js::dynamicConstruct( 'Headers', new JsArray( array( $init ) ) )->get( 'x' );
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( null, Js::undefined(), new JsObject( array( 'x' => 'v' ) ) )
+		),
+	),
+	array(
 		'(() => { const headers = new Headers([["b", "2"], ["a", "1"]]); const seen = []; headers.forEach((value, name) => { if (name === "a") { headers.delete("b"); headers.set("c", "3"); } seen.push([name, value]); }); return seen; })()',
 		function () {
 			$headers = new \SpacePress\FetchHeaders( array( 'b' => '2', 'a' => '1' ) );

@@ -1587,10 +1587,10 @@ final class Js {
 			// Ordinary functions own `prototype`, arrows don't; a PHP closure doesn't record which.
 			if ( 'prototype' === $key ) {
 				throw new JsError( 'Function prototype presence is not supported', 'TypeError' ); }
-			return self::prototypeHas( 'Function', $key );
+			return ( isset( self::$function_properties[ $object ] ) && array_key_exists( $key, self::$function_properties[ $object ] ) ) || self::prototypeHas( 'Function', $key );
 		}
 		if ( $object instanceof JsError ) {
-			if ( 'stack' === $key ) {
+			if ( 'stack' === $key || ( 'cause' === $key && JsUndefined::Value !== $object->cause ) ) {
 				return true; }
 			return self::prototypeHas( 'Error', $key );
 		}

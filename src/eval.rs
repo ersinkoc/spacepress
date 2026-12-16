@@ -2955,7 +2955,7 @@ impl<'p> Evaluator<'p> {
             }
             Value::Builtin(Builtin::NodeModule(module, None)) => node_export(*module, prop, span),
             Value::Builtin(Builtin::NodeModule(crate::builtins::BuiltinModule::Events, Some("EventEmitter")))
-                if matches!(prop, "EventEmitter" | "once" | "listenerCount" | "errorMonitor") =>
+                if crate::builtins::BuiltinModule::Events.exports().contains(&prop) =>
             {
                 node_export(crate::builtins::BuiltinModule::Events, prop, span)
             }

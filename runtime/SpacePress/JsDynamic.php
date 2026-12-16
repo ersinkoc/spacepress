@@ -5,6 +5,13 @@ namespace SpacePress;
 /** Checked operations for imported JavaScript; authored TypeScript keeps its static contracts. */
 trait JsDynamic {
 
+	private static ?\WeakMap $function_properties = null;
+
+	public static function set_function_properties( \Closure $callback, array $properties ): void {
+		self::$function_properties            ??= new \WeakMap();
+		self::$function_properties[ $callback ] = $properties;
+	}
+
 	private static array $dynamicNamespaces          = array(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 	private static array $dynamicMethods             = array(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 	private static ?\WeakMap $dynamicMethodReceivers = null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
@@ -44,8 +51,13 @@ trait JsDynamic {
 			is_int( $receiver ), is_float( $receiver ) => 'Number', $receiver instanceof JsBigInt => 'BigInt',
 			default => 'Object',
 		};
-		if ( $receiver instanceof \Closure && in_array( $name, array( 'length', 'name', 'prototype', 'arguments', 'caller' ), true ) ) {
-			throw new JsError( 'Function metadata is not supported', 'TypeError' );
+		if ( $receiver instanceof \Closure ) {
+			if ( isset( self::$function_properties[ $receiver ] ) && array_key_exists( $name, self::$function_properties[ $receiver ] ) ) {
+				return self::$function_properties[ $receiver ][ $name ];
+			}
+			if ( in_array( $name, array( 'length', 'name', 'prototype', 'arguments', 'caller' ), true ) ) {
+				throw new JsError( 'Function metadata is not supported', 'TypeError' );
+			}
 		}
 		if ( 'valueOf' === $name && ! in_array( $owner, array( 'Number', 'String', 'Boolean', 'Date', 'BigInt' ), true )
 			|| 'toString' === $name && in_array( $owner, array( 'Math', 'AbortSignal', 'Set', 'Map', 'WeakMap', 'WeakSet' ), true ) ) {
@@ -257,7 +269,7 @@ trait JsDynamic {
 		}
 		if ( $value instanceof JsError ) {
 			return match ( $key ) {
-				'name' => $value->jsName, 'message' => $value->getMessage(), 'errors' => $value->errors ?? JsUndefined::Value, 'stack' => SourceMap::format_error_stack( $value ), 'cause' => JsUndefined::Value, 'code' => $value->node_code ?? JsUndefined::Value, default => self::dynamicMethodValue( $value, $key ) }; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+				'name' => $value->jsName, 'message' => $value->getMessage(), 'errors' => $value->errors ?? JsUndefined::Value, 'stack' => SourceMap::format_error_stack( $value ), 'cause' => $value->cause, 'code' => $value->node_code ?? JsUndefined::Value, default => self::dynamicMethodValue( $value, $key ) }; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		}
 		if ( $value instanceof JsArray || $value instanceof JsArguments ) {
 			if ( $value instanceof JsArguments && 'callee' === $key ) {
@@ -454,13 +466,13 @@ trait JsDynamic {
 					$out->p[ $key ] = $source->p[ $key ]; }
 				continue;
 			}
-			if ( $source instanceof JsArguments ) {
+			if ( $source instanceof JsArguments || $source instanceof \Closure ) {
 				foreach ( self::dynamicKeys( $source )->a as $key ) {
 					$out->p[ $key ] = self::dynamicGet( $source, $key ); }
 				continue;
 			}
 			if ( $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsWeakMap || $source instanceof JsWeakSet
-				|| $source instanceof JsDate || $source instanceof RegExp || $source instanceof JsError || $source instanceof \Closure ) {
+				|| $source instanceof JsDate || $source instanceof RegExp || $source instanceof JsError ) {
 				continue; }
 			throw new JsError( 'Unsupported object spread source', 'TypeError' );
 		}
@@ -544,6 +556,9 @@ trait JsDynamic {
 			throw new JsError( 'Enumerating a prototype is not supported', 'TypeError' ); }
 		if ( $value instanceof JsObject ) {
 			return new JsArray( array_map( 'strval', self::ownKeys( $value->p ) ) ); }
+		if ( $value instanceof \Closure && isset( self::$function_properties[ $value ] ) ) {
+			return new JsArray( array_map( 'strval', self::ownKeys( self::$function_properties[ $value ] ) ) );
+		}
 		// A class's enumerable own properties are its static fields (methods are non-enumerable).
 		if ( $value instanceof JsClass ) {
 			return new JsArray( array_map( 'strval', self::ownKeys( $value->statics->p ) ) ); }
@@ -793,6 +808,7 @@ trait JsDynamic {
 		$name       = self::key( $name );
 		$properties = match ( true ) {
 			$receiver instanceof JsObject, $receiver instanceof JsArray, $receiver instanceof JsArguments => $receiver->p,
+			$receiver instanceof \Closure => self::$function_properties[ $receiver ] ?? array(),
 			default => array(),
 		};
 		if ( array_key_exists( $name, $properties ) ) {
@@ -1446,6 +1462,9 @@ trait JsDynamic {
 			if ( 'hasOwn' === $method ) {
 				self::requirePresent( $source );
 				$key = self::key( $get( 1 ) );
+				if ( $source instanceof \Closure && isset( self::$function_properties[ $source ] ) && array_key_exists( $key, self::$function_properties[ $source ] ) ) {
+					return true;
+				}
 				if ( $source instanceof \Closure || $source instanceof JsClass ) {
 					throw new JsError( 'Object.hasOwn on functions is not supported', 'TypeError' ); }
 				if ( $source instanceof JsNamespace ) {
@@ -1460,7 +1479,7 @@ trait JsDynamic {
 					throw new JsError( 'Unsupported ' . $source->name . ' property ' . $key, 'TypeError' );
 				}
 				if ( $source instanceof JsError ) {
-					return 'stack' === $key || 'message' === $key && $source->hasMessage; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+					return 'stack' === $key || 'cause' === $key && JsUndefined::Value !== $source->cause || 'message' === $key && $source->hasMessage; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 				}
 				if ( $source instanceof JsObject && array_key_exists( $key, $source->hidden ) ) {
 					return true; }

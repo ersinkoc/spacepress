@@ -9,6 +9,7 @@ class JsError extends \Exception {
 
 	/** `AggregateError.errors`: the rejection reasons, in iterable order. */
 	public ?JsArray $errors = null;
+	public mixed $cause     = JsUndefined::Value;
 
 	/** The JavaScript error code attached by a Node built-in. */
 	public ?string $node_code = null;

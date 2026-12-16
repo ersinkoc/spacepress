@@ -275,7 +275,10 @@ export function nodeRawEventListeners() {
   const first = emitter.rawListeners("tick");
   const stable = emitter.rawListeners("tick");
   const firstWrapper = first[0];
+  const count = emitter.listenerCount("tick", firstWrapper);
+  firstWrapper.listener("direct");
   firstWrapper("manual");
+  firstWrapper("again");
   emitter.emit("tick", "emit");
   const removable = new EventEmitter();
   removable.once("tick", onceListener);
@@ -283,7 +286,7 @@ export function nodeRawEventListeners() {
   removable.off("tick", wrapper);
   return [
     first.length, first[0] !== onceListener, first[1] === regular, first[0] === stable[0],
-    calls, emitter.listenerCount("tick"), removable.listenerCount("tick"),
+    Object.keys(firstWrapper), Object.hasOwn(firstWrapper, "listener"), "listener" in firstWrapper, firstWrapper.listener === onceListener, count, calls, emitter.listenerCount("tick"), removable.listenerCount("tick"),
   ];
 }
 
@@ -302,9 +305,12 @@ export function nodeGetEventListeners() {
 
 export function nodeGetMaxListeners() {
   const emitter = new EventEmitter();
+  const signal = new AbortController().signal;
+  const defaultLimit = getMaxListeners(signal);
+  setMaxListeners(5, signal);
   const initial = getMaxListeners(emitter);
   emitter.setMaxListeners(3);
-  return [initial, getMaxListeners(emitter), caught(() => getMaxListeners({}))];
+  return [initial, getMaxListeners(emitter), defaultLimit, getMaxListeners(signal), caught(() => getMaxListeners({}))];
 }
 
 export function nodeSetMaxListeners() {
@@ -312,22 +318,38 @@ export function nodeSetMaxListeners() {
   const second = new EventEmitter();
   const result = setMaxListeners(3, first, second);
   const previous = EventEmitter.defaultMaxListeners;
+  const reset = new EventEmitter().setMaxListeners(2);
+  setMaxListeners(undefined, reset);
   setMaxListeners(7);
   const changedDefault = new EventEmitter().getMaxListeners();
   EventEmitter.defaultMaxListeners = previous;
   const partial = new EventEmitter();
   const invalid = caught(() => setMaxListeners(4, partial, {}));
-  return [result, first.getMaxListeners(), second.getMaxListeners(), changedDefault, invalid, partial.getMaxListeners()];
+  return [
+    result, first.getMaxListeners(), second.getMaxListeners(), changedDefault, invalid, partial.getMaxListeners(),
+    reset.getMaxListeners(), getEventListeners === EventEmitter.getEventListeners,
+    getMaxListeners === EventEmitter.getMaxListeners, setMaxListeners === EventEmitter.setMaxListeners,
+  ];
+}
+
+class CustomEmitter extends EventEmitter {
+  listeners(name) { return [name, this.limit]; }
+  listenerCount() { return this.limit; }
+  setMaxListeners(limit) { this.limit = limit; }
 }
 
 export function nodeLegacyListenerCount() {
+  const custom = new CustomEmitter();
+  setMaxListeners(4, custom);
   const emitter = new EventEmitter();
   const listener = () => {};
   emitter.on("tick", listener).once("tick", listener);
   return [
     listenerCount === EventEmitter.listenerCount,
+    getEventListeners(custom, "tick"), listenerCount(custom, "tick"),
     listenerCount(emitter, "tick"), EventEmitter.listenerCount(emitter, "tick"),
-    listenerCount({}, "tick"),
+    listenerCount({}, "tick"), listenerCount({ listenerCount() { return 42; } }, "tick"),
+    caught(() => listenerCount(null, "tick")),
   ];
 }
 
@@ -411,25 +433,56 @@ export async function nodeEventsAbortSignal() {
   const aborted = new EventEmitter();
   const controller = new AbortController();
   const pending = once(aborted, "ready", { signal: controller.signal });
-  const before = [aborted.listenerCount("ready"), aborted.listenerCount("error")];
+  const before = [aborted.listenerCount("ready"), aborted.listenerCount("error"), getEventListeners(controller.signal, "abort").length];
   controller.abort("stop");
   let abortError;
-  try { await pending; } catch (error) { abortError = [error.name, error.code]; }
+  try { await pending; } catch (error) { abortError = [error.name, error.code, Object.hasOwn(error, "cause"), "cause" in error, error.cause]; }
 
   const resolved = new EventEmitter();
   const later = new AbortController();
+  const order = [];
+  const skipped = () => order.push("skipped");
+  later.signal.addEventListener("abort", () => {
+    order.push("first");
+    later.signal.removeEventListener("abort", skipped);
+  });
   const value = once(resolved, "ready", { signal: later.signal });
+  later.signal.addEventListener("abort", skipped);
+  later.signal.addEventListener("abort", () => order.push("last"));
   resolved.emit("ready", "done");
+  const remaining = getEventListeners(later.signal, "abort").length;
   later.abort("late");
 
   let preAborted;
   try { await once(new EventEmitter(), "ready", { signal: AbortSignal.abort("early") }); }
-  catch (error) { preAborted = [error.name, error.code]; }
+  catch (error) { preAborted = [error.name, error.code, Object.hasOwn(error, "cause"), "cause" in error, error.cause]; }
   let invalid;
   try { await once(new EventEmitter(), "ready", { signal: 0 }); }
   catch (error) { invalid = [error.name, error.code]; }
 
-  return [before, abortError, aborted.eventNames(), await value, resolved.eventNames(), preAborted, invalid];
+  return [before, abortError, aborted.eventNames(), await value, resolved.eventNames(), remaining, order, preAborted, invalid];
+}
+
+class ThrowingEventOptions {
+  get signal() { throw new Error("signal getter"); }
+}
+
+export async function nodeOnceOptions() {
+  const results = [];
+  for (const options of [null, [], 2, new ThrowingEventOptions()]) {
+    const emitter = new EventEmitter();
+    let mode = "sync";
+    try {
+      const pending = once(emitter, "ready", options);
+      mode = "promise";
+      const names = emitter.eventNames();
+      emitter.emit("ready");
+      results.push([names, await pending]);
+    } catch (error) {
+      results.push([mode, error.code || error.message, emitter.eventNames()]);
+    }
+  }
+  return results;
 }
 
 export function utilFormatCssModifier() {

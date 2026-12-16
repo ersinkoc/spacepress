@@ -29,18 +29,9 @@ final class Events {
 	}
 
 	public static function exports(): array {
-		$class = JsClass::builtin( 'EventEmitter' );
-		return array(
-			'EventEmitter'      => $class,
-			'once'              => $class->get( 'once' ),
-			'listenerCount'     => $class->get( 'listenerCount' ),
-			'getEventListeners' => static fn ( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
-				array_column( self::emitter_state( $emitter )->for_event( self::key( $name ) ), 'listener' )
-			),
-			'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => self::emitter_state( $emitter )->limit(),
-			'setMaxListeners'   => self::set_many( ... ),
-			'errorMonitor'      => self::error_monitor(),
-		);
+		$exports = JsClass::builtin( 'EventEmitter' )->statics->p;
+		unset( $exports['name'] );
+		return $exports;
 	}
 
 	public static function initialize( JsObject $receiver ): void {
@@ -56,31 +47,32 @@ final class Events {
 			self::initialize( ... ),
 			static function (): void {},
 			array(
-				'on'                 => $on,
-				'addListener'        => $on,
-				'off'                => $off,
-				'removeListener'     => $off,
-				'once'               => static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, true, false ),
-				'prependListener'    => static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, false, true ),
+				'on'                  => $on,
+				'addListener'         => $on,
+				'off'                 => $off,
+				'removeListener'      => $off,
+				'once'                => static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, true, false ),
+				'prependListener'     => static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, false, true ),
 				'prependOnceListener' => static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, true, true ),
-				'removeAllListeners' => self::remove_all( ... ),
-				'emit'               => self::emit( ... ),
-				'listeners'          => static fn ( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray => new JsArray( array_column( self::state( $receiver )->for_event( self::key( $name ) ), 'listener' ) ),
-				'rawListeners'        => static fn ( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
-					array_map( static fn ( array $entry ): \Closure => $entry['once']->wrapper ?? $entry['listener'], self::state( $receiver )->for_event( self::key( $name ) ) )
-				),
-				'listenerCount'      => self::count( ... ),
-				'eventNames'         => self::names( ... ),
-				'setMaxListeners'    => self::set_max( ... ),
-				'getMaxListeners'    => static fn ( mixed $receiver ): int|float => self::state( $receiver )->limit(),
+				'removeAllListeners'  => self::remove_all( ... ),
+				'emit'                => self::emit( ... ),
+				'listeners'           => static fn ( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray => new JsArray( array_column( self::state( $receiver )->for_event( self::key( $name ) ), 'listener' ) ),
+				'rawListeners'        => self::raw_listeners( ... ),
+				'listenerCount'       => self::count( ... ),
+				'eventNames'          => self::names( ... ),
+				'setMaxListeners'     => self::set_max( ... ),
+				'getMaxListeners'     => static fn ( mixed $receiver ): int|float => self::state( $receiver )->limit(),
 			),
 			array(),
 			new JsObject(
 				array(
-					'name'          => 'EventEmitter',
-					'once'          => self::once( ... ),
-					'listenerCount' => self::legacy_count( ... ),
-					'errorMonitor'  => self::error_monitor(),
+					'name'              => 'EventEmitter',
+					'once'              => self::once( ... ),
+					'listenerCount'     => self::legacy_count( ... ),
+					'errorMonitor'      => self::error_monitor(),
+					'getEventListeners' => self::get_listeners( ... ),
+					'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => $emitter instanceof JsAbortSignal ? $emitter->max_listeners : self::emitter_state( $emitter )->limit(),
+					'setMaxListeners'   => self::set_many( ... ),
 				)
 			),
 			staticAccessors: array(
@@ -104,7 +96,7 @@ final class Events {
 	}
 
 	private static function emitter_state( mixed $receiver ): self {
-		if ( ! $receiver instanceof JsObject || null === self::$instances || ! isset( self::$instances[ $receiver ] ) ) {
+		if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
 			throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter or EventTarget', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
 		return self::$instances[ $receiver ];
@@ -128,13 +120,23 @@ final class Events {
 	}
 
 	private static function set_many( mixed $limit = JsUndefined::Value, mixed ...$emitters ): JsUndefined {
-		$limit = self::checked_limit( $limit, 'setMaxListeners' );
+		$limit = JsUndefined::Value === $limit ? self::$default_max_listeners : self::checked_limit( $limit, 'setMaxListeners' );
 		if ( ! $emitters ) {
 			self::$default_max_listeners = $limit;
 			return JsUndefined::Value;
 		}
 		foreach ( $emitters as $emitter ) {
-			self::emitter_state( $emitter )->max_listeners = $limit;
+			if ( $emitter instanceof JsAbortSignal ) {
+				$emitter->max_listeners = $limit;
+			} elseif ( $emitter instanceof JsObject && 'EventEmitter' === $emitter->class?->builtin && ! array_key_exists( 'setMaxListeners', $emitter->p ) ) {
+				self::$instances[ $emitter ]->max_listeners = $limit;
+			} else {
+				$set = Js::dynamicGet( $emitter, 'setMaxListeners' );
+				if ( ! $set instanceof \Closure ) {
+					throw JsError::node( 'The "eventTargets" argument must be an instance of EventEmitter or EventTarget', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				Js::invokeWithReceiver( $set, $emitter, array( $limit ) );
+			}
 		}
 		return JsUndefined::Value;
 	}
@@ -183,21 +185,9 @@ final class Events {
 		}
 		$key   = self::key( $name );
 		$list  = $state->for_event( $key );
-		$marker = null;
-		if ( $once ) {
-			$marker          = (object) array( 'name' => $name );
-			$marker->wrapper = static function ( mixed ...$args ) use ( $receiver, $listener, $marker ): mixed {
-				if ( isset( $marker->fired ) ) {
-					return JsUndefined::Value;
-				}
-				$marker->fired = true;
-				self::remove( $receiver, $marker->name, $marker );
-				return Js::invokeWithReceiver( $listener, $receiver, $args );
-			};
-		}
 		$entry = array(
 			'listener' => $listener,
-			'once'     => $marker,
+			'once'     => $once ? (object) array( 'name' => $name ) : null,
 		);
 		if ( $prepend ) {
 			array_unshift( $list, $entry );
@@ -220,14 +210,57 @@ final class Events {
 		if ( Js::isNullish( $listener ) ) {
 			return count( $list );
 		}
-		return count( array_filter( $list, static fn ( array $entry ): bool => $entry['listener'] === $listener ) );
+		$count = 0;
+		foreach ( $list as $entry ) {
+			if ( $entry['listener'] === $listener || ( $entry['once']->wrapper ?? null ) === $listener ) {
+				++$count;
+			}
+		}
+		return $count;
 	}
 
-	private static function legacy_count( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): int {
-		if ( ! $emitter instanceof JsObject || null === self::$instances || ! isset( self::$instances[ $emitter ] ) ) {
-			return 0;
+	private static function get_listeners( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): mixed {
+		if ( $emitter instanceof JsAbortSignal ) {
+			return 'abort' === $name ? $emitter->abort_listeners() : new JsArray();
 		}
-		return count( self::$instances[ $emitter ]->for_event( self::key( $name ) ) );
+		if ( $emitter instanceof JsObject && 'EventEmitter' === $emitter->class?->builtin && ! array_key_exists( 'listeners', $emitter->p ) ) {
+			return new JsArray( array_column( self::$instances[ $emitter ]->for_event( self::key( $name ) ), 'listener' ) );
+		}
+		$listeners = Js::dynamicGet( $emitter, 'listeners' );
+		if ( ! $listeners instanceof \Closure ) {
+			throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter or EventTarget', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		return Js::invokeWithReceiver( $listeners, $emitter, array( $name ) );
+	}
+
+	private static function raw_listeners( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray {
+		$result = new JsArray();
+		foreach ( self::state( $receiver )->for_event( self::key( $name ) ) as $entry ) {
+			$marker   = $entry['once'];
+			$listener = $entry['listener'];
+			if ( null !== $marker && ! isset( $marker->wrapper ) ) {
+				// Only rawListeners exposes the wrapper. Normal emits use the same one-shot marker directly.
+				$marker->wrapper = static function ( mixed ...$args ) use ( $receiver, $listener, $marker ): mixed {
+					if ( isset( $marker->fired ) ) {
+						return JsUndefined::Value;
+					}
+					$marker->fired = true;
+					self::remove( $receiver, $marker->name, $marker );
+					return Js::invokeWithReceiver( $listener, $receiver, $args );
+				};
+				Js::set_function_properties( $marker->wrapper, array( 'listener' => $listener ) );
+			}
+			$result->a[] = $marker->wrapper ?? $listener;
+		}
+		return $result;
+	}
+
+	private static function legacy_count( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): mixed {
+		if ( $emitter instanceof JsObject && 'EventEmitter' === $emitter->class?->builtin && ! array_key_exists( 'listenerCount', $emitter->p ) ) {
+			return count( self::$instances[ $emitter ]->for_event( self::key( $name ) ) );
+		}
+		$count = Js::dynamicGet( $emitter, 'listenerCount' );
+		return $count instanceof \Closure ? Js::invokeWithReceiver( $count, $emitter, array( $name ) ) : 0;
 	}
 
 	private static function remove( mixed $receiver, mixed $name, object $listener ): JsObject {
@@ -249,7 +282,8 @@ final class Events {
 				$state->listeners->delete( $key );
 			}
 			if ( $state->listeners->has( 'removeListener' ) ) {
-				self::emit( $receiver, 'removeListener', $name, $entry['listener'] );
+				$removed = $list && $entry['listener'] !== $listener ? ( $entry['once']->wrapper ?? $entry['listener'] ) : $entry['listener'];
+				self::emit( $receiver, 'removeListener', $name, $removed );
 			}
 			break;
 		}
@@ -286,11 +320,12 @@ final class Events {
 	}
 
 	private static function emit( mixed $receiver, mixed $name = JsUndefined::Value, mixed ...$args ): bool {
-		$name = self::key( $name );
-		if ( 'error' === $name && self::state( $receiver )->for_event( self::error_monitor() ) ) {
-			self::emit( $receiver, self::error_monitor(), ...$args );
+		$name  = self::key( $name );
+		$state = self::state( $receiver );
+		if ( 'error' === $name && $state->listeners->has( self::$error_monitor ) ) {
+			self::emit( $receiver, self::$error_monitor, ...$args );
 		}
-		$list = self::state( $receiver )->for_event( $name );
+		$list = $state->for_event( $name );
 		if ( ! $list && 'error' === $name ) {
 			$reason = array_key_exists( 0, $args ) ? $args[0] : JsUndefined::Value;
 			if ( Js::isError( $reason ) ) {
@@ -301,8 +336,11 @@ final class Events {
 		}
 		foreach ( $list as $entry ) {
 			if ( $entry['once'] ) {
-				( $entry['once']->wrapper )( ...$args );
-				continue;
+				if ( isset( $entry['once']->fired ) ) {
+					continue;
+				}
+				$entry['once']->fired = true;
+				self::remove( $receiver, $entry['once']->name, $entry['once'] );
 			}
 			Js::invokeWithReceiver( $entry['listener'], $receiver, $args );
 		}
@@ -311,50 +349,53 @@ final class Events {
 
 	private static function once( mixed $receiver = JsUndefined::Value, mixed $name = JsUndefined::Value, mixed $options = JsUndefined::Value ): JsPromise {
 		$promise = new JsPromise();
-		if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
-			$promise->reject( JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' ) );
-			return $promise;
-		}
-		$signal = $options instanceof JsObject ? Js::dynamicGet( $options, 'signal' ) : JsUndefined::Value;
-		if ( JsUndefined::Value !== $signal && ! $signal instanceof JsAbortSignal ) {
-			$promise->reject( JsError::node( 'The "options.signal" property must be an instance of AbortSignal', 'TypeError', 'ERR_INVALID_ARG_TYPE' ) );
-			return $promise;
-		}
-		if ( $signal instanceof JsAbortSignal && $signal->aborted ) {
-			$promise->reject( self::abort_error() );
-			return $promise;
-		}
-		$listener = null;
-		$on_abort = null;
-		$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, $signal, &$listener, &$on_abort ): void {
-			self::remove( $receiver, $name, $listener );
-			if ( $signal instanceof JsAbortSignal ) {
-				$signal->removeEventListener( 'abort', $on_abort );
-			}
-			$promise->reject( $error );
-		};
-		$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $signal, $on_error, &$on_abort ): void {
-			if ( 'error' !== $name ) {
-				self::remove( $receiver, 'error', $on_error );
-			}
-			if ( $signal instanceof JsAbortSignal ) {
-				$signal->removeEventListener( 'abort', $on_abort );
-			}
-			$promise->resolve( new JsArray( $args ) );
-		};
-		$on_abort = static function () use ( $receiver, $name, $promise, $on_error, &$listener ): void {
-			self::remove( $receiver, $name, $listener );
-			if ( 'error' !== $name ) {
-				self::remove( $receiver, 'error', $on_error );
-			}
-			$promise->reject( self::abort_error() );
-		};
+		$signal  = JsUndefined::Value;
 		try {
+			if ( JsUndefined::Value !== $options ) {
+				if ( ! Js::is_object_value( $options ) || $options instanceof JsArray || $options instanceof \Closure || $options instanceof JsClass ) {
+					throw JsError::node( 'The "options" argument must be of type object', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				$signal = Js::dynamicGet( $options, 'signal' );
+				if ( JsUndefined::Value !== $signal && ! $signal instanceof JsAbortSignal ) {
+					throw JsError::node( 'The "options.signal" property must be an instance of AbortSignal', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				if ( $signal instanceof JsAbortSignal && $signal->aborted ) {
+					throw self::abort_error( $signal );
+				}
+			}
+			if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
+				throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+			}
+			$listener = null;
+			$on_abort = null;
+			$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, $signal, &$listener, &$on_abort ): void {
+				self::remove( $receiver, $name, $listener );
+				if ( $signal instanceof JsAbortSignal ) {
+					$signal->removeEventListener( 'abort', $on_abort );
+				}
+				$promise->reject( $error );
+			};
+			$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $signal, $on_error, &$on_abort ): void {
+				if ( 'error' !== $name ) {
+					self::remove( $receiver, 'error', $on_error );
+				}
+				if ( $signal instanceof JsAbortSignal ) {
+					$signal->removeEventListener( 'abort', $on_abort );
+				}
+				$promise->resolve( new JsArray( $args ) );
+			};
 			self::add( $receiver, $name, $listener, true, false );
 			if ( 'error' !== $name ) {
 				self::add( $receiver, 'error', $on_error, true, false );
 			}
 			if ( $signal instanceof JsAbortSignal ) {
+				$on_abort = static function () use ( $receiver, $name, $promise, $signal, $on_error, $listener ): void {
+					self::remove( $receiver, $name, $listener );
+					if ( 'error' !== $name ) {
+						self::remove( $receiver, 'error', $on_error );
+					}
+					$promise->reject( self::abort_error( $signal ) );
+				};
 				$signal->addEventListener( 'abort', $on_abort, new JsObject( array( 'once' => true ) ) );
 			}
 		} catch ( JsError $error ) {
@@ -363,7 +404,9 @@ final class Events {
 		return $promise;
 	}
 
-	private static function abort_error(): JsError {
-		return JsError::node( 'The operation was aborted', 'AbortError', 'ABORT_ERR' );
+	private static function abort_error( JsAbortSignal $signal ): JsError {
+		$error        = JsError::node( 'The operation was aborted', 'AbortError', 'ABORT_ERR' );
+		$error->cause = $signal->reason;
+		return $error;
 	}
 }

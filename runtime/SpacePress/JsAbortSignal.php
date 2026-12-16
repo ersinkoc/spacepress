@@ -9,15 +9,26 @@ namespace SpacePress;
  */
 final class JsAbortSignal {
 
-	public bool $aborted       = false;
-	public mixed $reason       = JsUndefined::Value;
-	private ?\Closure $onabort = null;
+	public int|float $max_listeners = 0;
+	public bool $aborted            = false;
+	public mixed $reason            = JsUndefined::Value;
+	private ?\Closure $onabort      = null;
 	/** @var list<array{0: \Closure, 1: bool}|null> listener, once */
 	private array $listeners = array();
 	/** Dependents of AbortSignal.any: aborted with this signal's reason. */
 	private array $dependents = array();
 	/** For a composite (AbortSignal.any) signal: the non-composite signals it follows. */
 	private ?array $sources = null;
+
+	public function abort_listeners(): JsArray {
+		$result = new JsArray();
+		foreach ( $this->listeners as $entry ) {
+			if ( null !== $entry ) {
+				$result->a[] = $entry[0] === self::$handler_marker ? $this->onabort : $entry[0];
+			}
+		}
+		return $result;
+	}
 
 	public function onabort(): ?\Closure {
 		return $this->onabort; }
@@ -118,7 +129,14 @@ final class JsAbortSignal {
 			return JsUndefined::Value; }
 		foreach ( $this->listeners as $i => $entry ) {
 			if ( null !== $entry && $entry[0] === $listener ) {
-				$this->listeners[ $i ] = null; }
+				// Dispatch needs stable indexes. A reusable signal must not accumulate empty slots.
+				if ( $this->aborted ) {
+					$this->listeners[ $i ] = null;
+				} else {
+					array_splice( $this->listeners, $i, 1 );
+				}
+				break;
+			}
 		}
 		return JsUndefined::Value;
 	}
@@ -189,11 +207,8 @@ final class JsAbortSignal {
 		$handler                = $handler instanceof \Closure ? $handler : null;
 		if ( null !== $handler && null === $this->onabort ) {
 			$this->listeners[] = array( self::$handler_marker, false ); }
-		if ( null === $handler ) {
-			foreach ( $this->listeners as $i => $entry ) {
-				if ( null !== $entry && $entry[0] === self::$handler_marker ) {
-					$this->listeners[ $i ] = null; }
-			}
+		if ( null === $handler && null !== $this->onabort ) {
+			$this->removeEventListener( 'abort', self::$handler_marker );
 		}
 		$this->onabort = $handler;
 	}

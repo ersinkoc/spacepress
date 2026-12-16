@@ -571,6 +571,7 @@ final class Schema {
 			isset( $rule['fn'] ) => 'rule',
 			( $rule['self'] ?? false ) === true => 'self',
 			( $rule['owner'] ?? false ) === true => 'owner',
+			isset( $rule['contributor'] ) => 'contributor',
 			isset( $rule['role'] ) => (string) $rule['role'],
 			( $rule['allow'] ?? false ) === true => 'anyone',
 			default => false,

@@ -34,6 +34,7 @@ import {
   isAuthorId,
   isRow,
   label as humanLabel,
+  postStatusLabel,
   safeHref,
   singularLabel,
   stripHtml,
@@ -60,6 +61,8 @@ export type CollectionListProps = {
   onEdit: (row: Row) => void;
   /** Optional href builder for row title links (enables native link navigation & open-in-new-tab). */
   getRowHref?: (row: Row) => string | undefined;
+  getReviewHref?: (row: Row) => string | undefined;
+  onReview?: (row: Row) => void;
   /** Mounted in the open menu when the list response has no public link. */
   renderRowView?: (row: Row) => ReactNode;
   /** Optional controlled visible secondary columns (for persisted table view preferences). */
@@ -198,7 +201,7 @@ function renderCellValue(id: string, col: Column | undefined, value: unknown): R
     if (typeof value !== "string" || !value) return <span className="sp-ui-cell-muted">—</span>;
     return (
       <Badge className="sp-ui-badge" intent={statusIntent(value)}>
-        {humanLabel(value)}
+        {id === "status" && col.system ? postStatusLabel(value) : humanLabel(value)}
       </Badge>
     );
   }
@@ -269,7 +272,7 @@ export function collectionListOptions(
   const perPage = Math.min(MAX_PAGE_SIZE, Math.max(1, query.perPage ?? 20));
   const canSearch = Boolean(c.title && canQueryColumn(c.columns[c.title], client.role));
   const search = canSearch ? query.search ?? "" : "";
-  const statuses = ["all", ...(c.columns.status?.options ?? [])];
+  const statuses = ["all", ...client.listStatuses(c)];
   const statusFilter = query.status && statuses.includes(query.status) ? query.status : "all";
   const isNative = Boolean(client.nativeConfig(c.name));
   const orderBy = query.orderBy && isSortableColumn(c, query.orderBy, isNative, client.role)
@@ -279,8 +282,8 @@ export function collectionListOptions(
   const canFilterStatus = Boolean(
     c.columns.status?.options?.length &&
     canQueryColumn(c.columns.status, client.role) &&
-    c.columns.status.options.length > 1 &&
-    (!isNative ||
+    statuses.length > 2 &&
+    (!isNative || client.contributorId(c) !== undefined ||
       (allowed(c.access.update, client.role) &&
         ["author", "editor", "admin"].includes(client.role))),
   );
@@ -482,6 +485,8 @@ export function CollectionListView({
   onCreate,
   onEdit,
   getRowHref,
+  getReviewHref,
+  onReview,
   renderRowView,
   visibleColumns,
   onVisibleColumnsChange,
@@ -517,11 +522,11 @@ export function CollectionListView({
   const { changeQuery, searchKey } = useListFilters(c.name, query, onQueryChange);
   const canFilterStatus = status !== undefined;
   const statusFilter = status ?? "all";
-  const statuses = ["all", ...(c.columns.status?.options ?? [])];
+  const statuses = ["all", ...client.listStatuses(c)];
   const singular = singularLabel(c);
   const isNative = Boolean(client.nativeConfig(c.name));
-  const canCreate = allowed(c.access.create, client.role);
-  const canDelete = allowed(c.access.delete, client.role);
+  const canCreate = client.canCreate(c);
+  const canDelete = client.contributorId(c) === undefined && allowed(c.access.delete, client.role);
 
   const { titleField, available: availableSecondaryColumns, defaults: defaultSecondaryColumns } =
     useMemo(() => collectionListColumns(c, client.role, isNative), [c, client.role, isNative]);
@@ -895,6 +900,9 @@ export function CollectionListView({
                   const titleText = formatCellText(row[titleField]);
                   const href = safeHref(getRowHref?.(row));
                   const link = client.viewLink(c, row);
+                  const review = state.kind === "ready" && state.value.proposalIds?.includes(Number(id))
+                    ? safeHref(getReviewHref?.(row))
+                    : undefined;
                   return (
                     <tr key={id}>
                       {canDelete ? (
@@ -943,6 +951,14 @@ export function CollectionListView({
                           >
                             {titleText}
                           </Button>
+                        )}
+                        {review && (
+                          <Link href={review} className="sp-ui-review-link" onClick={(event) => {
+                            if (onReview && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+                              event.preventDefault();
+                              onReview(row);
+                            }
+                          }}>Review changes</Link>
                         )}
                       </td>
                       {secondaryColumns.map((colId) => {
@@ -1050,7 +1066,9 @@ export function CollectionListView({
           <Tabs.List className="sp-ui-tabs" aria-label="Filter by status">
             {statuses.map((status) => (
               <Tabs.Tab key={status} value={status} className="sp-ui-tab">
-                {status === "all" ? "All" : humanLabel(status)}
+                {status === "all" && client.contributorId(c) !== undefined
+                  ? "My submissions"
+                  : c.columns.status?.system ? postStatusLabel(status) : humanLabel(status)}
               </Tabs.Tab>
             ))}
           </Tabs.List>

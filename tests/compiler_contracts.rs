@@ -4477,6 +4477,7 @@ fn wordpress_own_abilities_match_the_registered_ones() {
     // Both include `-revisions`, the sync trio, the auth create's `password` and the agent job.
     assert!(
         registered["own/notes-revisions"].is_array()
+            && registered["own/guides-stage-block"][1] == serde_json::json!(["_rev", "block", "id", "path"])
             && registered["own/members-create"][0].to_string().contains("password")
     );
     assert_eq!(compiled, registered);

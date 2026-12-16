@@ -63,6 +63,22 @@ final class PostsController extends \WP_REST_Posts_Controller {
 	}
 
 	public function get_items( $request ) {
+		$response = $this->collection_items( $request );
+		if ( '1' === $request['sp_review'] && $response instanceof \WP_REST_Response && 'GET' === $request->get_method()
+			&& AgentScope::may( 'write' ) && null === ( AgentScope::current()['abilities'] ?? null ) ) {
+			$spec = Plugin::instance()?->schema->collection( $this->collection );
+			if ( isset( $spec['access']['update']['contributor'] ) && Staged::enabled( $spec ) && ( $spec['api']['update'] ?? true ) ) {
+				$pending = Staged::proposal_ids( array_map( 'intval', array_column( $response->get_data(), 'id' ) ) );
+				if ( $pending ) {
+					$response->header( 'X-SpacePress-Proposals', implode( ',', $pending ) );
+				}
+			}
+		}
+
+		return $response;
+	}
+
+	private function collection_items( $request ) {
 		$facade = Facade::dispatching();
 		// The page's stored rows in one read (storedRow()), for the API's own lists and for a core
 		// list that asks for some fields. Where a read extension or a locale could give the batch

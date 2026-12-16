@@ -147,7 +147,8 @@ function sp_admin_get_boot_context() {
 $sp_admin_plugin   = \SpacePress\Wp\Runtime::plugin();
 $sp_admin_native   = array();
 $sp_admin_readable = sp_admin_navigation();
-$sp_admin_role     = \SpacePress\Wp\CoreAccess::viewer()->user['role'] ?? 'subscriber';
+$sp_admin_viewer   = \SpacePress\Wp\CoreAccess::viewer();
+$sp_admin_role     = $sp_admin_viewer->user['role'] ?? 'subscriber';
 foreach ( $sp_admin_plugin->schema->collections() as $name => $collection ) {
 	$type = isset( $collection['wp']['postType'] ) ? get_post_type_object( $collection['wp']['postType'] ) : null;
 	if ( $type && $type->show_in_rest ) {
@@ -209,6 +210,11 @@ if ( $sp_admin_context['embed'] ) {
 	$sp_admin_bootstrap['homeTitle']  = $sp_admin_host_title ?? 'SpacePress';
 }
 $sp_admin_bootstrap['documentTitle'] = $sp_admin_document_title;
+
+$sp_admin_contributions = \SpacePress\Wp\CoreAccess::contributions( $sp_admin_plugin, $sp_admin_viewer );
+if ( $sp_admin_contributions ) {
+	$sp_admin_bootstrap['contributions'] = $sp_admin_contributions;
+}
 if ( null !== $sp_admin_schema ) {
 	$sp_admin_bootstrap['schema'] = $sp_admin_schema;
 }

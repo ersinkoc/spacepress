@@ -478,13 +478,24 @@ final class Db {
 		return null;
 	}
 
-	/**
-	 * Whether $viewer reads only the published rows of a kind with drafts under a shorthand read rule.
-	 * WordPress's own posts: who reads a draft is core's answer, applied by the store's guards.
-	 */
-	private function drafts_hidden( array $spec, array $rule, Viewer $viewer ): bool {
-		return ( $spec['drafts'] ?? false ) && Access::isShorthand( $rule ) && ! ( $spec['native'] ?? false )
-			&& ( null === $viewer->user || Schema::roleRank( $viewer->user['role'] ) < Schema::roleRank( 'editor' ) );
+	/** Core owns native post visibility. Check stored statuses before projecting private posts as drafts. */
+	private function draft_guard( array $spec, array $rule, Viewer $viewer, string $deleted = 'exclude' ): array|SqlPredicate|null {
+		if ( ! ( $spec['drafts'] ?? false ) || ( $spec['native'] ?? false ) || ! Access::isShorthand( $rule ) || Access::editor( $viewer ) ) {
+			return null;
+		}
+		if ( 'exclude' !== $deleted ) {
+			return 'include' === $deleted && ( $spec['softDelete'] ?? false )
+				? array( 'OR' => array( array( 'status' => 'published' ), array( 'deletedAt' => array( 'isNotNull' => true ) ) ) )
+				: null;
+		}
+		if ( isset( $spec['access']['update']['contributor'] ) && Access::contributes( $spec['access']['update'], $viewer ) ) {
+			return new SqlPredicate(
+				"({a}.post_status = 'publish' OR ({a}.post_author = ? AND {a}.post_status IN ('draft', 'pending', 'auto-draft')))",
+				array( $viewer->user['id'] )
+			);
+		}
+
+		return array( 'status' => 'published' );
 	}
 
 	/**
@@ -871,8 +882,9 @@ final class Db {
 				throw Access::deny( $viewer->user, "read $collection" );
 			}
 			$rule_guards = is_array( $r ) ? array( $r ) : array();
-			if ( $this->drafts_hidden( $spec, $rule, $viewer ) ) {
-				$rule_guards[] = array( 'status' => 'published' );
+			$draft       = $this->draft_guard( $spec, $rule, $viewer );
+			if ( null !== $draft ) {
+				$rule_guards[] = $draft;
 			}
 			$guards = array( ...$rule_guards, ...$this->store->readGuards( $collection, $viewer, array() !== $rule_guards ) );
 		} else {
@@ -984,12 +996,9 @@ final class Db {
 			throw Access::deny( $viewer->user, "read $collection" );
 		}
 		$guards = is_array( $r ) ? array( $r ) : array();
-		if ( $this->drafts_hidden( $spec, $rule, $viewer ) ) {
-			if ( 'exclude' === $deleted ) {
-				$guards[] = array( 'status' => 'published' );
-			} elseif ( 'include' === $deleted && ( $spec['softDelete'] ?? false ) ) {
-				$guards[] = array( 'OR' => array( array( 'status' => 'published' ), array( 'deletedAt' => array( 'isNotNull' => true ) ) ) );
-			}
+		$draft  = $this->draft_guard( $spec, $rule, $viewer, $deleted );
+		if ( null !== $draft ) {
+			$guards[] = $draft;
 		}
 
 		// If the app already restricts the scope, the keys must go through SQL anyway.
@@ -1307,11 +1316,11 @@ final class Db {
 				$guards = null === $viewer ? array() : $this->write_guards( $collection, 'update', $viewer, $set );
 				$out    = array();
 				$opts   = array( 'where' => $where );
-				// A conditional table update must see the current predicate match and hold it through the write.
-				$lock_rows = null === $viewer && array() !== $where
-					&& $this->store instanceof Wp\CompositeStore && $this->store->isTableBacked( $collection );
-				// A referential update must use the same current rows the delete preflight locked.
-				$rows         = $this->select_decoded( $collection, $opts, '', null, null, $guards, $viewer, forUpdate: $lock_rows || ( null !== $viewer && array() !== $this->deleting ) );
+				// Read the current match through readback, even if a metadata-only update leaves the row untouched.
+				$lock_rows    = null === $viewer
+					? array() !== $where && $this->store instanceof Wp\CompositeStore && $this->store->isTableBacked( $collection )
+					: array() !== $this->deleting || ( isset( $spec['access']['update']['contributor'] ) && ! Access::editor( $viewer ) );
+				$rows         = $this->select_decoded( $collection, $opts, '', null, null, $guards, $viewer, forUpdate: $lock_rows );
 				$pk           = $spec['primaryKey'];
 				$bulk         = new BulkUpdate( $collection, $spec, $set, $viewer, array_map( static fn ( array $row ) => self::key( $row[ $pk ] ), $rows ), $errorViewer, $lock_rows ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 				$this->bulk[] = $bulk;
@@ -1405,9 +1414,15 @@ final class Db {
 
 	/** update/delete rule → filters for the row select; throws 401/403 when false. */
 	private function write_guards( string $collection, string $op, Viewer $viewer, ?array $data ): array {
-		$r = $this->current( fn () => Access::evaluate( Access::collectionRules( $this->schema->collection( $collection ) )[ $op ], $viewer, $op, $data, $this->schema->collection( $collection )['columns'], $collection ) );
+		$spec = $this->schema->collection( $collection );
+		$rule = Access::collectionRules( $spec )[ $op ];
+		$r    = $this->current( fn () => Access::evaluate( $rule, $viewer, $op, $data, $spec['columns'], $collection ) );
 		if ( false === $r ) {
 			throw Access::deny( $viewer->user, "$op $collection rows" );
+		}
+
+		if ( isset( $rule['contributor'] ) && is_array( $r ) ) {
+			return array( $r, new SqlPredicate( "{a}.post_status IN ('draft', 'pending')" ) );
 		}
 
 		return is_array( $r ) ? array( $r ) : array();
@@ -1464,6 +1479,14 @@ final class Db {
 		return null === $around ? $write() : $around( $write );
 	}
 
+	/** Recheck the final values after app hooks and normalization. */
+	private function check_contribution( array $spec, array $row, ?Viewer $viewer, array $existing = array() ): void {
+		if ( null !== $viewer && isset( $spec['access']['update']['contributor'] ) && ! Access::editor( $viewer )
+			&& ( ! Access::contributes( $spec['access']['update'], $viewer ) || ! Access::own_draft( $row + $existing, $viewer, true ) ) ) {
+			throw Access::deny( $viewer->user, 'save this draft' );
+		}
+	}
+
 	private function persist_create( string $collection, array $spec, array $data, ?Viewer $viewer ): array {
 		$columns = $spec['columns'];
 		$ctx     = $this->hookCtx();
@@ -1497,9 +1520,11 @@ final class Db {
 				throw HttpError::invalidInput( "$name is required", HttpError::seg( $name ) );
 			}
 		}
+		$this->check_contribution( $spec, $norm, $viewer );
 		$this->requireUniqueVisibility( $collection, $norm, $viewer, true );
 		$slug_col = $spec['slug'] ?? null;
-		if ( null !== $slug_col && ! array_key_exists( $slug_col, $norm ) ) {
+		// WordPress leaves a contributor's draft slug empty. Trying suffixes would reveal private drafts.
+		if ( null !== $slug_col && ! array_key_exists( $slug_col, $norm ) && ! $this->defer_slug( $spec, $viewer ) ) {
 			$norm[ $slug_col ] = $this->derive_slug( $collection, $spec, $norm, null );
 		}
 		$full = $norm + array_fill_keys( array_keys( $columns ), null );
@@ -1584,10 +1609,11 @@ final class Db {
 			}
 			$norm[ $name ] = Schema::normalize( $columns[ $name ], $value, $name, HttpError::seg( $name ) );
 		}
+		$this->check_contribution( $spec, $norm, $viewer, $existing );
 		$slug_col   = $spec['slug'] ?? null;
 		$pk_value   = $this->pk_value( $spec, $previous );
 		$publishing = ( $spec['drafts'] ?? false )
-			&& ( $previous['status'] ?? null ) === 'draft'
+			&& in_array( $previous['status'] ?? null, array( 'draft', 'pending' ), true )
 			&& in_array( $norm['status'] ?? null, array( 'published', 'scheduled' ), true );
 		if ( $publishing && null !== $slug_col ) {
 			// WordPress drafts may share slugs. Publication is a new uniqueness operation, even
@@ -1595,6 +1621,9 @@ final class Db {
 			$this->requireUniqueVisibility( $collection, array( $slug_col => $patch[ $slug_col ] ?? $previous[ $slug_col ] ?? null ), $viewer ?? $errorViewer, true ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 			if ( ! array_key_exists( $slug_col, $patch ) ) {
 				$norm[ $slug_col ] = $previous[ $slug_col ] ?? null;
+				if ( isset( $spec['access']['update']['contributor'], $columns[ $slug_col ]['source'] ) && '' === (string) $norm[ $slug_col ] ) {
+					$norm[ $slug_col ] = $this->derive_slug( $collection, $spec, $norm + $previous, $pk_value );
+				}
 			}
 		}
 		$this->requireUniqueVisibility( $collection, $patch, $viewer ?? $errorViewer, existing: $previous ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
@@ -2348,6 +2377,10 @@ final class Db {
 		return $data;
 	}
 
+	private function defer_slug( array $spec, ?Viewer $viewer ): bool {
+		return null !== $viewer && Access::contributes( $spec['access']['update'] ?? array(), $viewer );
+	}
+
 	/** True when this column is the slug and must be derived (absent/empty on create, null on update). */
 	private function derives_slug( array $spec, string $name, array $data, bool $absent ): bool {
 		if ( ( $spec['slug'] ?? null ) !== $name || ! isset( $spec['columns'][ $name ]['source'] ) ) {
@@ -2556,6 +2589,9 @@ final class Db {
 			}
 			$derived = ( $spec['slug'] ?? null ) === $name && isset( $col['source'] )
 				&& ( ( $creating && ! array_key_exists( $name, $data ) ) || ( array_key_exists( $name, $data ) && ( null === $data[ $name ] || '' === $data[ $name ] ) ) );
+			if ( $derived && $creating && $this->defer_slug( $spec, $viewer ) ) {
+				continue;
+			}
 			if ( ( ! array_key_exists( $name, $data ) || null === $data[ $name ] ) && ! $derived ) {
 				continue;
 			}
@@ -3054,11 +3090,12 @@ final class Db {
 
 				return $this->nested(
 					function () use ( $collection, $spec, $pk, $patch, $hidden, $viewer ): array {
-						$guards   = null === $viewer ? array() : $this->write_guards( $collection, 'update', $viewer, $patch );
-						$opts     = array( 'where' => array( $spec['primaryKey'] => $pk ) );
-						$existing = $this->select_decoded( $collection, $opts, '', null, null, $guards, $viewer )[0]
+						$guards = null === $viewer ? array() : $this->write_guards( $collection, 'update', $viewer, $patch );
+						$opts   = array( 'where' => array( $spec['primaryKey'] => $pk ) );
+						// This path bypasses update(). Hold the ownership and draft guards through the restore.
+						$existing = $this->select_decoded( $collection, $opts, '', null, null, $guards, $viewer, forUpdate: true )[0]
 						?? throw HttpError::notFound( "No $collection row $pk" );
-						$written  = Js::atInstant( fn () => $this->update_one( $collection, $spec, $existing, $patch, $viewer, $hidden ) );
+						$written  = Js::atInstant( fn () => $this->update_one( $collection, $spec, $existing, $patch, $viewer, $hidden, lock_rows: true ) );
 
 						return $this->present( array( $written ), $collection, $viewer )[0];
 					}

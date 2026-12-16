@@ -533,7 +533,7 @@ final class Html {
 		if ( empty( $meta['variants'] ) || array_key_exists( 'data-wp-bind--src', $attributes ) || array_key_exists( 'srcSet', $attributes ) || array_key_exists( 'srcset', $attributes ) ) {
 			return;
 		}
-		if ( $meta['width'] <= 480 && ! array_key_exists( 'sizes', $attributes ) ) {
+		if ( $meta['width'] <= 480 && self::nullish( $attributes['sizes'] ?? null ) ) {
 			$slot = $attributes['width'] ?? null;
 			if ( array_key_exists( 'data-wp-bind--width', $attributes ) || ! is_numeric( $slot ) || (int) $slot < 1 || (int) $slot > array_key_last( $meta['variants'] ) ) {
 				return;

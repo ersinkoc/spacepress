@@ -532,6 +532,7 @@ final class Register {
 				$collection  = $first['collection'];
 				$columns     = $schema->collection( $collection )['columns'];
 				$op['shape'] = match ( $op['op'] ) {
+					'stage-block' => array( 'path' => array( 'type' => 'repeater' ) ),
 					'create' => $columns,
 					'update', 'stage' => array(
 						'id'    => null,
@@ -838,9 +839,8 @@ final class Register {
 
 	/**
 	 * A post kind's staged version ({@see \SpacePress\Wp\Staged}), one ability per step, so that a
-	 * credential can be given `-stage` without `-staged-promote`. Each needs the item's update rule;
-	 * the operation itself decides it (`defer`), so a caller it doesn't cover gets the 404 a missing
-	 * item gets and never learns whether anything is staged.
+	 * credential can be given `-stage` without `-staged-promote`. The operation itself checks the
+	 * item's update rule or the writer's proposal grant (`defer`) and hides inaccessible revisions.
 	 *
 	 * @return list<array>
 	 */
@@ -902,7 +902,37 @@ final class Register {
 		);
 		$conditions = static fn ( array $in ): array => array( $in[ \SpacePress\Wp\Rev::FIELD ] ?? null, ( $in[ \SpacePress\Wp\Rev::TAKEOVER ] ?? false ) === true );
 
+		$blocks = array();
+		if ( isset( $rule['contributor'], $spec['content'] ) ) {
+			$blocks[] = $op(
+				'stage-block',
+				'stage-block',
+				"Suggest a block change to $name",
+				'Replace one Gutenberg block for review. Read the staged version first, or the live row when there is no proposal. Send its _rev, a zero-based path counting only named blocks (e.g. [1,0] for the first child of the second block), and one serialized replacement block. Live content stays unchanged.',
+				JsonSchema::input(
+					array(
+						'id'    => $pk,
+						'_rev'  => array( 'type' => 'string' ),
+						'block' => array( 'type' => 'string' ),
+						'path'  => array(
+							'type'     => 'array',
+							'minItems' => 1,
+							'items'    => array(
+								'type'    => 'integer',
+								'minimum' => 0,
+							),
+						),
+					),
+					array( 'id', '_rev', 'path', 'block' )
+				),
+				$version,
+				array(),
+				static fn ( int|string $id, array $in, \SpacePress\Viewer $viewer ): array => \SpacePress\Wp\Staged::stage_block( $name, $id, $in, $viewer )
+			);
+		}
+
 		return array(
+			...$blocks,
 			$op(
 				'stage',
 				'stage',
@@ -952,7 +982,7 @@ final class Register {
 								'properties' => array( 'field' => array( 'type' => 'string' ) ),
 							),
 						),
-					) + $record,
+					) + $record + ( isset( $rule['contributor'] ) ? array( 'proposal' => array( 'type' => 'boolean' ) ) : array() ),
 				),
 				$readonly,
 				static fn ( int|string $id, array $in, \SpacePress\Viewer $viewer ): array => \SpacePress\Wp\Staged::compare( $name, $id, $viewer )

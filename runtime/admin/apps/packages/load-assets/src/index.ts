@@ -239,6 +239,9 @@ async function loadAssets(
 			adapters.push( loadBlockAdapter( scriptsData[ handle ] ) );
 			continue;
 		}
+		// Different posts can enqueue the same handle. Its registration and inline
+		// setup must run once, even when the editor switches documents.
+		if ( document.getElementById( handle + '-js' ) ) continue;
 		const beforeInline = inlineScripts.before?.[ handle ];
 		if ( beforeInline ) {
 			scriptElements.push(

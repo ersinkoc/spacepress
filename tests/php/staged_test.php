@@ -1158,7 +1158,7 @@ $unstaged = array( $batch[0], $batch[1], $batch[5] );
 eq( 'a list of three items runs as many statements as a list of two', $statements( $unstaged ), $statements( array_slice( $unstaged, 0, 2 ) ) );
 check( '… at most six', $statements( $unstaged ) <= 6, $statements( $unstaged ) );
 $with_staged = array( ...$unstaged, $batch[2], $batch[3] );
-check( 'staged versions on the page cost two statements, not two for each', $statements( $with_staged ) <= $statements( $unstaged ) + 2, array( $statements( $with_staged ), $statements( $unstaged ) ) );
+eq( 'staged versions add no queries to a live list', $statements( $with_staged ), $statements( $unstaged ) );
 
 // The item's own write with a stale token: refused, and the problem says what changed and carries the new token.
 $db->update( 'posts', array( 'excerpt' => 'two' ), array( 'id' => $rev ) ); // someone else's edit after the read

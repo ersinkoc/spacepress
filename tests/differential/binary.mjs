@@ -497,6 +497,47 @@ export async function transformStartupRejection() {
   return [await read, await write];
 }
 
+export function nullBinaryArguments() {
+  const b = new ArrayBuffer(8);
+  const view = new DataView(b);
+  view.setFloat64(0, null);
+  return [new DataView(b, 0, null).byteLength, b.slice(0, null).byteLength, view.getFloat64(0), b.slice(1).byteLength].join(",");
+}
+
+export function nullTypedArrayArguments() {
+  const b = new ArrayBuffer(3);
+  return [new Uint8Array(b, 1, null).length, new Uint16Array(b, 0, null).length, caught(() => Uint8Array.from([1], null))].join(",");
+}
+
+export function typedSearchBounds() {
+  const values = Uint16Array.of(7, 7);
+  const empty = new Uint16Array();
+  const from = { valueOf() { throw new TypeError("unexpected conversion"); } };
+  return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
+    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from),
+    values.lastIndexOf(7, null), values.indexOf(7, 1, from)].join(",");
+}
+
+export function typedSetArrayLikeBounds() {
+  const values = Uint8Array.of(3, 5);
+  const empty = { length: -5, 0: 99 };
+  return [caught(() => values.set(empty, 2)), caught(() => values.set(empty, 3)), values.join()].join("|");
+}
+
+export function liveTypedArrayIterators() {
+  const values = Uint8Array.of(7, 8);
+  const view = values.subarray(1);
+  const iterator = view.values();
+  const entries = view.entries();
+  const keys = view.keys();
+  const remaining = values.values();
+  remaining.next();
+  values[1] = 9;
+  return [iterator.next().value, iterator.next().done, [...iterator].length,
+    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done,
+    new Uint8Array(remaining).join(), remaining.next().done, Uint8Array.from(values.keys()).join()].join(",");
+}
+
 export function typedReversePreservesFloatBits() {
   const values = new Uint32Array([0x12345678, 0x7f800123, 0x7fc00100, 0xabcdef00]);
   const view = new Float32Array(values.buffer, 4, 2);

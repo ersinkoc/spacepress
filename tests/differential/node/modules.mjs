@@ -253,6 +253,19 @@ export function nodeEvents() {
   ];
 }
 
+export function nodePrependOnceListener() {
+  const emitter = new EventEmitter();
+  const calls = [];
+  const regular = value => calls.push(`regular:${value}`);
+  const onceFirst = value => calls.push(`once:${value}`);
+  const chain = emitter.on("tick", regular).prependOnceListener("tick", onceFirst);
+  const before = emitter.listeners("tick");
+  return [
+    chain === emitter, before[0] === onceFirst, before[1] === regular,
+    emitter.emit("tick", 1), emitter.emit("tick", 2), calls, emitter.listenerCount("tick"),
+  ];
+}
+
 export function nodeEventRegistrationName() {
   const emitter = new EventEmitter();
   const names = [];

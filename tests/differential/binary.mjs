@@ -528,3 +528,17 @@ export function typedArraysConsumeCustomIterables() {
   };
   return [[...new Uint8Array(source)], [...Uint8Array.from(source, (value) => value * 2)]];
 }
+
+export function typedArrayCallbacksHonorThisArg() {
+  const receiver = { limit: 2 };
+  const values = Uint8Array.of(1, 2, 3);
+  function above(value) { return value > this.limit; }
+  function add(value) { return value + this.limit; }
+  let visits = 0;
+  values.forEach(function () { if (this === receiver) visits++; }, receiver);
+  return [
+    [...values.map(add, receiver)], [...values.filter(above, receiver)], values.some(above, receiver),
+    values.every(above, receiver), values.find(above, receiver), values.findIndex(above, receiver),
+    values.findLast(above, receiver), values.findLastIndex(above, receiver), visits,
+  ];
+}

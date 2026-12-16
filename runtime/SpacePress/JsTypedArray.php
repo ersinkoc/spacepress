@@ -369,9 +369,7 @@ final class JsTypedArray {
 				throw new JsError( 'Callback is not a function', 'TypeError' ); }
 			return $f;
 		};
-		if ( in_array( $name, array( 'forEach', 'map', 'filter', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'reduce' ), true ) && 'reduce' !== $name && $get( 1 ) !== JsUndefined::Value ) {
-			throw new JsError( 'Callback thisArg is not supported', 'TypeError' );
-		}
+		$invoke = static fn ( \Closure $function, mixed $receiver, array $args ): mixed => Js::invokeWithReceiver( $function, $receiver, $args );
 		switch ( $name ) {
 			case 'subarray':
 				return $this->subarray( $get( 0 ), $get( 1 ) );
@@ -411,20 +409,20 @@ final class JsTypedArray {
 			case 'forEach':
 				$f = $callback( $get( 0 ) );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$f( $this->at( $i ), $i, $this ); }
+					$invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ); }
 				return JsUndefined::Value;
 			case 'map':
 				$f   = $callback( $get( 0 ) );
 				$out = self::allocate( $this->kind, $this->length );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$out->put( $i, Js::toNumber( $f( $this->at( $i ), $i, $this ) ) ); }
+					$out->put( $i, Js::toNumber( $invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ) ) ); }
 				return $out;
 			case 'filter':
 				$f    = $callback( $get( 0 ) );
 				$kept = array();
 				for ( $i = 0; $i < $this->length; $i++ ) {
 					$v = $this->at( $i );
-					if ( Js::truthy( $f( $v, $i, $this ) ) ) {
+					if ( Js::truthy( $invoke( $f, $get( 1 ), array( $v, $i, $this ) ) ) ) {
 						$kept[] = $v; }
 				}
 				return self::of( $this->kind, $kept );
@@ -432,7 +430,7 @@ final class JsTypedArray {
 			case 'every':
 				$f = $callback( $get( 0 ) );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$hit = Js::truthy( $f( $this->at( $i ), $i, $this ) );
+					$hit = Js::truthy( $invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ) );
 					if ( 'some' === $name && $hit ) {
 						return true; }
 					if ( 'every' === $name && ! $hit ) {
@@ -448,7 +446,7 @@ final class JsTypedArray {
 				for ( $n = 0; $n < $this->length; $n++ ) {
 					$i = $last ? $this->length - 1 - $n : $n;
 					$v = $this->at( $i );
-					if ( Js::truthy( $f( $v, $i, $this ) ) ) {
+					if ( Js::truthy( $invoke( $f, $get( 1 ), array( $v, $i, $this ) ) ) ) {
 						return str_ends_with( $name, 'Index' ) ? $i : $v; }
 				}
 				return str_ends_with( $name, 'Index' ) ? -1 : JsUndefined::Value;

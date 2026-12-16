@@ -2,7 +2,7 @@ import path, { posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, once, setMaxListeners } from "node:events";
+import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -317,6 +317,17 @@ export function nodeSetMaxListeners() {
   const partial = new EventEmitter();
   const invalid = caught(() => setMaxListeners(4, partial, {}));
   return [result, first.getMaxListeners(), second.getMaxListeners(), changedDefault, invalid, partial.getMaxListeners()];
+}
+
+export function nodeLegacyListenerCount() {
+  const emitter = new EventEmitter();
+  const listener = () => {};
+  emitter.on("tick", listener).once("tick", listener);
+  return [
+    listenerCount === EventEmitter.listenerCount,
+    listenerCount(emitter, "tick"), EventEmitter.listenerCount(emitter, "tick"),
+    caught(() => listenerCount({}, "tick")),
+  ];
 }
 
 export function nodeEventRegistrationName() {

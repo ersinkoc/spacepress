@@ -31,6 +31,7 @@ final class Events {
 		return array(
 			'EventEmitter'      => $class,
 			'once'              => $class->get( 'once' ),
+			'listenerCount'     => $class->get( 'listenerCount' ),
 			'getEventListeners' => static fn ( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
 				array_column( self::emitter_state( $emitter )->for_event( self::key( $name ) ), 'listener' )
 			),
@@ -73,8 +74,9 @@ final class Events {
 			array(),
 			new JsObject(
 				array(
-					'name' => 'EventEmitter',
-					'once' => self::once( ... ),
+					'name'          => 'EventEmitter',
+					'once'          => self::once( ... ),
+					'listenerCount' => self::legacy_count( ... ),
 				)
 			),
 			staticAccessors: array(
@@ -211,6 +213,10 @@ final class Events {
 			return count( $list );
 		}
 		return count( array_filter( $list, static fn ( array $entry ): bool => $entry['listener'] === $listener ) );
+	}
+
+	private static function legacy_count( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): int {
+		return count( self::emitter_state( $emitter )->for_event( self::key( $name ) ) );
 	}
 
 	private static function remove( mixed $receiver, mixed $name, object $listener ): JsObject {

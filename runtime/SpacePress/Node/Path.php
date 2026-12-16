@@ -163,13 +163,13 @@ final class Path {
 			$directory = Js::dynamicGet( $path, 'root' ); }
 		$base = Js::dynamicGet( $path, 'base' );
 		if ( ! Js::truthy( $base ) ) {
-			$name      = Js::dynamicGet( $path, 'name' );
-			$ext       = Js::dynamicGet( $path, 'ext' );
-			$extension = Js::truthy( $ext ) ? Js::str( $ext ) : '';
-			if ( '' !== $extension && ! str_starts_with( $extension, '.' ) ) {
-				$extension = '.' . $extension;
+			$name = Js::dynamicGet( $path, 'name' );
+			$base = Js::truthy( $name ) ? Js::str( $name ) : '';
+			$ext  = Js::dynamicGet( $path, 'ext' );
+			if ( Js::truthy( $ext ) ) {
+				$first = is_string( $ext ) ? $ext[0] : Js::dynamicGet( $ext, 0 );
+				$base .= ( '.' === $first ? '' : '.' ) . Js::str( $ext );
 			}
-			$base = ( Js::truthy( $name ) ? Js::str( $name ) : '' ) . $extension;
 		}
 		if ( ! Js::truthy( $directory ) ) {
 			return $base;

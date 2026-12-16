@@ -23,12 +23,21 @@ class FormatInput {
   get base() { this.history.push("base"); return "file"; }
 }
 
+class FormatName {
+  constructor(history) { this.history = history; }
+  toString() { this.history.push("name"); return "file"; }
+  get name() { return this; }
+  get ext() { this.history.push("ext"); return [".php"]; }
+}
+
 export function nodePathFormatAccessors() {
   const withDirectory = [];
   const withoutDirectory = [];
+  const nameOrder = [];
   return [
     path.format(new FormatInput(withDirectory, true)), withDirectory,
     path.format(new FormatInput(withoutDirectory, false)), withoutDirectory,
+    path.format(new FormatName(nameOrder)), nameOrder,
   ];
 }
 
@@ -63,9 +72,23 @@ class QueryOptions {
   get encodeURIComponent() { this.calls.push("encode"); return value => value; }
 }
 
+class ChangingCodec {
+  constructor() { this.read = false; }
+  get encodeURIComponent() {
+    if (this.read) return null;
+    this.read = true;
+    return value => value;
+  }
+  get decodeURIComponent() { return this.encodeURIComponent; }
+}
+
 export function nodeQueryStringOptions() {
   const options = new QueryOptions();
-  return [parse("a=b&c=d", "&", "=", options), stringify({ a: 1 }, "&", "=", options), options.calls];
+  return [
+    parse("a=b&c=d", "&", "=", options), stringify({ a: 1 }, "&", "=", options), options.calls,
+    parse("a=+", "&", "=", new ChangingCodec()),
+    caught(() => stringify({ a: 1 }, "&", "=", new ChangingCodec())),
+  ];
 }
 
 export function nodeQueryStringCustomDecode() {

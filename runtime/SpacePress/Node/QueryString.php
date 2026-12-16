@@ -43,12 +43,14 @@ final class QueryString {
 			// Node reads options again after checking their types. Accessors can observe each read.
 			$max = Js::dynamicGet( $options, 'maxKeys' );
 			if ( is_int( $max ) || is_float( $max ) ) {
-				$remaining = Js::dynamicGet( $options, 'maxKeys' ) > 0 ? Js::dynamicGet( $options, 'maxKeys' ) : -1;
+				$remaining = Js::toNumber( Js::dynamicGet( $options, 'maxKeys' ) ) > 0 ? Js::toNumber( Js::dynamicGet( $options, 'maxKeys' ) ) : -1;
 			}
 			if ( Js::dynamicGet( $options, 'decodeURIComponent' ) instanceof \Closure ) {
 				$decoder = Js::dynamicGet( $options, 'decodeURIComponent' );
 				if ( Module::get( 'querystring' )->member( 'unescape' ) === $decoder ) {
 					$decoder = null;
+				} elseif ( ! $decoder instanceof \Closure ) {
+					$decoder = self::unescape( ... );
 				}
 			}
 		}
@@ -193,8 +195,13 @@ final class QueryString {
 	}
 
 	private static function stringify( mixed $value = JsUndefined::Value, mixed $sep = JsUndefined::Value, mixed $eq = JsUndefined::Value, mixed $options = JsUndefined::Value ): string {
-		$encode = ! Js::isNullish( $options ) && Js::dynamicGet( $options, 'encodeURIComponent' ) instanceof \Closure
-			? Js::dynamicGet( $options, 'encodeURIComponent' ) : null;
+		$encode = null;
+		if ( ! Js::isNullish( $options ) && Js::dynamicGet( $options, 'encodeURIComponent' ) instanceof \Closure ) {
+			$encode = Js::dynamicGet( $options, 'encodeURIComponent' );
+			if ( ! $encode instanceof \Closure ) {
+				$encode = static fn () => throw new JsError( 'encode is not a function', 'TypeError' );
+			}
+		}
 		if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
 			return '';
 		}
@@ -247,7 +254,7 @@ final class QueryString {
 		}
 		$bytes = preg_replace_callback(
 			'/%[0-9a-f]{2}|[^\x00-\x7f]+/iu',
-			static fn ( array $match ): string => '%' === $match[0][0] ? rawurldecode( $match[0] ) : Buffer::decode( $match[0], 'latin1' ),
+			static fn ( array $part ): string => '%' === $part[0][0] ? rawurldecode( $part[0] ) : Buffer::decode( $part[0], 'latin1' ),
 			$text
 		);
 		return JsText::decode( $bytes, false, true );

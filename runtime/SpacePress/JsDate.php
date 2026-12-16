@@ -172,6 +172,9 @@ final class JsDate {
 		}
 		// Strip trailing JS timezone parenthetical like `(Coordinated Universal Time)` that PHP dislikes.
 		$candidate = preg_replace( '/\s*\([^)]*\)\s*$/', '', $trimmed ) ?? $trimmed;
+		// JavaScript treats a leading weekday as commentary; PHP instead moves a
+		// mismatched numeric date forward to that weekday.
+		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),?\s+/i', '', $candidate ) ?? $candidate;
 		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
 			return NAN;
 		}

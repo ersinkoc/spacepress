@@ -17,15 +17,16 @@ final class JsUrlSearchParams implements \Stringable {
 
 	/** `new URLSearchParams(init?)`: a string, a sequence of [name, value] pairs, or a record. */
 	public static function construct( mixed $init = JsUndefined::Value ): self {
-		if ( JsUndefined::Value === $init ) {
+		if ( null === $init || JsUndefined::Value === $init ) {
 			return new self( new WhatwgParams() ); }
 		if ( $init instanceof self ) {
 			return new self( new WhatwgParams( (string) $init->params ) ); }
 		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
-			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray ) {
+			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray
+			|| ( $init instanceof JsObject && ( $init->symbols || $init->class ) && null !== JsIter::wellKnownMethod( $init, 'iterator' ) ) ) {
 			$pairs = array();
 			foreach ( Js::dynamicIterator( $init ) as $pair ) {
-				$items = is_object( $pair ) ? iterator_to_array( Js::dynamicIterator( $pair ), false ) : array();
+				$items = $pair instanceof JsArray ? $pair->a : ( is_object( $pair ) ? iterator_to_array( Js::dynamicIterator( $pair ), false ) : array() );
 				if ( count( $items ) !== 2 ) {
 					throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' ); }
 				$pairs[] = array( Js::str( $items[0] ), Js::str( $items[1] ) );

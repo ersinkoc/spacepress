@@ -1584,11 +1584,9 @@ trait JsDynamic {
 			return $result;
 		}
 		if ( 'URL' === $constructor ) {
-			$url  = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
-			$base = array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value;
-			return JsUrl::construct( $url, $base ); }
+			return JsUrl::construct( ...$a ); }
 		if ( 'URLSearchParams' === $constructor ) {
-			return JsUrlSearchParams::construct( $a[0] ?? JsUndefined::Value ); }
+			return JsUrlSearchParams::construct( ...$a ); }
 		if ( 'FormData' === $constructor ) {
 			return new JsFormData(); }
 		if ( 'Headers' === $constructor ) {

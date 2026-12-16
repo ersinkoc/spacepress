@@ -680,7 +680,7 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { const f = new FormData(); f.append("x", "one"); f.append("x", "two"); const g = (function* () { yield ["q", "one"]; yield ["q", "two"]; })(); return [new URLSearchParams(f).toString(), new URLSearchParams(g).toString()]; })()',
+		'(() => { const f = new FormData(); f.append("x", "one"); f.append("x", "two"); const g = (function* () { yield ["q", "one"]; yield ["q", "two"]; })(); return [new URLSearchParams(f).toString(), new URLSearchParams(g).toString(), new URLSearchParams({ [Symbol.iterator]: () => [["a","b"]].values() }).toString(), new URLSearchParams(null).toString()]; })()',
 		static function () {
 			$form = new \SpacePress\JsFormData();
 			$form->append( 'x', 'one' );
@@ -691,7 +691,9 @@ $cases = array(
 					yield new JsArray( array( 'q', 'two' ) );
 				} )()
 			);
-			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString() );
+			$iterable = new JsObject();
+			$iterable->define_symbol( \SpacePress\JsSymbol::wellKnown( 'iterator' ), static fn () => Js::dynamicMethod( new JsArray( array( new JsArray( array( 'a', 'b' ) ) ) ), 'values' )() );
+			return array( \SpacePress\JsUrlSearchParams::construct( $form )->toString(), \SpacePress\JsUrlSearchParams::construct( $generator )->toString(), \SpacePress\JsUrlSearchParams::construct( $iterable )->toString(), \SpacePress\JsUrlSearchParams::construct( null )->toString() );
 		},
 	),
 	array(

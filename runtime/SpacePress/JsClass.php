@@ -207,12 +207,12 @@ final class JsClass {
 		}
 		$parent                         = 'Error' === $name ? null : self::builtin( 'Error' );
 		$constructor                    = static function ( JsObject $self, mixed $message = JsUndefined::Value, mixed $options = JsUndefined::Value ): void { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.selfFound -- Preserve the existing PHP parameter name.
+			$self->hidden['stack'] = self::lazyStack();
 			if ( JsUndefined::Value !== $message ) {
 				$self->hidden['message'] = Js::str( $message ); }
 			// InstallErrorCause: HasProperty(options, "cause"), so an inherited cause counts too.
 			if ( $options instanceof JsObject && Js::hasProperty( 'cause', $options ) ) {
 				$self->hidden['cause'] = Js::dynamicGet( $options, 'cause' ); }
-			$self->hidden['stack'] = self::lazyStack();
 		};
 		$toString                       = static function ( mixed $self ): string { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase, Universal.NamingConventions.NoReservedKeywordParameterNames.selfFound -- Preserve the existing PHP variable name. Preserve the existing PHP parameter name.
 			$name    = Js::dynamicGet( $self, 'name' );

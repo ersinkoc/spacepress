@@ -828,7 +828,16 @@ $cases = array(
 	),
 	// ---- objects
 	array(
-		'(() => { const e = new Error("m"); e.note = 1; const frozen = Object.freeze(e); let error; try { Object.defineProperty(e, "note", { value: 2 }); } catch (caught) { error = caught.name; } return [Object.freeze(e) === frozen, error, e.note]; })()',
+		'(() => { const key = Symbol("key"); const object = Object.fromEntries([[key, 1], ["key", 2], [key, 3], [null, null], ["missing"], new Uint8Array([5, 7])]); return [Object.keys(object), Reflect.ownKeys(object).at(-1) === key, object[key], object.key, object.null, object.missing, object[5]]; })()',
+		static function () {
+			$key    = \SpacePress\JsSymbol::create( new JsArray( array( 'key' ) ) );
+			$object = Js::fromEntries( new JsArray( array( new JsArray( array( $key, 1 ) ), new JsArray( array( 'key', 2 ) ), new JsArray( array( $key, 3 ) ), new JsArray( array( null, null ) ), new JsArray( array( 'missing' ) ), \SpacePress\JsTypedArray::of( 'Uint8Array', array( 5, 7 ) ) ) ) );
+			$keys   = Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $object ) ) )->a;
+			return array( Js::dynamicKeys( $object ), end( $keys ) === $key, Js::dynamicGet( $object, $key ), $object->p['key'], $object->p['null'], $object->p['missing'], $object->p[5] );
+		},
+	),
+	array(
+		'(() => { class E extends Error {} const e = new E("m"); e.note = 1; const frozen = Object.freeze(e); let error; try { Object.defineProperty(e, "note", { value: 2 }); } catch (caught) { error = caught.name; } return [Object.freeze(e) === frozen, error, e.note]; })()',
 		function () {
 			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm' );
 			$error->p['note'] = 1;
@@ -843,7 +852,7 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { const a = Object.freeze([1]); let error; try { a.push(2); } catch (e) { error = e.name; } return [Object.freeze(a) === a, error, a]; })()',
+		'(() => { const a = Object.freeze([1]); let error; try { a.push(2); } catch (e) { error = e.name; } return [Object.freeze(a) === a, error, a, Object.defineProperty(a, "0", { value: 1 }) === a, Object.defineProperty(a, "length", { value: 1 }) === a]; })()',
 		function () {
 			$array  = new JsArray( array( 1 ) );
 			$frozen = Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $array ) ) );
@@ -853,7 +862,8 @@ $cases = array(
 			} catch ( JsError $caught ) {
 				$error = $caught->jsName;
 			}
-			return array( Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $array ) ) ) === $frozen, $error, $array );
+			$same = static fn ( $key ) => Js::dynamicStaticCall( 'Object', 'defineProperty', new JsArray( array( $array, $key, new JsObject( array( 'value' => 1 ) ) ) ) ) === $array;
+			return array( Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $array ) ) ) === $frozen, $error, $array, $same( '0' ), $same( 'length' ) );
 		},
 	),
 	array(
@@ -873,12 +883,14 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; return [Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
+		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; const before = Reflect.ownKeys(e); delete e.cause; return [before, Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
 		function () {
 			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm', new JsObject( array( 'cause' => 1 ) ) );
 			$error->p['note'] = 1;
 			$error->p[2]      = true;
-			return array( Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ), Js::dynamicKeys( $error ), Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( new JsError( 'm' ) ) ) ) );
+			$before = Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) );
+			Js::delete( $error, 'cause' );
+			return array( $before, Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ), Js::dynamicKeys( $error ), Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( new JsError( 'm' ) ) ) ) );
 		},
 	),
 	array(

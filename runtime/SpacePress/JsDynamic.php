@@ -500,17 +500,15 @@ trait JsDynamic {
 			$target->class->defineSymbol( $key, $value, $flag( 'enumerable' ), $flag( 'writable' ), $flag( 'configurable' ) );
 			return $target;
 		}
-		if ( ! $target instanceof JsObject ) {
-			throw new JsError( 'Object.defineProperty is only supported on plain objects', 'TypeError' ); }
-		if ( $target->is_frozen() ) {
+		if ( ( $target instanceof JsArray && $target->frozen ) || ( $target instanceof JsObject && $target->is_frozen() ) ) {
 			$key        = $key instanceof JsSymbol ? $key : self::key( $key );
-			$enumerable = $key instanceof JsSymbol
-				? ( $target->symbols[ spl_object_id( $key ) ][2] ?? null )
-				: match ( true ) {
-					array_key_exists( $key, $target->p ) => true,
-					array_key_exists( $key, $target->hidden ) => false,
-					default => null,
-				};
+			$enumerable = match ( true ) {
+				$key instanceof JsSymbol => $target->symbols[ spl_object_id( $key ) ][2] ?? null,
+				$target instanceof JsArray && 'length' === $key => false,
+				self::hasOwn( $target, $key ) => true,
+				$target instanceof JsObject && array_key_exists( $key, $target->hidden ) => false,
+				default => null,
+			};
 			if ( null === $enumerable || $flag( 'writable' ) || $flag( 'configurable' ) || ( array_key_exists( 'enumerable', $descriptor->p ) && $flag( 'enumerable' ) !== $enumerable ) ) {
 				throw new JsError( 'Cannot redefine property of a frozen object', 'TypeError' );
 			}
@@ -521,6 +519,9 @@ trait JsDynamic {
 				}
 			}
 			return $target;
+		}
+		if ( ! $target instanceof JsObject ) {
+			throw new JsError( 'Object.defineProperty is only supported on plain objects', 'TypeError' );
 		}
 		if ( $key instanceof JsSymbol ) {
 			$id       = spl_object_id( $key );
@@ -1370,18 +1371,11 @@ trait JsDynamic {
 		if ( 'String' === $owner && 'fromCodePoint' === $method ) {
 			return self::fromCodePoint( ...$a ); }
 		if ( 'Reflect' === $owner && 'ownKeys' === $method ) {
-			// Own keys of a plain object: integer-like keys ascending, then other strings in
-			// insertion order, then symbols. Arrays add "length". Every compiled string key is an
-			// own enumerable data property, so this is the object's full key list.
 			$target = $get( 0 );
 			if ( $target instanceof JsPrototype ) {
 				throw new JsError( 'Reflect.ownKeys on a prototype is not supported', 'TypeError' ); }
 			if ( $target instanceof JsObject ) {
-				$properties = $target->hidden + $target->p;
-				if ( Js::isError( $target ) && array_key_exists( 'stack', $properties ) ) {
-					$properties = array( 'stack' => $properties['stack'] ) + $properties;
-				}
-				$keys = array_map( 'strval', self::ownKeys( $properties ) );
+				$keys = array_map( 'strval', self::ownKeys( $target->hidden + $target->p ) );
 				foreach ( $target->symbols as [$symbol] ) {
 					$keys[] = $symbol; }
 				return new JsArray( $keys );
@@ -1400,8 +1394,11 @@ trait JsDynamic {
 				return new JsArray( $keys );
 			}
 			if ( $target instanceof JsArray ) {
-				$keys = self::dynamicKeys( $target )->a;
-				array_splice( $keys, count( $target->a ), 0, array( 'length' ) );
+				$keys   = array_map( 'strval', array_keys( $target->a ) );
+				$keys[] = 'length';
+				foreach ( $target->p as $key => $_ ) {
+					$keys[] = (string) $key;
+				}
 				return new JsArray( $keys );
 			}
 			throw new JsError( 'Reflect.ownKeys needs an object', 'TypeError' );
@@ -1420,7 +1417,7 @@ trait JsDynamic {
 				if ( is_scalar( $source ) || self::isNullish( $source ) || $source instanceof JsSymbol || $source instanceof JsBigInt ) {
 					return $source;
 				}
-				throw new JsError( 'Object.freeze only supports plain objects and primitives', 'TypeError' );
+				throw new JsError( 'Object.freeze only supports arrays, object instances and primitives', 'TypeError' );
 			}
 			if ( 'getPrototypeOf' === $method ) {
 				return self::get_prototype_of( $source ); }

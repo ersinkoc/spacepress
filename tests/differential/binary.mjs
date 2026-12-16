@@ -502,3 +502,7 @@ export function typedReversePreservesFloatBits() {
   const view = new Float32Array(values.buffer, 4, 2);
   return [view.reverse() === view, [...values]];
 }
+
+export function typedPrimitiveLengths() {
+  return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
+}

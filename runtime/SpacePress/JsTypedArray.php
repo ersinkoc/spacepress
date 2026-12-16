@@ -67,7 +67,7 @@ final class JsTypedArray {
 				throw new JsError( 'Invalid typed array length: ' . $length, 'RangeError' ); }
 			return new self( $kind, $first, $offset, $length );
 		}
-		if ( ! is_object( $first ) || $first instanceof JsUndefined ) {
+		if ( ! is_object( $first ) || $first instanceof JsUndefined || $first instanceof JsBigInt || $first instanceof JsSymbol ) {
 			return self::allocate( $kind, JsArrayBuffer::byteCount( $first ) );
 		}
 		if ( $first instanceof self ) {

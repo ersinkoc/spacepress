@@ -9311,6 +9311,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 self.route_opaque("new Date()");
                 Ok("\\SpacePress\\Js::now()".into())
             }
+            [value] if value.ty.is_str() => Ok(format!("\\SpacePress\\JsDate::parse({})", value.php)),
             [value] => Ok(format!("\\SpacePress\\Js::date({})", value.php)),
             many => {
                 for (i, a) in many.iter().enumerate() {
@@ -12227,10 +12228,14 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 all_num("Date.UTC")?;
                 Out::atom(format!("\\SpacePress\\Js::dateUTC({})", php_args()), Ty::Num)
             }
-            ("Date", "parse") => {
-                let s = a0.map(|a| a.php.as_str()).unwrap_or("''");
-                Out::atom(format!("\\SpacePress\\Js::dateParse({s})"), Ty::Num)
-            }
+            ("Date", "parse") => Out::atom(
+                match a0 {
+                    Some(v) if v.ty.is_str() => format!("\\SpacePress\\JsDate::parse({})", v.php),
+                    Some(v) => format!("\\SpacePress\\Js::dateParse({})", v.php),
+                    None => "NAN".into(),
+                },
+                Ty::Num,
+            ),
             ("Intl", kind_name @ ("DateTimeFormat" | "NumberFormat" | "Collator")) => {
                 let kind = match kind_name {
                     "DateTimeFormat" => crate::types::IntlKind::DateTimeFormat,

@@ -1066,39 +1066,20 @@ $cases = array(
 		fn () => array_map( Js::iso( ... ), array( 0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000 ) ),
 	),
 	array( 'new Date(NaN).toISOString()', fn () => Js::iso( NAN ) ),
-	array(
-		'["0", "12", "32", "50", "100", "999", "13", "31"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '0', '12', '32', '50', '100', '999', '13', '31' ) ),
-	),
-	array(
-		'["1970 01", "1970 1 1", "2000 12 31", "2000 13 1", "2000 1 32"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '1970 01', '1970 1 1', '2000 12 31', '2000 13 1', '2000 1 32' ) ),
-	),
-	array(
-		'["2020-01-01T12:34:56Z junk", "Jan 1 2000 GMT+0100foo", "2020-01-01T12:34:56Z", "Jan 1 2000 GMT+0100"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100' ) ),
-	),
-	array(
-		'["Jan 1 2000 UT", "Jan 1 2000 CET", "Jan 1 2000 EET", "Jan 1 2000 EST", "Jan 1 2000 PST"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( 'Jan 1 2000 UT', 'Jan 1 2000 CET', 'Jan 1 2000 EET', 'Jan 1 2000 EST', 'Jan 1 2000 PST' ) ),
-	),
-	array(
-		'["Fri Jan 01 1970", "Mon, 01 Jan 2000 00:00:00 GMT", "Thu Jan 01 1970"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( 'Fri Jan 01 1970', 'Mon, 01 Jan 2000 00:00:00 GMT', 'Thu Jan 01 1970' ) ),
-	),
-	array(
-		'["01 Jan 49", "01 Jan 50", "01 Jan 60", "01 Jan 99", "Jan 01, 50"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '01 Jan 49', '01 Jan 50', '01 Jan 60', '01 Jan 99', 'Jan 01, 50' ) ),
-	),
-	array(
-		'["2000/00/01", "2000/01/00", "00/01/2000", "01/00/2000", "2000/03/01"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '2000/00/01', '2000/01/00', '00/01/2000', '01/00/2000', '2000/03/01' ) ),
-	),
-	array(
-		'["2000-01-01 23:59:60", "Thu, 01 Jan 1970 00:00:60 GMT", "2000-01-01 23:59:59", "Thu, 01 Jan 1970 00:00:59 GMT"].map(Date.parse)',
-		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '2000-01-01 23:59:60', 'Thu, 01 Jan 1970 00:00:60 GMT', '2000-01-01 23:59:59', 'Thu, 01 Jan 1970 00:00:59 GMT' ) ),
-	),
 );
+
+foreach ( array(
+	array( '0', '12', '32', '50', '100', '999', '13', '31' ),
+	array( '1970 01', '1970 1 1', '2000 12 31', '2000 13 1', '2000 1 32', '0013 01 01', '0001 02 03', '2000 1 1 1999', '2024 03 10 +0500', '2000 1 1 1:00pm', '2000 1 1 1:00 P.M.', '2000 1 1 EST +0200' ),
+	array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100', 'Jan 1 2000 UTC+0100', 'Jan 1 2000 GMT +0100', '2000/1/1 GMT+0100 (UTC)', '1/1/2000 (EST)' ),
+	array( 'Jan 1 2000 UT', 'Jan 1 2000 CET', 'Jan 1 2000 EET', 'Jan 1 2000 EST', 'Jan 1 2000 PST', 'Jan 1 2000 GMT EST' ),
+	array( 'Fri Jan 01 1970', 'Mon, 01 Jan 2000 00:00:00 GMT', 'Thu Jan 01 1970', 'Friday Jan 01 1970' ),
+	array( '01 Jan 49', '01 Jan 50', '01 Jan 60', '01 Jan 99', 'Jan 01, 50', '01 January 50', '2000 Jan', '2000 January' ),
+	array( '2000/00/01', '2000/01/00', '00/01/2000', '01/00/2000', '2000/03/01', '01/02/50', '2000/01/00 12:00' ),
+	array( '2000-01-01 23:59:60', 'Thu, 01 Jan 1970 00:00:60 GMT', '2000-01-01 23:59:59', 'Thu, 01 Jan 1970 00:00:59 GMT', '1 Jan 2000 12:34:60.012 GMT', '1 Jan 2000 12:34:60.123 GMT' ),
+) as $dates ) {
+	$cases[] = array( json_encode( $dates ) . '.map(Date.parse)', static fn () => array_map( Js::dateParse( ... ), $dates ) );
+}
 
 $deviations = array(
 	array(

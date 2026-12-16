@@ -3626,9 +3626,23 @@ fn function_string_conversion_is_refused_at_known_and_dynamic_boundaries() {
 #[test]
 fn non_iso_date_literals_parse_or_return_invalid_date() {
     let tmp = tempfile::tempdir().unwrap();
+    write_app(
+        tmp.path().join("sp/dates.js"),
+        "export function missing() { return Number.isNaN(Date.parse()); }",
+    )
+    .unwrap();
     std::fs::write(
         tmp.path().join("spacepress.config.ts"),
-        "import {defineConfig, mutation} from 'spacepress';\nconst __probe = mutation({}, ()=>[Number.isFinite(new Date('2020-1-1').getTime()), isNaN(new Date('-000000-01-01').getTime()), new Date('Thu, 01 Jan 1970 00:00:00 GMT').getTime()]); export { __probe as probe }; export default defineConfig({ name: 'dateparse' });",
+        r#"import {defineConfig, mutation} from 'spacepress';
+import {missing} from './sp/dates.js';
+export const probe = mutation({}, () => [
+  Number.isFinite(new Date('2020-1-1').getTime()),
+  isNaN(new Date('-000000-01-01').getTime()),
+  new Date('Thu, 01 Jan 1970 00:00:00 GMT').getTime(),
+  Date.parse('01/02/50'),
+  missing()
+]);
+export default defineConfig({ name: 'dateparse' });"#,
     )
     .unwrap();
     let content = build_wp(tmp.path());
@@ -3639,7 +3653,7 @@ fn non_iso_date_literals_parse_or_return_invalid_date() {
             &content.join("plugins/spacepress-app-dateparse/sp/app"),
         ],
     );
-    assert_eq!(result, json!([true, true, 0]));
+    assert_eq!(result, json!([true, true, 0, -631065600000_i64, true]));
 }
 
 #[test]

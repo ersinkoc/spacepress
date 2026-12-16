@@ -101,29 +101,33 @@ final class JsDate {
 			return self::time_clip( (float) ( $days * 86400000 + ( ( $h * 60 + $mi ) * 60 + $sec ) * 1000 + $ms - $offset ) );
 		}
 
-		// V8's legacy numeric form treats 0 and 1..12 as months around 2000/2001,
-		// 32..99 with the usual 1950 pivot, and three digits as an absolute year.
-		if ( preg_match( '/^\d{1,3}$/D', $trimmed ) === 1 ) {
-			$value = (int) $trimmed;
-			if ( $value >= 13 && $value <= 31 ) {
-				return NAN;
-			}
-			if ( 0 === $value ) {
-				return self::make_local_ms( 2000, 0, 1, 0, 0, 0, 0 );
-			}
-			if ( $value <= 12 ) {
-				return self::make_local_ms( 2001, $value - 1, 1, 0, 0, 0, 0 );
-			}
-			$year = $value < 50 ? 2000 + $value : ( $value < 100 ? 1900 + $value : $value );
-			return self::make_local_ms( $year, 0, 1, 0, 0, 0, 0 );
+		// Ignore trailing timezone comments before choosing a legacy date format.
+		if ( str_ends_with( $trimmed, ')' ) ) {
+			$trimmed = preg_replace( '/\s*\([^)]*\)$/', '', $trimmed ) ?? $trimmed;
 		}
-		if ( preg_match( '/^(\d{4})\s+(\d{1,2})(?:\s+(\d{1,2}))?$/D', $trimmed, $legacy_numeric ) === 1 ) {
-			$month = (int) $legacy_numeric[2];
-			$day   = isset( $legacy_numeric[3] ) ? (int) $legacy_numeric[3] : 1;
+		// In legacy numeric dates, a possible day in the first position means month/day/year.
+		// Missing fields default to 1, so "12" is December 2001 and "32" is January 2032.
+		if ( preg_match( '~^(\d{1,4})(?:(?:\s+|/)(\d{1,2})(?:(?:\s+|/)(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {
+			$year  = (int) $fields[1];
+			$month = (int) ( $fields[2] ?? 1 );
+			$day   = (int) ( $fields[3] ?? 1 );
+			if ( $year >= 1 && $year <= 31 ) {
+				[$year, $month, $day] = array( $day, $year, $month );
+			}
 			if ( $month < 1 || $month > 12 || $day < 1 || $day > 31 ) {
 				return NAN;
 			}
-			return self::make_local_ms( (int) $legacy_numeric[1], $month - 1, $day, 0, 0, 0, 0 );
+			if ( $year < 100 ) {
+				$year += $year < 50 ? 2000 : 1900;
+			}
+			if ( ! isset( $fields[4] ) ) {
+				return self::make_ms( false, $year, $month - 1, $day, 0, 0, 0, 0 );
+			}
+			// A numeric date can be followed by a clock or a named zone, never another date.
+			if ( ! preg_match( '/^\s+(?:\d{1,2}:\d{2}(?=\s|:|Z|[+-]|$)|[ECMP][SD]T(?=\s+[a-z]|$)|(?:UTC?|GMT|Z)\b)/i', $fields[4] ) ) {
+				return NAN;
+			}
+			$trimmed = sprintf( '%04d-%02d-%02d', $year, $month, $day ) . $fields[4];
 		}
 
 		// Reject PHP-only relative keywords and `@timestamp` syntax that JS Date.parse never accepts.
@@ -133,45 +137,35 @@ final class JsDate {
 			return NAN;
 		}
 		// Reject ISO-like strings with invalid hour 24+ or non-zero minute/second at 24:00, or malformed `YYYYT...`.
-		if ( preg_match( '/^\d{4}T/i', $trimmed ) === 1 ) {
+		if ( preg_match( '/^\d{4}T|\dT\d.*\s/i', $trimmed ) === 1 ) {
 			return NAN;
 		}
 		if ( preg_match( '/\b24:(?:0*[1-9]|[0-9]{2}:0*[1-9]|[0-9]{2}:[0-9]{2}\.0*[1-9])/', $trimmed ) === 1 ) {
 			return NAN;
 		}
-		// Strip trailing JS timezone parenthetical like `(Coordinated Universal Time)` that PHP dislikes.
-		$candidate = preg_replace( '/\s*\([^)]*\)\s*$/', '', $trimmed ) ?? $trimmed;
-		// JavaScript treats a leading weekday as commentary; PHP instead moves a
-		// mismatched numeric date forward to that weekday.
-		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),?\s+/i', '', $candidate ) ?? $candidate;
-		$months   = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
-		$expand   = static fn ( array $match ): string => $match[1] . ( (int) $match[2] < 50 ? '20' : '19' ) . $match[2];
-		$candidate = preg_replace_callback( '/\b(\d{1,2}\s+(?:' . $months . ')\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
-		$candidate = preg_replace_callback( '/\b((?:' . $months . ')\s+\d{1,2},?\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
-		if ( preg_match( '/^(\d{1,4})\/(\d{1,2})\/(\d{1,4})(?:\s|$)/', $candidate, $slash_date ) === 1 ) {
-			$month = 4 === strlen( $slash_date[1] ) ? (int) $slash_date[2] : (int) $slash_date[1];
-			$day   = 4 === strlen( $slash_date[1] ) ? (int) $slash_date[3] : (int) $slash_date[2];
-			if ( 0 === $month || 0 === $day ) {
+		// PHP moves the date forward to a mismatched weekday and pivots years at 70 instead of 50.
+		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\s+/i', '', $trimmed ) ?? $trimmed;
+		$candidate = preg_replace( '/^((?:\d{1,2}\s+[a-z]{3,}|[a-z]{3,}\s+\d{1,2},?)\s+)([56]\d)(?=\s|$)/i', '${1}19$2', $candidate ) ?? $candidate;
+		$months    = '/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i';
+		if ( str_contains( $candidate, ':60' ) && preg_match( '/(\d{1,2}:\d{2}):60(?:\.(\d+))?(?!\d)/', $candidate, $leap ) ) {
+			// With a named month V8 skips the invalid seconds field and reads the next number instead.
+			$seconds = (int) ( $leap[2] ?? 0 );
+			if ( $seconds > 59 || ! preg_match( $months, $candidate ) ) {
 				return NAN;
 			}
+			$candidate = str_replace( $leap[0], $leap[1] . sprintf( ':%02d', $seconds ), $candidate );
 		}
-		if ( preg_match( '/\d{1,2}:\d{2}:60(?:\D|$)/', $candidate ) === 1 ) {
-			if ( preg_match( '/\b(?:' . $months . ')\b/i', $candidate ) !== 1 ) {
-				return NAN;
-			}
-			$candidate = preg_replace( '/(:\d{2}):60(?=\D|$)/', '$1:00', $candidate ) ?? $candidate;
-		}
-		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
+		// PHP accepts additional timezone abbreviations and silently ignores some trailing words.
+		if ( preg_match( '/[a-z.]+$/i', $candidate, $zone ) && ! preg_match( $months, $zone[0] )
+			&& ! preg_match( '/^(?:UTC?|GMT|Z|[ECMP][SD]T|AM|PM)$/iD', $zone[0] ) ) {
 			return NAN;
 		}
-		$candidate = preg_replace( '/\sUT$/i', ' GMT', $candidate ) ?? $candidate;
+		$candidate = preg_replace( '/\s(?:UTC?|GMT|Z)\s*(?=[+-]|$)/i', ' GMT', $candidate ) ?? $candidate;
+		// For legacy dates the final timezone wins. PHP uses the first.
+		$candidate = preg_replace( '/\s(?:UTC?|GMT|Z|[ECMP][SD]T|(?:GMT)?[+-]\d{2}:?\d{2})\s+(?=(?:GMT|[ECMP][SD]T|[+-]\d{2}:?\d{2})$)/i', ' ', $candidate ) ?? $candidate;
 		try {
 			$dt = new \DateTimeImmutable( $candidate, self::local_tz() );
 		} catch ( \Throwable ) {
-			return NAN;
-		}
-		$issues = \DateTimeImmutable::getLastErrors();
-		if ( false !== $issues && in_array( 'Double timezone specification', $issues['warnings'], true ) ) {
 			return NAN;
 		}
 		$sec = $dt->getTimestamp();

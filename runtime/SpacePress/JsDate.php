@@ -184,7 +184,12 @@ final class JsDate {
 					$month = intdiv( stripos( 'JanFebMarAprMayJunJulAugSepOctNovDec', $month_name[0] ), 3 );
 					return self::make_ms( false, $year, $month, $day, 0, 0, 0, 0 );
 				}
-				$candidate = $day . ' ' . $month_name[0] . ' ' . $year . substr( $candidate, strlen( $parts[0] ) );
+				$suffix = substr( $candidate, strlen( $parts[0] ) );
+				// Only Z can directly follow a minutes or seconds field.
+				if ( preg_match( '/:\d+[a-y]/i', $suffix ) ) {
+					return NAN;
+				}
+				$candidate = $day . ' ' . $month_name[0] . ' ' . $year . $suffix;
 			}
 		}
 		if ( str_contains( $candidate, ':60' ) && preg_match( '/(\d{1,2}:\d{2}):60(?:\.(\d+))?(?!\d)/', $candidate, $leap ) ) {

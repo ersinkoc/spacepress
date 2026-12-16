@@ -1086,7 +1086,7 @@ trait JsDynamic {
 				'charCodeAt' => self::dynamicCharCodeAt( $receiver, self::toNumber( $get( 0, 0 ) ) ),
 				'slice' => self::slice( $receiver, self::toNumber( $get( 0, 0 ) ), $get( 1 ) === JsUndefined::Value ? null : self::toNumber( $get( 1 ) ) ),
 				'substring' => self::substring( $receiver, self::toNumber( $get( 0, 0 ) ), $get( 1 ) === JsUndefined::Value ? null : self::toNumber( $get( 1 ) ) ),
-				'includes', 'startsWith', 'endsWith' => self::dynamicStringSearch( $receiver, $name, $get( 0 ), $get( 1 ) ),
+				'includes', 'startsWith', 'endsWith' => self::stringSearch( $receiver, $name, $get( 0 ), $get( 1 ) ),
 				'indexOf' => self::indexOf( $receiver, self::str( $get( 0 ) ), self::toNumber( $get( 1, 0 ) ) ),
 				'lastIndexOf' => count( $a ) < 2 ? self::lastIndexOf( $receiver, self::str( $get( 0 ) ) ) : self::lastIndexOf( $receiver, self::str( $get( 0 ) ), self::toNumber( $get( 1 ) ) ),
 				'split' => self::dynamicSplit( $receiver, $get( 0 ), $get( 1 ) ),
@@ -1250,13 +1250,10 @@ trait JsDynamic {
 	}
 
 	/** A typed string method can still receive an arbitrary value from an untyped caller. */
-	public static function stringSearch( mixed $source, string $method, mixed $search ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Compiler entry point.
-		return is_string( $source )
-			? self::dynamicStringSearch( $source, $method, $search, JsUndefined::Value )
-			: self::dynamicCallMethod( $source, $method, new JsArray( array( $search ) ) );
-	}
-
-	private static function dynamicStringSearch( string $source, string $method, mixed $search, mixed $position ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
+	public static function stringSearch( mixed $source, string $method, mixed $search, mixed $position = JsUndefined::Value ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Compiler entry point.
+		if ( ! is_string( $source ) ) {
+			return self::dynamicCallMethod( $source, $method, new JsArray( array_slice( func_get_args(), 2 ) ) );
+		}
 		if ( $search instanceof RegExp ) {
 			throw new JsError( 'Search argument must not be a regular expression', 'TypeError' ); }
 		$search = is_string( $search ) ? $search : self::str( $search );
@@ -1267,16 +1264,27 @@ trait JsDynamic {
 				'endsWith'   => str_ends_with( $source, $search ),
 			};
 		}
-		$position = self::toNumber( $position );
-		if ( 'includes' === $method ) {
-			return self::indexOf( $source, $search, $position ) >= 0;
+		$position = is_int( $position ) ? $position : self::toNumber( $position );
+		if ( '' === $search ) {
+			return true;
 		}
-		$source_units = self::units( $source );
-		$search_units = self::units( $search );
-		$position     = 2 * self::clampIndex( $position, intdiv( strlen( $source_units ), 2 ) );
-		$width        = strlen( $search_units );
-		$offset       = 'endsWith' === $method ? $position - $width : $position;
-		return $offset >= 0 && substr( $source_units, $offset, $width ) === $search_units;
+		// ASCII offsets are already byte offsets. Only transcode when units can differ.
+		if ( preg_match( '/[\x80-\xff]/', $source ) ) {
+			if ( 'includes' === $method ) {
+				return self::indexOf( $source, $search, $position ) >= 0;
+			}
+			$source   = self::units( $source );
+			$search   = self::units( $search );
+			$position = 2 * self::clampIndex( $position, intdiv( strlen( $source ), 2 ) );
+		} else {
+			$position = self::clampIndex( $position, strlen( $source ) );
+			if ( 'includes' === $method ) {
+				return false !== strpos( $source, $search, $position );
+			}
+		}
+		$width  = strlen( $search );
+		$offset = 'endsWith' === $method ? $position - $width : $position;
+		return $offset >= 0 && 0 === substr_compare( $source, $search, $offset, $width );
 	}
 
 	private static function dynamicSplit( string $source, mixed $separator, mixed $limit ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.

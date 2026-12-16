@@ -7317,10 +7317,14 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
         "repeat" => {
             let count = to_number(&arg(0));
             let count = if count.is_nan() { 0.0 } else { count.trunc() };
-            if !(0.0..=536870888.0).contains(&count) || count * s.len() as f64 > 536870888.0 {
+            if count < 0.0 || !count.is_finite() || count * s.len() as f64 > 536870888.0 {
                 return err(span, "repeat() count or result length is out of range");
             }
-            Value::str(&s.repeat(count as usize))
+            if s.is_empty() {
+                Value::str("")
+            } else {
+                Value::str(&s.repeat(count as usize))
+            }
         }
         "replace" | "replaceAll" => {
             let Value::Str(rep) = arg(1) else {

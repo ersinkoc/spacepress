@@ -1346,7 +1346,7 @@ final class Js {
 	}
 
 	public static function repeat( string $s, int|float $n ): string {
-		$n = self::toInteger( $n );
+		$n = is_int( $n ) ? $n : self::toInteger( $n );
 		if ( $n < 0 || is_infinite( $n ) ) {
 			throw new JsError( 'Invalid count value: ' . self::numStr( $n ), 'RangeError' );
 		}

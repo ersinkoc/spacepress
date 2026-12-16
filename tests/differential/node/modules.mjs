@@ -221,6 +221,7 @@ export function utilTypesIsSet() {
 export function utilTypesIsNativeError() {
   return [
     types.isNativeError(new Error("x")), types.isNativeError(new TypeError("x")),
+    types.isNativeError(new UtilityComparisonError("custom")), types.isNativeError(),
     types.isNativeError({ name: "Error", message: "x" }), types.isNativeError(null),
   ];
 }

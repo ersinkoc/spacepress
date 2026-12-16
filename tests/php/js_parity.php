@@ -971,6 +971,10 @@ $cases = array(
 		fn () => array_map( Js::iso( ... ), array( 0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000 ) ),
 	),
 	array( 'new Date(NaN).toISOString()', fn () => Js::iso( NAN ) ),
+	array(
+		'["0", "12", "32", "50", "100", "999", "13", "31"].map(Date.parse)',
+		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '0', '12', '32', '50', '100', '999', '13', '31' ) ),
+	),
 );
 
 $deviations = array(

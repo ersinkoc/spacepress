@@ -132,6 +132,23 @@ final class JsDate {
 			return self::time_clip( (float) ( $days * 86400000 + ( ( $h * 60 + $mi ) * 60 + $sec ) * 1000 + $ms - $offset ) );
 		}
 
+		// V8's legacy numeric form treats 0 and 1..12 as months around 2000/2001,
+		// 32..99 with the usual 1950 pivot, and three digits as an absolute year.
+		if ( preg_match( '/^\d{1,3}$/D', $trimmed ) === 1 ) {
+			$value = (int) $trimmed;
+			if ( $value >= 13 && $value <= 31 ) {
+				return NAN;
+			}
+			if ( 0 === $value ) {
+				return self::make_local_ms( 2000, 0, 1, 0, 0, 0, 0 );
+			}
+			if ( $value <= 12 ) {
+				return self::make_local_ms( 2001, $value - 1, 1, 0, 0, 0, 0 );
+			}
+			$year = $value < 50 ? 2000 + $value : ( $value < 100 ? 1900 + $value : $value );
+			return self::make_local_ms( $year, 0, 1, 0, 0, 0, 0 );
+		}
+
 		// Reject PHP-only relative keywords and `@timestamp` syntax that JS Date.parse never accepts.
 		if ( ! preg_match( '/\d/', $trimmed ) || str_starts_with( $trimmed, '@' )
 			|| preg_match( '/^(?:now|today|tomorrow|yesterday|first|last|next|previous|this|ago)\b/i', $trimmed ) === 1

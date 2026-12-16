@@ -29,6 +29,16 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const fromMap = new Headers(new Map([["A", "  x  "], ["b", "2"]])); const fromSet = new Headers(new Set([["C", "3"]])); return [fromMap.get("a"), fromMap.get("b"), fromSet.get("c")]; })()',
+		static function () {
+			$map = ( new \SpacePress\JsMap() )->set( 'A', '  x  ' )->set( 'b', '2' );
+			$set = ( new \SpacePress\JsSet() )->add( new JsArray( array( 'C', '3' ) ) );
+			$from_map = new \SpacePress\FetchHeaders( $map );
+			$from_set = new \SpacePress\FetchHeaders( $set );
+			return array( $from_map->get( 'a' ), $from_map->get( 'b' ), $from_set->get( 'c' ) );
+		},
+	),
+	array(
 		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
 		fn () => array_map(
 			static function ( $init ) {

@@ -21,8 +21,9 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 			$this->values = $init->values;
 			return;
 		}
-		if ( $init instanceof JsArray ) {
-			foreach ( $init->a as $pair ) {
+		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsIterator ) {
+			$entries = $init instanceof JsArray ? $init->a : Js::dynamicIterable( $init )->a;
+			foreach ( $entries as $pair ) {
 				if ( ! $pair instanceof JsArray || count( $pair->a ) !== 2 ) {
 					throw new JsError( 'Headers constructor: expected name/value pair to be length 2', 'TypeError' );
 				}

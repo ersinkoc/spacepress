@@ -2131,6 +2131,7 @@ final class Js {
 	public static function max( int|float ...$n ): int|float {
 		$best = -INF;
 		foreach ( $n as $x ) {
+			$x = self::n( $x );
 			if ( is_nan( (float) $x ) ) {
 				return NAN;
 			}
@@ -2145,6 +2146,7 @@ final class Js {
 	public static function min( int|float ...$n ): int|float {
 		$best = INF;
 		foreach ( $n as $x ) {
+			$x = self::n( $x );
 			if ( is_nan( (float) $x ) ) {
 				return NAN;
 			}

@@ -114,6 +114,15 @@ export function bufferSwap64() {
   return [[...buffer], same, [...Buffer.alloc(0).swap64()], caught(() => Buffer.alloc(12).swap64())];
 }
 
+export function bufferReadFloat() {
+  const buffer = Buffer.from("0000c03fc01000000000807f000080ff00000080", "hex");
+  return [
+    buffer.readFloatLE(0), buffer.readFloatBE(4),
+    buffer.readFloatLE(8) === Infinity, buffer.readFloatLE(12) === -Infinity,
+    1 / buffer.readFloatLE(16) === -Infinity, caught(() => Buffer.alloc(3).readFloatLE()),
+  ];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -427,6 +427,8 @@ final class Buffer {
 			'swap16' => self::swap( $buffer, 2 ),
 			'swap32' => self::swap( $buffer, 4 ),
 			'swap64' => self::swap( $buffer, 8 ),
+			'readFloatLE' => self::read_float( $buffer, $arg( 0 ), 4, false ),
+			'readFloatBE' => self::read_float( $buffer, $arg( 0 ), 4, true ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),
@@ -742,6 +744,12 @@ final class Buffer {
 			$n = $n * 256 + ord( $byte );
 		}
 		return $signed && $n >= 2 ** ( 8 * $size - 1 ) ? $n - 2 ** ( 8 * $size ) : $n;
+	}
+
+	private static function read_float( JsTypedArray $buffer, mixed $offset, int $size, bool $big ): float {
+		$bytes  = self::slot( $buffer, $offset, $size );
+		$format = 4 === $size ? ( $big ? 'G' : 'g' ) : ( $big ? 'E' : 'e' );
+		return unpack( $format, $bytes )[1];
 	}
 
 	private static function write_int( JsTypedArray $buffer, int $size, bool $signed, bool $big, mixed $value, mixed $offset ): int {

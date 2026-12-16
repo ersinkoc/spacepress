@@ -2,7 +2,7 @@ import path, { posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
+import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -327,6 +327,22 @@ export function nodeLegacyListenerCount() {
     listenerCount === EventEmitter.listenerCount,
     listenerCount(emitter, "tick"), EventEmitter.listenerCount(emitter, "tick"),
     caught(() => listenerCount({}, "tick")),
+  ];
+}
+
+export function nodeErrorMonitor() {
+  const unhandled = new EventEmitter();
+  const calls = [];
+  const error = new Error("failed");
+  unhandled.on(errorMonitor, value => calls.push(`monitor:${value.message}`));
+  let propagated = false;
+  try { unhandled.emit("error", error); } catch (caughtError) { propagated = caughtError === error; }
+  const handled = new EventEmitter();
+  handled.on(errorMonitor, () => calls.push("monitor:handled"));
+  handled.on("error", () => calls.push("error:handled"));
+  return [
+    errorMonitor === EventEmitter.errorMonitor, propagated,
+    handled.emit("error", new Error("handled")), calls,
   ];
 }
 

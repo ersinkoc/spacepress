@@ -16,6 +16,7 @@ use SpacePress\JsUndefined;
 final class Events {
 	/** @var \WeakMap<JsObject, self>|null */
 	private static ?\WeakMap $instances             = null;
+	private static ?JsSymbol $error_monitor         = null;
 	private static int|float $default_max_listeners = 10;
 	private JsMap $listeners;
 	/** @var array<string, true> */
@@ -37,6 +38,7 @@ final class Events {
 			),
 			'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => self::emitter_state( $emitter )->limit(),
 			'setMaxListeners'   => self::set_many( ... ),
+			'errorMonitor'      => self::error_monitor(),
 		);
 	}
 
@@ -77,6 +79,7 @@ final class Events {
 					'name'          => 'EventEmitter',
 					'once'          => self::once( ... ),
 					'listenerCount' => self::legacy_count( ... ),
+					'errorMonitor'  => self::error_monitor(),
 				)
 			),
 			staticAccessors: array(
@@ -108,6 +111,10 @@ final class Events {
 
 	private static function key( mixed $name ): string|JsSymbol {
 		return $name instanceof JsSymbol ? $name : Js::key( $name );
+	}
+
+	private static function error_monitor(): JsSymbol {
+		return self::$error_monitor ??= JsSymbol::create( new JsArray( array( 'events.errorMonitor' ) ) );
 	}
 
 	private function limit(): int|float {
@@ -276,6 +283,9 @@ final class Events {
 
 	private static function emit( mixed $receiver, mixed $name = JsUndefined::Value, mixed ...$args ): bool {
 		$name = self::key( $name );
+		if ( 'error' === $name && self::state( $receiver )->for_event( self::error_monitor() ) ) {
+			self::emit( $receiver, self::error_monitor(), ...$args );
+		}
 		$list = self::state( $receiver )->for_event( $name );
 		if ( ! $list && 'error' === $name ) {
 			$reason = array_key_exists( 0, $args ) ? $args[0] : JsUndefined::Value;

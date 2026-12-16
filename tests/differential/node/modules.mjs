@@ -40,6 +40,14 @@ export function nodePath() {
   ];
 }
 
+export function nodeQueryStringCustomDecode() {
+  const calls = [];
+  const result = parse("a=+&b&c=%GG&&=d&d=", "&", "=", {
+    decodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
+  });
+  return [result, calls];
+}
+
 export function nodeQueryString() {
   const parsed = parse("x=a+x&x=b%20c&__proto__=key&constructor=plain&x[]=%E0%A4%A");
   return [

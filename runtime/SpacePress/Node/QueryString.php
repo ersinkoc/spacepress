@@ -5,7 +5,9 @@ namespace SpacePress\Node;
 use SpacePress\Js;
 use SpacePress\JsArray;
 use SpacePress\JsBigInt;
+use SpacePress\JsError;
 use SpacePress\JsObject;
+use SpacePress\JsSymbol;
 use SpacePress\JsText;
 use SpacePress\JsUndefined;
 
@@ -38,6 +40,10 @@ final class QueryString {
 		$sep_length  = count( $separator );
 		$eq_length   = count( $assignment );
 		$max         = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'maxKeys' );
+		$decoder_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'decodeURIComponent' );
+		$decoder     = $decoder_arg instanceof \Closure ? $decoder_arg : null;
+		$custom      = null !== $decoder;
+		$space       = self::utf16( $custom ? '%20' : ' ' );
 		$remaining   = is_int( $max ) || is_float( $max ) ? ( $max > 0 ? $max : -1 ) : 1000;
 		$query       = self::utf16( $query );
 		$length      = strlen( $query );
@@ -46,7 +52,7 @@ final class QueryString {
 		$eq_match    = 0;
 		$percent_run = 0;
 		$fields      = array( '', '' );
-		$encoded     = array( false, false );
+		$encoded     = array( $custom, $custom );
 
 		for ( $i = 0; $i < $length; $i += 2 ) {
 			$unit = substr( $query, $i, 2 );
@@ -59,7 +65,7 @@ final class QueryString {
 						$fields[ $field ] .= substr( $query, $start, $end - $start );
 					}
 					if ( 1 === $field || '' !== $fields[0] ) {
-						self::put_pair( $pairs, $fields, $encoded );
+						self::put_pair( $pairs, $fields, $encoded, $decoder );
 					}
 					--$remaining;
 					if ( 0.0 === (float) $remaining ) {
@@ -70,7 +76,7 @@ final class QueryString {
 					$eq_match    = 0;
 					$percent_run = 0;
 					$fields      = array( '', '' );
-					$encoded     = array( false, false );
+					$encoded     = array( $custom, $custom );
 				}
 				continue;
 			}
@@ -94,7 +100,7 @@ final class QueryString {
 				$eq_match = 0;
 			}
 			if ( "+\0" === $unit ) {
-				$fields[ $field ] .= substr( $query, $start, $i - $start ) . " \0";
+				$fields[ $field ] .= substr( $query, $start, $i - $start ) . $space;
 				$start             = $i + 2;
 			}
 			if ( ! $encoded[ $field ] ) {
@@ -114,7 +120,7 @@ final class QueryString {
 		} elseif ( 0 === $eq_match && '' === $fields[0] ) {
 			return $pairs;
 		}
-		self::put_pair( $pairs, $fields, $encoded );
+		self::put_pair( $pairs, $fields, $encoded, $decoder );
 		return $pairs;
 	}
 
@@ -122,16 +128,29 @@ final class QueryString {
 		return mb_convert_encoding( $value, 'UTF-16LE', 'UTF-8' );
 	}
 
-	private static function put_pair( JsObject $pairs, array $fields, array $encoded ): void {
-		$key      = mb_convert_encoding( $fields[0], 'UTF-8', 'UTF-16LE' );
-		$value    = mb_convert_encoding( $fields[1], 'UTF-8', 'UTF-16LE' );
-		$key      = $encoded[0] ? self::unescape( $key ) : $key;
-		$value    = $encoded[1] ? self::unescape( $value ) : $value;
-		$previous = $pairs->p[ $key ] ?? null;
+	private static function decode_field( string $field, bool $encoded, ?\Closure $decoder ): mixed {
+		$text = mb_convert_encoding( $field, 'UTF-8', 'UTF-16LE' );
+		if ( ! $encoded || '' === $text ) {
+			return $text; }
+		if ( null !== $decoder ) {
+			try {
+				return $decoder( $text );
+			} catch ( JsError ) {
+				// Node falls back to its built-in decoder for a failed custom conversion.
+			}
+		}
+		return self::unescape( $text );
+	}
+
+	private static function put_pair( JsObject $pairs, array $fields, array $encoded, ?\Closure $decoder ): void {
+		$key      = self::decode_field( $fields[0], $encoded[0], $decoder );
+		$value    = self::decode_field( $fields[1], $encoded[1], $decoder );
+		$key      = $key instanceof JsSymbol ? $key : Js::key( $key );
+		$previous = Js::dynamicGet( $pairs, $key );
 		if ( $previous instanceof JsArray ) {
 			$previous->a[] = $value;
 		} else {
-			$pairs->p[ $key ] = null === $previous ? $value : new JsArray( array( $previous, $value ) );
+			Js::dynamicSet( $pairs, $key, JsUndefined::Value === $previous ? $value : new JsArray( array( $previous, $value ) ) );
 		}
 	}
 

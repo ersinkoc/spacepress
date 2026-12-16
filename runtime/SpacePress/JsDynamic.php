@@ -1619,7 +1619,12 @@ trait JsDynamic {
 		if ( 'FormData' === $constructor ) {
 			return new JsFormData(); }
 		if ( 'Headers' === $constructor ) {
-			return new FetchHeaders( $a[0] ?? null ); }
+			$init = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
+			if ( null === $init ) {
+				throw new JsError( 'Headers constructor: expected an object, pairs or Headers', 'TypeError' );
+			}
+			return new FetchHeaders( $init );
+		}
 		// `Boolean` reached through a stored reference (`const o = { B: Boolean }; new o.B(x)`)
 		// escapes the build-time refusal. A wrapper object is truthy even around `false`, so a
 		// primitive here would diverge silently; throw the build-time message instead.

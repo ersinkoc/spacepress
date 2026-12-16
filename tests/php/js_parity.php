@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $init ) {
+				try {
+					return Js::dynamicConstruct( 'Headers', new JsArray( array( $init ) ) )->get( 'x' );
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( null, Js::undefined(), new JsObject( array( 'x' => 'v' ) ) )
+		),
+	),
+	array(
 		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
 		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
 	),

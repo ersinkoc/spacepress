@@ -33,6 +33,11 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 	 * @see register_rest_route()
 	 */
 	public function register_routes() {
+		$post = array(
+			'description' => __( 'The post to edit.', 'spacepress-admin' ),
+			'type'        => 'integer',
+			'minimum'     => 1,
+		);
 		register_rest_route(
 			$this->namespace,
 			'/' . $this->rest_base . '/settings',
@@ -41,6 +46,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_settings' ),
 					'permission_callback' => array( $this, 'get_settings_permissions_check' ),
+					'args'                => array( 'post' => $post ),
 				),
 				'schema' => array( $this, 'get_settings_schema' ),
 			)
@@ -55,6 +61,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'get_assets' ),
 					'permission_callback' => array( $this, 'get_assets_permissions_check' ),
 					'args'                => array(
+						'post'       => $post,
 						'standalone' => array(
 							'description' => __( 'Include the scripts and styles the dashboard boot module already loads, for an editor running outside the dashboard.', 'spacepress-admin' ),
 							'type'        => 'boolean',
@@ -76,7 +83,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True if the request has read access, WP_Error object otherwise.
 	 */
 	public function get_settings_permissions_check( $request ) {
-		return $this->editor_permissions_check();
+		return $this->editor_permissions_check( $request );
 	}
 
 	/**
@@ -88,7 +95,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True if the request has read access, WP_Error object otherwise.
 	 */
 	public function get_assets_permissions_check( $request ) {
-		return $this->editor_permissions_check();
+		return $this->editor_permissions_check( $request );
 	}
 
 	/**
@@ -96,8 +103,16 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 	 *
 	 * @return true|WP_Error
 	 */
-	private function editor_permissions_check() {
-		if ( current_user_can( 'edit_posts' ) ) {
+	private function editor_permissions_check( $request ) {
+		$can_edit = current_user_can( 'edit_posts' );
+		if ( isset( $request['post'] ) ) {
+			$post     = get_post( (int) $request['post'] );
+			$can_edit = $post instanceof WP_Post && (
+				( $can_edit && current_user_can( 'edit_post', $post->ID ) )
+				|| ( class_exists( \SpacePress\Wp\ContributorEditor::class ) && \SpacePress\Wp\ContributorEditor::allowed( $post ) )
+			);
+		}
+		if ( $can_edit ) {
 			return true;
 		}
 		return new WP_Error(
@@ -105,6 +120,15 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 			__( 'Sorry, you are not allowed to load the editor.', 'spacepress-admin' ),
 			array( 'status' => rest_authorization_required_code() )
 		);
+	}
+
+	private function editor_context( $request ) {
+		$context = array( 'name' => 'spacepress-admin' );
+		if ( isset( $request['post'] ) ) {
+			$context['post'] = get_post( (int) $request['post'] );
+		}
+
+		return new WP_Block_Editor_Context( $context );
 	}
 
 	/**
@@ -127,7 +151,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 		}
 
 		// Get block editor settings.
-		$block_editor_context = new WP_Block_Editor_Context( array( 'name' => 'spacepress-admin' ) );
+		$block_editor_context = $this->editor_context( $request );
 		$editor_settings      = get_block_editor_settings( array(), $block_editor_context );
 
 		return rest_ensure_response( $editor_settings );
@@ -186,7 +210,7 @@ class SpacePress_Admin_REST_Editor_Controller extends WP_REST_Controller {
 		// find their custom categories already registered when their scripts call registerBlockType().
 		// Without this, loadEditorAssets() executes block scripts before BlockEditorProvider mounts
 		// and dispatches setCategories(), causing "registered with an invalid category" warnings.
-		$block_editor_context = new WP_Block_Editor_Context( array( 'name' => 'spacepress-admin' ) );
+		$block_editor_context = $this->editor_context( $request );
 		$block_categories     = get_block_categories( $block_editor_context );
 		wp_add_inline_script(
 			'wp-block-library',

@@ -24,8 +24,8 @@ export function getEntityFieldCollections< T >(
  * @param state Current state.
  * @return Editor settings object or null if not loaded.
  */
-export function getEditorSettings( state: State ) {
-	return state.editorSettings;
+export function getEditorSettings( state: State, post = 0 ) {
+	return state.editorSettings[ post ] ?? null;
 }
 
 /**
@@ -34,8 +34,8 @@ export function getEditorSettings( state: State ) {
  * @param state Current state.
  * @return Editor assets object or null if not loaded.
  */
-export function getEditorAssets( state: State ) {
-	return state.editorAssets;
+export function getEditorAssets( state: State, post = 0 ) {
+	return state.editorAssets[ post ] ?? null;
 }
 
 /**

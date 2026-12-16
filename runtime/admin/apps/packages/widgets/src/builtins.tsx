@@ -15,8 +15,8 @@ import type {
 	WidgetRenderProps,
 } from '@spacepress-admin/dashboard';
 import {
-	allowed,
 	bootstrap,
+	getAdminClient,
 	list,
 	native,
 	schema,
@@ -78,13 +78,13 @@ function ContentOverviewWidget({ setError }: WidgetRenderProps) {
 										: res.hasMore
 											? null
 											: res.rows.length,
-								canCreate: allowed(c.access.create, boot.role),
+								canCreate: getAdminClient().canCreate(c),
 							};
 						} catch {
 							return {
 								collection: c,
 								count: null,
-								canCreate: allowed(c.access.create, boot.role),
+								canCreate: getAdminClient().canCreate(c),
 							};
 						}
 					})

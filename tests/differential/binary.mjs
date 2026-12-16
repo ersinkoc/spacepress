@@ -84,6 +84,47 @@ export function buffers() {
     new Uint8Array(b)[1], new Uint8Array(new Uint16Array([258]).buffer).join(),
   ].join(",");
 }
+export function nullBlobSequence() {
+  return [caught(() => new Blob(null)), caught(() => new File(null, "x")), new Blob().size, new File(undefined, "x").size].join(",");
+}
+export function blobSourceValidation() {
+  const options = { endings: { toString() { throw new RangeError(); } } };
+  return [{}, Symbol.iterator, "text", [], new Set()].map(parts => caught(() => new Blob(parts, options))).join(",");
+}
+export async function nativeBlobEndings() {
+  const blob = new Blob(["A\rB\r\nC", { toString() { return "D\r\nE"; } }, Uint8Array.of(13, 10)], { endings: "native" });
+  return blob.text();
+}
+class BlobOptions {
+  constructor(trace) { this.trace = trace; }
+  get type() { this.trace.push("get type"); return "text/plain"; }
+  get endings() { this.trace.push("get endings"); return "transparent"; }
+  get lastModified() { this.trace.push("get lastModified"); return 0; }
+}
+export async function blobConversionOrder() {
+  const trace = [];
+  const parts = [];
+  parts.push({ toString() { trace.push("part"); parts.push("new"); return "first"; } });
+  const tagged = (name, value) => ({ toString() { trace.push(name); return value; } });
+  const result = new File(parts, tagged("name", "f.txt"), {
+    endings: tagged("endings", "transparent"),
+    type: tagged("type", "text/plain"),
+    lastModified: { valueOf() { trace.push("modified"); return 0; } },
+  });
+  new File([], "x", new BlobOptions(trace));
+  return [await result.text(), trace.join(",")].join("|");
+}
+export function fileTimestampNumber() {
+  const values = [3.8, -1.7, Infinity, -Infinity, NaN, -0, null];
+  const result = values.map(lastModified => new File([], "x", { lastModified }).lastModified);
+  return [result.join(","), 1 / result[5]].join("|");
+}
+export function decoderOptionsShape() {
+  const values = [true, "options", Symbol.iterator, 1n, null, {}, () => {}, { fatal: true }];
+  return values.map(options => [
+    caught(() => new TextDecoder("utf-8", options).fatal), caught(() => new Blob([], options).size),
+  ]).join(",");
+}
 export function invalidUtf8() {
   const decoder = new TextDecoder();
   const sequences = [
@@ -411,4 +452,211 @@ export async function writableAbortWaitsForStartup() {
     await result;
   }
   return events;
+}
+
+export async function transformFlushFailureRejectsBothSides() {
+  let entered;
+  let rejectFlush;
+  const started = new Promise((resolve) => { entered = resolve; });
+  const flushGate = new Promise((_, reject) => { rejectFlush = reject; });
+  const reason = new Error("flush failed");
+  const stream = new TransformStream({ flush() { entered(); return flushGate; } });
+  const read = stream.readable.getReader().read().catch((error) => error === reason);
+  const close = stream.writable.getWriter().close().catch((error) => error === reason);
+  await started;
+  rejectFlush(reason);
+  return [await close, await read];
+}
+
+export function transformValidatesCallbacksBeforeStart() {
+  let starts = 0;
+  let error;
+  try {
+    new TransformStream({ start() { starts++; }, flush: 5 });
+  } catch (caught) {
+    error = caught.name;
+  }
+  return [error, starts, new TransformStream({ transform: null }).readable.locked];
+}
+
+export async function transformWaitsForStartup() {
+  let finish;
+  const startup = new Promise((resolve) => { finish = resolve; });
+  const events = [];
+  const stream = new TransformStream({
+    start() { events.push("start"); return startup; },
+    transform(value, controller) { events.push("transform"); controller.enqueue(value); },
+  });
+  const read = stream.readable.getReader().read();
+  const write = stream.writable.getWriter().write("x");
+  await Promise.resolve();
+  await Promise.resolve();
+  const before = events.join(",");
+  finish();
+  const value = (await read).value;
+  await write;
+  return [before, events, value];
+}
+
+export async function writableWriteResolvesWithUndefined() {
+  const sink = new WritableStream({ write() { return Promise.resolve("internal"); } });
+  const result = await sink.getWriter().write("x");
+  return result === undefined;
+}
+
+export async function transformControllerOutcomes() {
+  const reason = new Error("first");
+  const failed = new TransformStream({
+    start(c) { c.error(reason); return Promise.reject(new Error("second")); },
+  });
+  const read = failed.readable.getReader().read().catch(e => e === reason);
+  const write = failed.writable.getWriter().write("x").catch(e => e === reason);
+  const errored = new TransformStream({ flush(c) { c.error(reason); c.terminate(); return true; } });
+  const closed = errored.writable.getWriter().close().catch(e => e === reason);
+  const ended = new TransformStream({ flush(c) { c.terminate(); c.terminate(); } });
+  await ended.writable.getWriter().close();
+  return [await read, await write, await closed, (await ended.readable.getReader().read()).done];
+}
+
+export function transformConstructorValidation() {
+  const outcomes = [];
+  for (const input of [null, { readableType: 0 }, { writableType: null }, { start: false }, { cancel: 1 }]) {
+    try { new TransformStream(input); outcomes.push("accepted"); } catch (e) { outcomes.push(e.name); }
+  }
+  const args = [null];
+  try { new TransformStream(...args); } catch (e) { outcomes.push(e.name); }
+  return outcomes;
+}
+
+export async function transformStartupRejection() {
+  let reject;
+  const gate = new Promise((_, fail) => { reject = fail; });
+  const stream = new TransformStream({ start() { return gate; } });
+  const read = stream.readable.getReader().read().catch(e => e);
+  const write = stream.writable.getWriter().write("x").catch(e => e);
+  reject("startup");
+  return [await read, await write];
+}
+
+export function nullBinaryArguments() {
+  const b = new ArrayBuffer(8);
+  const view = new DataView(b);
+  view.setFloat64(0, null);
+  return [new DataView(b, 0, null).byteLength, b.slice(0, null).byteLength, view.getFloat64(0), b.slice(1).byteLength].join(",");
+}
+
+export function nullTypedArrayArguments() {
+  const b = new ArrayBuffer(3);
+  return [new Uint8Array(b, 1, null).length, new Uint16Array(b, 0, null).length, caught(() => Uint8Array.from([1], null))].join(",");
+}
+
+export function typedSearchBounds() {
+  const values = Uint16Array.of(7, 7);
+  const empty = new Uint16Array();
+  const from = { valueOf() { throw new TypeError("unexpected conversion"); } };
+  return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
+    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from),
+    values.lastIndexOf(7, null), values.indexOf(7, 1, from)].join(",");
+}
+
+export function typedSetArrayLikeBounds() {
+  const values = Uint8Array.of(3, 5);
+  const empty = { length: -5, 0: 99 };
+  return [caught(() => values.set(empty, 2)), caught(() => values.set(empty, 3)), values.join()].join("|");
+}
+
+export function liveTypedArrayIterators() {
+  const values = Uint8Array.of(7, 8);
+  const view = values.subarray(1);
+  const iterator = view.values();
+  const entries = view.entries();
+  const keys = view.keys();
+  const remaining = values.values();
+  remaining.next();
+  values[1] = 9;
+  return [iterator.next().value, iterator.next().done, [...iterator].length,
+    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done,
+    new Uint8Array(remaining).join(), remaining.next().done, Uint8Array.from(values.keys()).join()].join(",");
+}
+
+export function typedReversePreservesFloatBits() {
+  const values = new Uint32Array([0x12345678, 0x7f800123, 0x7fc00100, 0xabcdef00]);
+  const view = new Float32Array(values.buffer, 4, 2);
+  const copy = Float32Array.from(view);
+  return [view.reverse() === view, [...values], [...new Uint32Array(copy.buffer)]];
+}
+
+export function typedReverseAcrossChunks() {
+  const values = new Uint16Array(16387);
+  values.set([1, 2, 3]);
+  values.set([4, 5], 16385);
+  values.subarray(1, 16386).reverse();
+  return [...values.slice(0, 3), ...values.slice(-3)];
+}
+
+export function typedPrimitiveLengths() {
+  return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
+}
+
+export function typedFromMapsArrayLikeValuesAsTheyAreRead() {
+  const source = { length: 2, 0: 5, 1: 9 };
+  const values = Uint8Array.from(source, (value, index) => {
+    if (index === 0) source[1] = 7;
+    return value;
+  });
+  const array = [5, 9];
+  const snapshot = Uint8Array.from(array, (value, index) => {
+    if (index === 0) array[1] = 7;
+    return value;
+  });
+  const typed = Uint8Array.of(5, 9);
+  const mapped = Uint8Array.from(typed, (value, index) => {
+    if (index === 0) typed[1] = 7;
+    return value;
+  });
+  return [[...values], [...snapshot], [...mapped]];
+}
+
+export function typedArraysConsumeCustomIterables() {
+  const source = {
+    length: 0,
+    *[Symbol.iterator]() { yield 7; yield 8; },
+  };
+  function* generate() { yield 7; yield 8; }
+  return [[...new Uint8Array(source)], [...Uint8Array.from(source, (value) => value * 2)],
+    [...new Uint8Array(generate())], [...Uint8Array.from(generate())]];
+}
+
+export function typedArrayCallbacksHonorThisArg() {
+  const receiver = { limit: 2 };
+  const values = Uint8Array.of(1, 2, 3);
+  function above(value) { return value > this.limit; }
+  function add(value) { return value + this.limit; }
+  let visits = 0;
+  values.forEach(function () { if (this === receiver) visits++; }, receiver);
+  return [
+    [...values.map(add, receiver)], [...values.filter(above, receiver)], values.some(above, receiver),
+    values.every(above, receiver), values.find(above, receiver), values.findIndex(above, receiver),
+    values.findLast(above, receiver), values.findLastIndex(above, receiver), visits,
+  ];
+}
+
+export function typedArrayFromHonorsThisArg() {
+  const receiver = { scale: 3 };
+  return [caught(() => Uint8Array.from([7], null, receiver)), ...Uint8Array.from([2, 4], function (value, index) {
+    return value * this.scale + index;
+  }, receiver)];
+}
+
+export function typedArrayNegativeIndicesStayOutOfBounds() {
+  const values = Uint8Array.of(10, 20);
+  const before = values["-1"];
+  values["-1"] = 99;
+  return [before, values[-1], [...values], Object.hasOwn(values, "-1")];
+}
+
+export function typedArrayConstructorConvertsArrayLikeInOrder() {
+  const source = { length: 2, 1: 9 };
+  source[0] = { valueOf: () => { source[1] = 7; return 5; } };
+  return [...new Uint8Array(source)];
 }

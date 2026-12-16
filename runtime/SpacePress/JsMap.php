@@ -33,6 +33,8 @@ final class JsMap {
 	}
 
 	public static function normalize( mixed $key ): mixed {
+		if ( is_int( $key ) ) {
+			return Js::n( $key ); }
 		return is_float( $key ) && 0.0 === $key ? 0 : $key;
 	}
 

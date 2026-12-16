@@ -153,6 +153,7 @@ export function nodeStringDecoder() {
     new StringDecoder("binary").end(Buffer.from([255, 233])), new StringDecoder("hex").end(Buffer.from([97, 255])),
     new StringDecoder().end(new Uint8Array([0x61])), caught(() => decoder.write(null)),
     caught(() => decoder.end(null)), caught(() => new StringDecoder("bad")),
+    caught(() => new StringDecoder(false)), caught(() => new StringDecoder(0)),
   ];
 }
 

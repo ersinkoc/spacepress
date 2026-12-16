@@ -624,6 +624,12 @@ trait JsDynamic {
 		return $out;
 	}
 
+	public static function has_native_iterator( mixed $source ): bool {
+		return $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
+			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
+			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray;
+	}
+
 	public static function dynamicIterator( mixed $value ): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( $value instanceof JsArray ) {
 			for ( $i = 0; $i < count( $value->a ); $i++ ) {
@@ -1012,7 +1018,7 @@ trait JsDynamic {
 			return match ( $name ) {
 				'add' => $receiver->add( $get( 0 ) ), 'has' => $receiver->has( $get( 0 ) ), 'delete' => $receiver->delete( $get( 0 ) ),
 				'clear' => self::cleared( $receiver ),
-				'forEach' => self::dynamicCollectionForEach( $receiver, $get( 0 ), $get( 1 ) ),
+				'forEach' => self::collectionForEach( $receiver, self::callback( $get( 0 ), $get( 1 ) ) ),
 				'values', 'keys' => new JsIterator( $receiver->valuesIterator(), 'Set Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'Set Iterator' ),
 				default => throw new JsError( $name . ' is not a function', 'TypeError' ),
@@ -1022,7 +1028,7 @@ trait JsDynamic {
 			return match ( $name ) {
 				'set' => $receiver->set( $get( 0 ), $get( 1 ) ), 'get' => $receiver->get( $get( 0 ) ), 'has' => $receiver->has( $get( 0 ) ),
 				'delete' => $receiver->delete( $get( 0 ) ), 'clear' => self::cleared( $receiver ),
-				'forEach' => self::dynamicCollectionForEach( $receiver, $get( 0 ), $get( 1 ) ),
+				'forEach' => self::collectionForEach( $receiver, self::callback( $get( 0 ), $get( 1 ) ) ),
 				'keys' => new JsIterator( $receiver->keysIterator(), 'Map Iterator' ),
 				'values' => new JsIterator( $receiver->valuesIterator(), 'Map Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'Map Iterator' ),
@@ -1075,7 +1081,7 @@ trait JsDynamic {
 		}
 		if ( $receiver instanceof RegExp ) {
 			return match ( $name ) {
-				'exec' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ), 'test' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ) !== null, default => throw new JsError( $name . ' is not a function', 'TypeError' ) };
+				'exec' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ), 'test' => $receiver->test( self::str( $get( 0 ) ) ), default => throw new JsError( $name . ' is not a function', 'TypeError' ) };
 		}
 		if ( is_string( $receiver ) ) {
 			if ( 'replaceAll' === $name && $get( 0 ) instanceof RegExp && ! $get( 0 )->global ) {
@@ -1130,9 +1136,14 @@ trait JsDynamic {
 	 * array at run time, and PHP would call the PHP function it names. Typed code wraps every
 	 * function value it did not build itself in this check (src/compile.rs, `checked_function`).
 	 */
-	public static function callback( mixed $callback ): \Closure {
+	public static function callback( mixed $callback, mixed $receiver = JsUndefined::Value ): \Closure {
 		if ( ! $callback instanceof \Closure ) {
 			throw new JsError( 'Callback is not a function', 'TypeError' ); }
+		if ( JsUndefined::Value !== $receiver ) {
+			$invoke = self::$dynamicMethodReceivers[ $callback ] ?? null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing receiver registry.
+			if ( null !== $invoke ) {
+				return static fn ( ...$args ) => $invoke( $receiver, new JsArray( $args ) ); }
+		}
 		return $callback;
 	}
 
@@ -1191,13 +1202,6 @@ trait JsDynamic {
 		return JsUndefined::Value;
 	}
 
-	private static function dynamicCollectionForEach( JsMap|JsSet $collection, mixed $callback, mixed $thisArg ): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method name. Preserve the existing PHP variable name.
-		if ( JsUndefined::Value !== $thisArg ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			throw new JsError( 'forEach thisArg is not supported', 'TypeError' ); }
-		$collection->forEach( self::callback( $callback ) );
-		return JsUndefined::Value;
-	}
-
 	/** Array iterators read the live array by index, as %ArrayIteratorPrototype%.next does. */
 	public static function arrayIterator( JsArray $array, string $kind ): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, Universal.NamingConventions.NoReservedKeywordParameterNames.arrayFound -- Preserve the existing PHP method name. Preserve the existing PHP parameter name.
 		for ( $i = 0; $i < count( $array->a ); $i++ ) {
@@ -1221,15 +1225,13 @@ trait JsDynamic {
 		return $matched;
 	}
 
-	private static function dynamicArrayFrom( mixed $source, mixed $mapper = JsUndefined::Value ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
+	public static function dynamicArrayFrom( mixed $source, mixed $mapper = JsUndefined::Value, mixed $receiver = JsUndefined::Value ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Method name used by compiled PHP.
+		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper, $receiver );
 		self::requirePresent( $source );
-		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper );
 		if ( $source instanceof JsArray && null === $callback ) {
 			return new JsArray( $source->a ); }
 		$result = new JsArray();
-		if ( $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
-			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
-			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {
+		if ( self::has_native_iterator( $source ) ) {
 			$i = 0;
 			foreach ( self::dynamicIterator( $source ) as $value ) {
 				$result->a[] = null === $callback ? $value : $callback( $value, $i );
@@ -1244,7 +1246,7 @@ trait JsDynamic {
 				throw $error;
 			}
 		} else {
-			$length = min( 9007199254740991, max( 0, self::toInteger( self::toNumber( self::dynamicGet( $source, 'length' ) ) ) ) );
+			$length = self::array_from_length( self::toNumber( self::dynamicGet( $source, 'length' ) ) );
 			for ( $i = 0; $i < $length; $i++ ) {
 				$value       = self::dynamicGet( $source, (string) $i );
 				$result->a[] = null === $callback ? $value : $callback( $value, $i ); }
@@ -1334,9 +1336,17 @@ trait JsDynamic {
 			return JsBinary::staticCall( $owner, $method, $a ); }
 		$get = static fn ( int $i, mixed $default = JsUndefined::Value ): mixed => array_key_exists( $i, $a ) ? $a[ $i ] : $default; // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Preserve the existing PHP parameter name.
 		if ( 'AbortSignal' === $owner ) {
+			$arg = $get( 0 );
 			return match ( $method ) {
-				'abort' => JsAbortSignal::aborted( $get( 0 ) ), 'timeout' => JsAbortSignal::timeout( $get( 0 ) ),
-				'any' => JsAbortSignal::any( iterator_to_array( self::dynamicIterator( $get( 0 ) ), false ) ),
+				'abort' => JsAbortSignal::aborted( $arg ),
+				'timeout' => JsAbortSignal::timeout( $arg ),
+				'any' => JsAbortSignal::any(
+					match ( true ) {
+						$arg instanceof JsArray => $arg->a,
+						self::is_object_value( $arg ) => self::dynamicIterator( $arg ),
+						default => throw new JsError( 'AbortSignal.any requires an iterable object', 'TypeError' ),
+					}
+				),
 				default => throw new JsError( 'AbortSignal.' . $method . ' is not a function', 'TypeError' ),
 			};
 		}
@@ -1348,9 +1358,7 @@ trait JsDynamic {
 			if ( 'isArray' === $method ) {
 				return $get( 0 ) instanceof JsArray; }
 			if ( 'from' === $method ) {
-				if ( $get( 2 ) !== JsUndefined::Value ) {
-					throw new JsError( 'Array.from thisArg is not supported', 'TypeError' ); }
-				return self::dynamicArrayFrom( $get( 0 ), $get( 1 ) );
+				return self::dynamicArrayFrom( $get( 0 ), $get( 1 ), $get( 2 ) );
 			}
 			if ( 'of' === $method ) {
 				return new JsArray( $a ); }
@@ -1530,7 +1538,7 @@ trait JsDynamic {
 		[$start, $end, $captures, $groups] = $match;
 		$result                            = new JsArray( array( substr( $value, $start, $end - $start ), ...array_map( static fn ( $v ) => $v ?? JsUndefined::Value, $captures ) ) );
 		$result->p                         = array(
-			'index'  => self::length( substr( $value, 0, $start ) ),
+			'index'  => self::length( substr( $value, 0, $start ) ) + (int) ( $match[4] ?? false ),
 			'input'  => $value,
 			'groups' => $regexp->hasNamedGroups() ? new JsObject( array_map( static fn ( $v ) => $v ?? JsUndefined::Value, $groups ), null, true ) : JsUndefined::Value,
 		);
@@ -1565,7 +1573,7 @@ trait JsDynamic {
 		if ( 'WritableStream' === $constructor ) {
 			return new JsWritableStream( ...$a ); }
 		if ( 'TransformStream' === $constructor ) {
-			return new JsTransformStream( $a[0] ?? JsUndefined::Value ); }
+			return new JsTransformStream( ...$a ); }
 		if ( in_array( $constructor, Builtins::ERROR_CONSTRUCTORS, true ) ) {
 			$message = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 			$text    = JsUndefined::Value === $message ? '' : self::str( $message );
@@ -1592,29 +1600,17 @@ trait JsDynamic {
 		}
 		if ( 'AbortController' === $constructor ) {
 			return new JsAbortController(); }
-		if ( 'WeakMap' === $constructor || 'WeakSet' === $constructor ) {
-			$result = 'WeakSet' === $constructor ? new JsWeakSet() : new JsWeakMap();
-			if ( ! self::isNullish( $a[0] ?? JsUndefined::Value ) ) {
-				foreach ( self::dynamicIterable( $a[0] )->a as $value ) {
-					if ( $result instanceof JsWeakSet ) {
-						$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
-						$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
-							throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
-				}
-			}
-			return $result;
-		}
-		if ( 'Set' === $constructor || 'Map' === $constructor ) {
-			$result = 'Set' === $constructor ? new JsSet() : new JsMap();
-			if ( ! self::isNullish( $a[0] ?? JsUndefined::Value ) ) {
-				foreach ( self::dynamicIterable( $a[0] )->a as $value ) {
-					if ( $result instanceof JsSet ) {
-						$result->add( $value ); } elseif ( $value instanceof JsArray || $value instanceof JsArguments || $value instanceof JsObject ) {
-						$result->set( self::dynamicGet( $value, '0' ), self::dynamicGet( $value, '1' ) ); } else {
-							throw new JsError( 'Iterator value is not an entry object', 'TypeError' ); }
-				}
-			}
-			return $result;
+		$collection = match ( $constructor ) {
+			'WeakMap' => new JsWeakMap(),
+			'WeakSet' => new JsWeakSet(),
+			'Map'     => new JsMap(),
+			'Set'     => new JsSet(),
+			default   => null,
+		};
+		if ( null !== $collection ) {
+			if ( ! self::isNullish( $a[0] ?? null ) ) {
+				self::populate_collection( $collection, $a[0] ); }
+			return $collection;
 		}
 		if ( 'URL' === $constructor ) {
 			return JsUrl::construct( ...$a ); }
@@ -1664,7 +1660,7 @@ trait JsDynamic {
 						$result = self::dynamicInvoke( $inherited, $value, new JsArray() );
 					} else {
 						$result = self::dynamicCallMethod( $value, $method, new JsArray(), true ); }
-					if ( JsUndefined::Value === $result || ! is_object( $result ) || $result instanceof JsBigInt ) {
+					if ( ! self::is_object_value( $result ) ) {
 						return $result; }
 			}
 			throw new JsError( 'Cannot convert object to primitive value', 'TypeError' );

@@ -20,51 +20,60 @@ final class JsBlob {
 		$file = 'File' === $constructor;
 		if ( $file && count( $a ) < 2 ) {
 			throw new JsError( "Failed to construct 'File': 2 arguments required", 'TypeError' ); }
-		$parts   = $a[0] ?? JsUndefined::Value;
+		$source  = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 		$options = $a[ $file ? 2 : 1 ] ?? JsUndefined::Value;
-		$bytes   = '';
-		if ( JsUndefined::Value !== $parts ) {
-			if ( ! is_object( $parts ) || $parts instanceof JsUndefined ) {
-				throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
-			$part_list = Js::dynamicIterable( $parts )->a;
-		}
-		$type         = '';
-		$endings      = 'transparent';
-		$lastModified = null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		if ( ! Js::isNullish( $options ) ) {
-			if ( ! is_object( $options ) ) {
+		// Check the sequence before reading options, but start iterating only after coercing endings.
+		$array_source = $source instanceof JsArray;
+		if ( ! $array_source && JsUndefined::Value !== $source
+			&& ( ! is_object( $source ) || ( ! Js::has_native_iterator( $source ) && null === JsIter::wellKnownMethod( $source, 'iterator' ) ) ) ) {
+			throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
+		$type_arg = JsUndefined::Value;
+		$endings  = 'transparent';
+		if ( JsUndefined::Value !== $options ) {
+			if ( ! Js::is_object_value( $options ) ) {
 				throw new JsError( 'The provided options are not an object', 'TypeError' ); }
-			$value = Js::dynamicGet( $options, 'type' );
-			if ( JsUndefined::Value !== $value ) {
-				$type = self::normal_type( Js::str( $value ) ); }
-			$value = Js::dynamicGet( $options, 'endings' );
-			if ( JsUndefined::Value !== $value ) {
-				$endings = Js::str( $value ); }
-			if ( $file ) {
-				$value = Js::dynamicGet( $options, 'lastModified' );
-				if ( JsUndefined::Value !== $value ) {
-					$lastModified = Js::toNumber( $value ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-			}
+			// Node reads type first, but coerces it only after consuming the parts.
+			$type_arg    = Js::dynamicGet( $options, 'type' );
+			$endings_arg = Js::dynamicGet( $options, 'endings' );
+			if ( JsUndefined::Value !== $endings_arg ) {
+				$endings = Js::str( $endings_arg ); }
 		}
 		if ( 'transparent' !== $endings && 'native' !== $endings ) {
 			throw new JsError( "The provided value '" . $endings . "' is not a valid enum value of type EndingType", 'TypeError' ); }
+		$bytes = '';
 		$parts = array();
-		foreach ( $part_list ?? array() as $part ) {
-			if ( $part instanceof self ) {
-				array_push( $parts, ...$part->parts );
-				$bytes .= $part->bytes;
-				continue; }
-			// Native endings rewrite string parts only, to this host's line separator, as Node does.
-			$chunk = 'native' === $endings && is_string( $part ) ? preg_replace( '/\r\n|\r|\n/', PHP_EOL, $part ) : self::part( $part );
-			if ( '' !== $chunk ) {
-				$parts[] = strlen( $chunk );
-				$bytes  .= $chunk; }
+		// Read array parts in place: coercing an element can change the next one.
+		$iter = $array_source || JsUndefined::Value === $source ? null : JsIter::open( $source );
+		try {
+			for ( $i = 0; $array_source ? $i < count( $source->a ) : $iter?->step(); ++$i ) {
+				$part = $array_source ? $source->a[ $i ] : $iter->value;
+				if ( $part instanceof self ) {
+					array_push( $parts, ...$part->parts );
+					$bytes .= $part->bytes;
+					continue; }
+				if ( $part instanceof JsArrayBuffer ) {
+					$chunk = $part->bytes;
+				} elseif ( $part instanceof JsTypedArray || $part instanceof JsDataView ) {
+					$chunk = $part->bytes();
+				} else {
+					$chunk = is_string( $part ) ? $part : Js::str( $part );
+					if ( 'native' === $endings ) {
+						$chunk = preg_replace( '/\r?\n/', PHP_EOL, $chunk ); }
+				}
+				if ( '' !== $chunk ) {
+					$parts[] = strlen( $chunk );
+					$bytes  .= $chunk; }
+			}
+		} catch ( \Throwable $error ) {
+			$iter?->abrupt();
+			throw $error;
 		}
+		$type = JsUndefined::Value === $type_arg ? '' : self::normal_type( Js::str( $type_arg ) );
 		if ( ! $file ) {
 			return new self( $bytes, $type, null, 0, $parts ); }
-		$lastModified ??= Js::now(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		$lastModified   = is_float( $lastModified ) && ! is_finite( $lastModified ) ? 0 : Js::toInteger( $lastModified ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
-		return new self( $bytes, $type, Js::str( $a[1] ), $lastModified, $parts ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
+		$last_modified_arg = JsUndefined::Value === $options ? JsUndefined::Value : Js::dynamicGet( $options, 'lastModified' );
+		$last_modified     = JsUndefined::Value === $last_modified_arg ? Js::now() : Js::toNumber( $last_modified_arg );
+		return new self( $bytes, $type, Js::str( $a[1] ), is_nan( (float) $last_modified ) ? 0 : $last_modified, $parts );
 	}
 
 	/** The part lengths that cover bytes [$from, $to). */
@@ -79,14 +88,6 @@ final class JsBlob {
 			$start = $end;
 		}
 		return $out;
-	}
-
-	private static function part( mixed $part ): string {
-		return match ( true ) {
-			$part instanceof JsArrayBuffer => $part->bytes,
-			$part instanceof JsTypedArray, $part instanceof JsDataView => $part->bytes(),
-			default => Js::str( $part ),
-		};
 	}
 
 	/** The type is lowercased; any character outside U+0020..U+007E makes it empty. */

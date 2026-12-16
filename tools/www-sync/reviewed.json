@@ -85,9 +85,9 @@
   },
   "content/docs/operations/admin.md": {
     "uid": "zr_626d1bb925432e521de2",
-    "before": "sha256:00f51cc652d94a17d9d951ee86b0c134bbca528c5435050e3cced971f55bc3fa",
-    "after": "sha256:6b9b6d31d850dfb834e4b9165d0585d632be58e87c61e42ca441c32bfd0edc5f",
-    "source": "sha256:2736c745a8960c141ac1131d9c94d0fa3ffed6a048470ed1636d486e093a63b3"
+    "before": "sha256:6b9b6d31d850dfb834e4b9165d0585d632be58e87c61e42ca441c32bfd0edc5f",
+    "after": "sha256:8a42574029d81e13352f0a8f0e5f216ac081db730116868d91b179dbe7c84da4",
+    "source": "sha256:7b2abf1d875970ec3aef219be8bada84d3da244c86cbf804a642e8fbbf3bb252"
   },
   "content/docs/operations/cli-and-deploy.md": {
     "uid": "zr_3f4039830d3c09ef98d3",
@@ -140,8 +140,8 @@
   "content/docs/reference/language-support.md": {
     "uid": "zr_c6c11b99cba5510e6b91",
     "before": "sha256:c17cb3c40926f88112f8872b18326b2d24114c92ac99755fbf285eb4a54b5c5b",
-    "after": "sha256:deb020d0c75d14fcc11affeca97170d3cc946b46f22af92763ea4ae1eb065f4c",
-    "source": "sha256:b958a6f6b27977cd4c301ac3e870353646d180a2c922b04da08fce35dc38aabc"
+    "after": "sha256:873058a958116998b87dc547681dd9cc4a87851a599926874b1a27de1e6de393",
+    "source": "sha256:f3c2f8818ff7a4392494514b7ad3383dcefcabef088155505f4cb3683c8b6fd4"
   },
   "content/docs/reference/storage-migrations-revisions.md": {
     "uid": "zr_c0f65a9c5941e13d8ec8",

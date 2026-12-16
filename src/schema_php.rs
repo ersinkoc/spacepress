@@ -211,6 +211,8 @@ fn fields_block(fields: &IndexMap<String, Column>, indent: usize) -> String {
 fn access(a: &Access) -> String {
     match a {
         Access::Self_ => "['self' => true]".into(),
+        // Older runtimes only evaluate the editor rule. Never encode a capability as a role.
+        Access::Contributor(cap) => format!("['role' => 'editor', 'contributor' => {}]", php_str(cap)),
         Access::Owner => "['owner' => true]".into(),
         Access::Allow(b) => format!("['allow' => {b}]"),
         Access::Role(r) => format!("['role' => {}]", php_str(r)),

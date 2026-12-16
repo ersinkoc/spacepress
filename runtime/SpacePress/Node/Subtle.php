@@ -54,7 +54,7 @@ final class Subtle implements Dispatch {
 		return array(
 			'subtle'          => new self(),
 			'getRandomValues' => Crypto::get_random_values( ... ),
-			'randomUUID'      => Crypto::random_uuid( ... ),
+			'randomUUID'      => Limits::randomUUID( ... ),
 		);
 	}
 

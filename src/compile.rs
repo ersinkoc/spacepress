@@ -635,8 +635,8 @@ pub struct Compiler<'a, 'p> {
     /// sibling method that reads one of them leaves it out of its `this`.
     typing_this: HashSet<(usize, usize)>,
     /// A named function expression passed as a callback: its inner declaration's span and the
-    /// callback's parameter types.
-    named_callback: Option<(Span, Vec<Ty>)>,
+    /// callback's parameter types and optional receiver type.
+    named_callback: Option<(Span, Vec<Ty>, Option<Ty>)>,
     /// Generated code queues promise jobs, so roots reaching one drain them and check rejections at their end.
     uses_jobs: bool,
     /// Functions (and `%classN` nodes) whose body queues/awaits jobs, creates Promises, or runs async.
@@ -2615,15 +2615,15 @@ impl<'a, 'p> Compiler<'a, 'p> {
         for s in stmts {
             if let Stmt::Func(f) = s {
                 let name = f.name.clone().expect("named");
-                let context = self
-                    .named_callback
-                    .take_if(|(span, _)| *span == f.span)
-                    .map(|(_, params)| params);
+                let context = self.named_callback.take_if(|(span, _, _)| *span == f.span);
                 let signature = self.declared_signature(f)?;
                 let recursive = signature.is_some();
                 let php = self.declare_local(&name, signature.unwrap_or(Ty::Unknown), recursive, f.span);
                 let c = match &context {
-                    Some(params) => self.closure_with_types(f, Some(params))?,
+                    Some((_, params, this)) => {
+                        self.implicit_this = this.clone();
+                        self.closure_with_types(f, Some(params))?
+                    }
                     None => self.closure_expr(f)?,
                 };
                 self.set_local_ty(&name, c.ty.clone());
@@ -4250,6 +4250,10 @@ impl<'a, 'p> Compiler<'a, 'p> {
 
     fn native_string(&self, e: &Expr) -> bool {
         matches!(e.kind, ExprKind::Str(_)) || self.native_parameter(e) == Some(NativeParameter::String)
+    }
+
+    fn native_string_arg(&self, args: &[ArrEl]) -> bool {
+        matches!(args, [ArrEl::Item(value)] if self.native_string(value))
     }
 
     /// A narrowed type recorded for a member path (`ctx.user` after `if (ctx.user)`).
@@ -6626,33 +6630,55 @@ impl<'a, 'p> Compiler<'a, 'p> {
 
     /// Compiles a callback argument with its parameters typed from context.
     fn callback(&mut self, e: &Expr, params: &[Ty]) -> Result<Out> {
-        if let ExprKind::Func(f) = &e.kind {
-            return self.closure_with_types(f, Some(params));
-        }
-        // A named function expression lowers to `(() => { function name() {} return name; })()`;
-        // its inner declaration takes the callback's parameter types, as the bare function would.
-        if let Some(inner) = named_function_expression(e) {
-            let saved = self.named_callback.replace((inner.span, params.to_vec()));
-            let v = self.expr(e);
-            self.named_callback = saved;
-            return v;
-        }
-        let v = self.expr(e)?;
-        let Ty::Fn(declared, _) = &v.ty else {
-            return err(e.span, format!("expected a function, got {}", v.ty.describe()));
-        };
-        self.check_callback_reference(e)?;
-        check_callback_parameters(params, declared, e.span)?;
-        Ok(checked_function(v))
+        self.callback_with_receiver(e, params, None)
     }
 
-    fn check_callback_reference(&mut self, e: &Expr) -> Result<()> {
+    fn callback_with_receiver(&mut self, e: &Expr, params: &[Ty], receiver: Option<&ArrEl>) -> Result<Out> {
+        let receiver = match receiver {
+            Some(ArrEl::Item(expr)) => {
+                let v = self.expr(expr)?;
+                Some(self.finish_value(v, expr.span)?)
+            }
+            Some(ArrEl::Spread(expr)) => return err(expr.span, "spread arguments aren't supported in this call"),
+            None => None,
+        };
+        let this = receiver.as_ref().map(|v| v.ty.clone());
+        let cb = if let ExprKind::Func(f) = &e.kind {
+            let saved = std::mem::replace(&mut self.implicit_this, this);
+            let value = self.closure_with_types(f, Some(params));
+            self.implicit_this = saved;
+            value?
+        } else if let Some(inner) = named_function_expression(e) {
+            // A named expression lowers to an IIFE. Its inner declaration gets the callback types.
+            let saved = self.named_callback.replace((inner.span, params.to_vec(), this));
+            let v = self.expr(e);
+            self.named_callback = saved;
+            v?
+        } else {
+            let v = self.expr(e)?;
+            let Ty::Fn(declared, _) = &v.ty else {
+                return err(e.span, format!("expected a function, got {}", v.ty.describe()));
+            };
+            self.check_callback_reference(e, this.as_ref())?;
+            check_callback_parameters(params, declared, e.span)?;
+            if receiver.is_none() {
+                return Ok(checked_function(v));
+            }
+            v
+        };
+        Ok(match receiver {
+            Some(r) => Out::atom(format!("\\SpacePress\\Js::callback({}, {})", cb.php, r.php), cb.ty),
+            None => cb,
+        })
+    }
+
+    fn check_callback_reference(&mut self, e: &Expr, this: Option<&Ty>) -> Result<()> {
         if let Some((_, Value::Closure(c), _)) = self.static_receiver(e)?
             && receives_this(&c.func)
             && let Some(ann) = c.func.params.first().and_then(|p| p.ann.as_ref())
         {
             let receiver = self.resolve_runtime_ann(ann, c.func.module)?;
-            check_callback_receiver(&receiver, e.span)?;
+            check_callback_receiver(this, &receiver, e.span)?;
         }
         Ok(())
     }
@@ -6787,9 +6813,8 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 (None, None) if is_this && params.is_some() => Ty::Unknown,
                 (Some(a), _) => {
                     let declared = self.resolve_runtime_ann(a, module)?;
-                    // A callback is called without a receiver, so its `this` is undefined.
                     if is_this && params.is_some() {
-                        check_callback_receiver(&declared, p.span)?;
+                        check_callback_receiver(implicit_this, &declared, p.span)?;
                     }
                     if let Some(given) = &given {
                         check_parameter_argument(given, &parameter_input_type(p, declared.clone()), p.span)?;
@@ -9290,6 +9315,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 self.route_opaque("new Date()");
                 Ok("\\SpacePress\\Js::now()".into())
             }
+            [value] if self.native_string_arg(args) => Ok(format!("\\SpacePress\\JsDate::parse({})", value.php)),
             [value] => Ok(format!("\\SpacePress\\Js::date({})", value.php)),
             many => {
                 for (i, a) in many.iter().enumerate() {
@@ -9454,9 +9480,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             && matches!(self.resolve(name, callee.span)?, Resolved::Global(_))
         {
             // Fixed arities were checked above. Spreads still need the runtime arity check.
-            if matches!(name.as_str(), "ReadableStream" | "WritableStream")
-                && !args.iter().any(|arg| matches!(arg, ArrEl::Spread(_)))
-            {
+            if name != "Promise" && !args.iter().any(|arg| matches!(arg, ArrEl::Spread(_))) {
                 let list = self.javascript_argument_list(args)?;
                 self.mark_job_suspends();
                 return Ok(Out::atom(format!("(new \\SpacePress\\Js{name}({list}))"), Ty::Dynamic));
@@ -9600,7 +9624,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             (_, "clear") => Out::atom(format!("\\SpacePress\\Js::clearCollection({r})"), Ty::Undefined),
             (_, "forEach") => {
                 let f = self.arg(args, 0, span, "a function")?;
-                let cb = self.callback(f, &[value, key, recv.ty.non_null()])?;
+                let cb = self.callback_with_receiver(f, &[value, key, recv.ty.non_null()], args.get(1))?;
                 Out::atom(
                     format!("\\SpacePress\\Js::collectionForEach({r}, {})", cb.php),
                     Ty::Undefined,
@@ -11595,13 +11619,13 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     .iterable_element(&signals.ty)
                     .is_some_and(|el| el.all(|t| *t == Ty::AbortSignal));
                 need(ok, *at, "an array of AbortSignals")?;
-                Out::atom(
-                    format!(
-                        "\\SpacePress\\JsAbortSignal::any(\\SpacePress\\Js::iter({}))",
-                        signals.php
-                    ),
-                    Ty::AbortSignal,
-                )
+                let values = match signals.ty {
+                    Ty::Array(_) | Ty::NonEmptyArray(_) | Ty::Tuple(_) | Ty::ArrayLiteral(_) => {
+                        format!("({})->a", signals.php)
+                    }
+                    _ => format!("\\SpacePress\\Js::iter({})", signals.php),
+                };
+                Out::atom(format!("\\SpacePress\\JsAbortSignal::any({values})"), Ty::AbortSignal)
             }
             _ => return err(span, format!("`{g}.{m}` isn't supported")),
         })
@@ -12029,6 +12053,15 @@ impl<'a, 'p> Compiler<'a, 'p> {
             return self.global_call(m, args, span);
         }
         if (g, m) == ("Array", "from") {
+            if let Some(ArrEl::Item(mapper)) = args.get(1)
+                && matches!(mapper.kind, ExprKind::Undefined)
+            {
+                let argv = self.javascript_argument_list(args)?;
+                return Ok(Out::atom(
+                    format!("\\SpacePress\\Js::dynamicArrayFrom({argv})"),
+                    Ty::Array(Box::new(Ty::Dynamic)),
+                ));
+            }
             let src = self.arg(args, 0, span, "an argument")?;
             if let ExprKind::Object(props) = &src.kind
                 && let [Prop::KV(PropKey::Static(k), len)] = props.as_slice()
@@ -12037,7 +12070,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 let n = self.expr(len)?;
                 self.need_num(&n, len.span, "`length`")?;
                 let f = self.arg(args, 1, span, "a function")?;
-                let cb = self.callback(f, &[Ty::Undefined, Ty::Num])?;
+                let cb = self.callback_with_receiver(f, &[Ty::Undefined, Ty::Num], args.get(2))?;
                 let Ty::Fn(_, ret) = &cb.ty else { unreachable!() };
                 let ret = (**ret).clone();
                 return Ok(Out::atom(
@@ -12050,7 +12083,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             if let t @ (Ty::MapOf(..) | Ty::SetOf(_) | Ty::Iter(_) | Ty::UrlParams) = &v.ty {
                 let el = self.iterable_element(t).expect("collection element");
                 if let Some(ArrEl::Item(f)) = args.get(1) {
-                    let cb = self.callback(f, &[el, Ty::Num])?;
+                    let cb = self.callback_with_receiver(f, &[el, Ty::Num], args.get(2))?;
                     let Ty::Fn(_, ret) = &cb.ty else { unreachable!() };
                     return Ok(Out::atom(
                         format!("\\SpacePress\\Js::iterArray({}, {})", v.php, cb.php),
@@ -12070,17 +12103,14 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 };
                 let mut argv = vec![v.php];
                 if let Some(ArrEl::Item(callback)) = args.get(1) {
-                    let mapper = self.callback(callback, &[element.clone(), Ty::Num])?;
+                    let mapper = self.callback_with_receiver(callback, &[element.clone(), Ty::Num], args.get(2))?;
                     if let Ty::Fn(_, result) = &mapper.ty {
                         element = (**result).clone();
                     }
                     argv.push(mapper.php);
                 }
                 return Ok(Out::atom(
-                    format!(
-                        "\\SpacePress\\Js::dynamicStaticCall('Array', 'from', new \\SpacePress\\JsArray([{}]))",
-                        argv.join(", ")
-                    ),
+                    format!("\\SpacePress\\Js::dynamicArrayFrom({})", argv.join(", ")),
                     Ty::Array(Box::new(element)),
                 ));
             }
@@ -12106,7 +12136,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 _ => return err(src.span, "Array.from needs an array, string or `{ length: n }`"),
             };
             if let Some(ArrEl::Item(f)) = args.get(1) {
-                let cb = self.callback(f, &[el.clone(), Ty::Num])?;
+                let cb = self.callback_with_receiver(f, &[el.clone(), Ty::Num], args.get(2))?;
                 let Ty::Fn(_, ret) = &cb.ty else { unreachable!() };
                 return Ok(Out::atom(
                     format!("\\SpacePress\\Js::from({}, {})", v.php, cb.php),
@@ -12202,10 +12232,14 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 all_num("Date.UTC")?;
                 Out::atom(format!("\\SpacePress\\Js::dateUTC({})", php_args()), Ty::Num)
             }
-            ("Date", "parse") => {
-                let s = a0.map(|a| a.php.as_str()).unwrap_or("''");
-                Out::atom(format!("\\SpacePress\\Js::dateParse({s})"), Ty::Num)
-            }
+            ("Date", "parse") => Out::atom(
+                match a0 {
+                    Some(v) if self.native_string_arg(args) => format!("\\SpacePress\\JsDate::parse({})", v.php),
+                    Some(v) => format!("\\SpacePress\\Js::dateParse({})", v.php),
+                    None => "NAN".into(),
+                },
+                Ty::Num,
+            ),
             ("Intl", kind_name @ ("DateTimeFormat" | "NumberFormat" | "Collator")) => {
                 let kind = match kind_name {
                     "DateTimeFormat" => crate::types::IntlKind::DateTimeFormat,
@@ -12751,7 +12785,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             } else {
                 let rep = self.expr(rep_e)?;
                 if let Ty::Fn(declared, _) = &rep.ty {
-                    self.check_callback_reference(rep_e)?;
+                    self.check_callback_reference(rep_e, None)?;
                     check_callback_parameters(&parameters(declared.len()), declared, rep_e.span)?;
                     checked_function(rep)
                 } else if !rep.ty.is_str() {
@@ -12816,9 +12850,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.
-                let php = if self.native_string(receiver)
-                    && matches!(args, [ArrEl::Item(value)] if self.native_string(value))
-                {
+                let php = if self.native_string(receiver) && self.native_string_arg(args) {
                     let builtin = match m {
                         "includes" => "str_contains",
                         "startsWith" => "str_starts_with",
@@ -15217,7 +15249,10 @@ fn untyped_this(span: Span) -> Diag {
     )
 }
 
-fn check_callback_receiver(receiver: &Ty, span: Span) -> Result<()> {
+fn check_callback_receiver(this: Option<&Ty>, receiver: &Ty, span: Span) -> Result<()> {
+    if let Some(given) = this {
+        return check_parameter_argument(given, receiver, span);
+    }
     if check_parameter_argument(&Ty::Undefined, receiver, span).is_ok() {
         return Ok(());
     }

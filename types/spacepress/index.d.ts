@@ -464,8 +464,8 @@ export type Status = "draft" | "published" | "scheduled";
  * System columns added to every drafts collection (`drafts` defaults to `editor !== false`).
  * Plain columns to hooks, `db`, filters and `orderBy`. API-created rows default to `published`.
  */
-export type DraftColumns = {
-  status: ColumnBuilder<"text", Status, true, true>;
+export type DraftColumns<Contributors extends boolean = false> = {
+  status: ColumnBuilder<"text", Status | (Contributors extends true ? "pending" : never), true, true>;
   publishedAt: ColumnBuilder<"timestamp", string, false, false>;
 };
 
@@ -718,14 +718,17 @@ export declare function collection<
   TUid extends boolean = false,
   TSync extends string | undefined = undefined,
   THierarchical extends boolean = false,
+  TContributors extends boolean = false,
 >(
   fields: TCols,
-  options?: NoInfer<CollectionOptions<Collection<string, StoredColumns<TCols, TUid, TSync> & DraftColumns & (THierarchical extends true ? HierarchicalColumns : {}), false, "collection", THierarchical>>> & {
+  options?: NoInfer<CollectionOptions<Collection<string, StoredColumns<TCols, TUid, TSync> & DraftColumns<TContributors> & (THierarchical extends true ? HierarchicalColumns : {}), false, "collection", THierarchical>>> & {
+    /** Grant sp_contribute_<collection> in WordPress to allow writing own drafts and submitting them as pending. Editors publish. */
+    contributors?: TContributors;
     drafts?: true;
     revisions?: true;
     hierarchical?: THierarchical;
   } & IdentityOptions<TUid, TSync>,
-): Collection<string, StoredColumns<TCols, TUid, TSync> & DraftColumns & (THierarchical extends true ? HierarchicalColumns : {}), false, "collection", THierarchical>;
+): Collection<string, StoredColumns<TCols, TUid, TSync> & DraftColumns<TContributors> & (THierarchical extends true ? HierarchicalColumns : {}), false, "collection", THierarchical>;
 
 /** Relational application data in its own SQL table, regardless of field names. */
 export declare function table<

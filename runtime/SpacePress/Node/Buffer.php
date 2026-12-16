@@ -341,7 +341,7 @@ final class Buffer {
 		if ( is_nan( (float) $size ) || $size < 0 || $size > self::MAX_LENGTH ) {
 			throw self::range( 'size', '>= 0 && <= ' . self::MAX_LENGTH, $size );
 		}
-		return self::flag( JsTypedArray::allocate( 'Uint8Array', self::allocation_size( $size ) ) );
+		return self::wrap( str_repeat( "\0", self::allocation_size( $size ) ) );
 	}
 
 	private static function concat( mixed $items = JsUndefined::Value, mixed $total = JsUndefined::Value ): JsTypedArray {
@@ -375,9 +375,7 @@ final class Buffer {
 	}
 
 	private static function allocation_size( int|float $length ): int {
-		$limit = ini_parse_quantity( (string) ini_get( 'memory_limit' ) );
-		// Leave PHP space for its string header, dispatch, and catchable errors.
-		if ( $length > JsArrayBuffer::MAX || ( $limit > 0 && $length > $limit - memory_get_usage() - 65536 ) ) {
+		if ( ! JsArrayBuffer::can_allocate( $length ) ) {
 			throw JsError::node( 'Buffer allocation exceeds the available memory', 'RangeError', 'ERR_BUFFER_TOO_LARGE' );
 		}
 		return (int) $length;
@@ -488,7 +486,9 @@ final class Buffer {
 		}
 		$size = $buffer->length;
 		if ( JsUndefined::Value === $offset ) {
-			[$offset, $length] = array( 0, $size );
+			$offset   = 0;
+			$length   = $size;
+			$encoding = JsUndefined::Value;
 		} elseif ( JsUndefined::Value === $length && is_string( $offset ) ) {
 			[$encoding, $offset, $length] = array( $offset, 0, $size );
 		} else {
@@ -502,8 +502,11 @@ final class Buffer {
 				$length = min( self::offset( $length, 'length', 0, $size ), $room );
 			}
 		}
-		$known = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding ? 'utf8' : self::knownEncoding( $encoding );
-		$bytes = self::decode( $text, $known );
+		$known = 'utf8';
+		if ( JsUndefined::Value !== $encoding && Js::truthy( $encoding ) ) {
+			$known = self::knownEncoding( is_string( $encoding ) ? $encoding : Js::dynamicBinary( '+', $encoding, '' ) );
+		}
+		$bytes = 'utf8' === $known ? $text : self::decode( $text, $known );
 		$n     = min( $length, strlen( $bytes ) );
 		if ( 'utf8' === $known ) {
 			while ( $n > 0 && $n < strlen( $bytes ) && ( ord( $bytes[ $n ] ) & 0xC0 ) === 0x80 ) {

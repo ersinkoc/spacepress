@@ -26,7 +26,8 @@ final class JsDataView {
 		$size   = $buffer->byteLength();
 		if ( $offset > $size ) {
 			throw new JsError( 'Start offset ' . $offset . ' is outside the bounds of the buffer', 'RangeError' ); }
-		$length = ( $a[2] ?? JsUndefined::Value ) === JsUndefined::Value ? $size - $offset : JsArrayBuffer::byteCount( $a[2] );
+		$length_arg = array_key_exists( 2, $a ) ? $a[2] : JsUndefined::Value;
+		$length     = JsUndefined::Value === $length_arg ? $size - $offset : JsArrayBuffer::byteCount( $length_arg );
 		if ( $offset + $length > $size ) {
 			throw new JsError( 'Invalid DataView length ' . $length, 'RangeError' ); }
 		return new self( $buffer, $offset, $length );
@@ -58,7 +59,7 @@ final class JsDataView {
 		$size   = JsTypedArray::KINDS[ $kind ][0];
 		$index  = is_int( $a[0] ?? null ) && $a[0] >= 0 ? $a[0] : JsArrayBuffer::byteCount( $a[0] ?? JsUndefined::Value );
 		$write  = str_starts_with( $name, 'set' );
-		$number = $write ? Js::toNumber( $a[1] ?? JsUndefined::Value ) : 0;
+		$number = $write ? Js::toNumber( array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value ) : 0;
 		$little = Js::truthy( $a[ $write ? 2 : 1 ] ?? JsUndefined::Value );
 		if ( $index + $size > $this->length ) {
 			throw new JsError( 'Offset is outside the bounds of the DataView', 'RangeError' ); }

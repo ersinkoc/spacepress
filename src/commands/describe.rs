@@ -15,6 +15,7 @@ fn access(rule: &Access) -> Value {
     match rule {
         Access::Allow(allowed) => json!(allowed),
         Access::Self_ => json!("self"),
+        Access::Contributor(_) => json!("contributor"),
         Access::Owner => json!("owner"),
         Access::Role(role) => json!(role),
         // A rule written as a function compiles to PHP; its body is in the project's source.

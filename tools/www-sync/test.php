@@ -39,6 +39,10 @@ function apply_batch( array $cli, array $batch, bool $expect_success ): void {
 
 apply_batch( $cli, array( 'user' => $user + 1 ) + $batch, false );
 apply_batch( $cli, array( 'site' => 'https://other.example' ) + $batch, false );
+// A later invalid destination must not consume the reviewed create in the first update.
+$invalid               = $batch;
+$invalid['updates'][]  = array( 'collection' => 'unknown' ) + $update;
+apply_batch( $cli, $invalid, false );
 apply_batch( $cli, $batch, true );
 
 // Another writer still thinks the guide is absent. Its write must fail and leave the first one intact.

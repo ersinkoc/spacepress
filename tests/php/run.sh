@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 PHP="${PHP:-php}"
 status=0
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(js bigint env fetch crypto query content_blocks three_tier_frontend deployments db destructive_migrations schema field_validation runtimeschema sql blog auth jobs mail abilities search searchable webhooks realtime live images files identity_callback connectors media locales sync sync_notrash vendor boundary markdown spam harness staged coediting core_shape guard taxonomy trash git_dispatch install_marker brand_upgrade brand_upgrade_identity brand_upgrade_cron storage_engine storage_hardening postmeta_shadow page_reads columns mcp_boot admin_boot admin_home admin_hosted admin_home_fallback admin_screens users_admin theme_styles security_hardening ultra_perf)
+[ ${#suites[@]} -eq 0 ] && suites=(js bigint env fetch crypto query content_blocks three_tier_frontend deployments db destructive_migrations schema field_validation runtimeschema sql blog auth jobs mail abilities search searchable webhooks realtime live images files identity_callback connectors media locales sync sync_notrash vendor boundary markdown spam harness staged coediting core_shape guard taxonomy trash git_dispatch install_marker brand_upgrade brand_upgrade_identity brand_upgrade_cron storage_engine storage_hardening postmeta_shadow page_reads columns mcp_boot admin_boot contributor_editor admin_home admin_hosted admin_home_fallback admin_screens users_admin theme_styles security_hardening ultra_perf)
 for s in "${suites[@]}"; do
   case "$s" in
     js) "$PHP" -d zend.assertions=1 js_parity.php || status=1
@@ -23,7 +23,7 @@ for s in "${suites[@]}"; do
                    "$PHP" -d zend.assertions=1 -d memory_limit=512M runtimeschema_test.php || status=1 ;;
     realtime) "$PHP" -d zend.assertions=1 -d memory_limit=512M realtime_test.php || status=1
               "$PHP" -d zend.assertions=1 -d memory_limit=512M realtime_comments_test.php || status=1 ;;
-    deployments|db|destructive_migrations|blog|auth|jobs|mail|abilities|search|searchable|webhooks|live|files|identity_callback|connectors|media|locales|sync|sync_notrash|markdown|spam|harness|staged|coediting|core_shape|guard|taxonomy|trash|git_dispatch|install_marker|brand_upgrade|brand_upgrade_identity|storage_engine|storage_hardening|postmeta_shadow|page_reads|columns|mcp_boot|admin_boot|admin_home|admin_home_fallback|admin_screens|users_admin|theme_styles|security_hardening|ultra_perf) "$PHP" -d zend.assertions=1 -d memory_limit=512M "${s}_test.php" || status=1 ;;
+    deployments|db|destructive_migrations|blog|auth|jobs|mail|abilities|search|searchable|webhooks|live|files|identity_callback|connectors|media|locales|sync|sync_notrash|markdown|spam|harness|staged|coediting|core_shape|guard|taxonomy|trash|git_dispatch|install_marker|brand_upgrade|brand_upgrade_identity|storage_engine|storage_hardening|postmeta_shadow|page_reads|columns|mcp_boot|admin_boot|contributor_editor|admin_home|admin_home_fallback|admin_screens|users_admin|theme_styles|security_hardening|ultra_perf) "$PHP" -d zend.assertions=1 -d memory_limit=512M "${s}_test.php" || status=1 ;;
     admin_hosted)
       "$PHP" -d zend.assertions=1 -d memory_limit=512M admin_hosted_test.php || status=1
       "$PHP" -d zend.assertions=1 -d memory_limit=512M admin_hosted_test.php embedded || status=1 ;;

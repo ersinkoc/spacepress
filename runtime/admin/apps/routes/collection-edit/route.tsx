@@ -1,17 +1,21 @@
-import { allowed, bootstrap, collectionSpec, native, nativeEditor, read } from '@spacepress-admin/schema';
+import { allowed, getAdminClient } from '@spacepress-admin/schema';
 export const route = {
 	canvas: async ({
-		params,
+		params, search,
 	}: {
+		search?: { review?: string };
 		params: { collection: string; slug: string };
 	}) => {
-		const c = await collectionSpec(params.collection),
-			transport = native(params.collection);
-		if (!transport || !c.content || !allowed(c.access.update, bootstrap().role))
+		if (search?.review === 'proposal') return undefined;
+		const client = getAdminClient();
+		const transport = client.nativeConfig(params.collection);
+		if (!transport) return undefined;
+		const c = await client.collectionSpec(params.collection);
+		if (!c.content || (!allowed(c.access.update, client.role) && client.contributorId(c) === undefined))
 			return undefined;
 		try {
-			const { row, editable } = await read(c, params.slug);
-			if (!nativeEditor(c, row, editable)) return undefined;
+			const { row, editable } = await client.read(c, params.slug);
+			if (!client.usesNativeEditor(c, row, editable)) return undefined;
 		} catch {
 			// The document screen presents transport/permission failures in its
 			// normal loading/error state rather than breaking the whole router.

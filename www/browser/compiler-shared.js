@@ -39,6 +39,7 @@ function startCompiler() {
       if (data.ready) return resolve({ compile });
       if (data.id === undefined) return stop(new Error(data.error));
       const job = pending.get(data.id);
+      if (!job) return;
       pending.delete(data.id);
       if (data.error) job.reject(new Error(data.error));
       else job.resolve(data.result);
@@ -47,7 +48,7 @@ function startCompiler() {
       event.preventDefault();
       stop(new Error(event.message || "The compiler worker failed to start."));
     };
-    worker.onmessageerror = () => stop(new Error("Could not read the compiler response."));
+    worker.addEventListener("messageerror", () => stop(new Error("Could not read the compiler response.")));
   });
 }
 

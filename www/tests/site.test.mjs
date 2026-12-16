@@ -644,6 +644,17 @@ test("Playground offers a reload if the editor bundle is no longer available", a
   assert.equal(await page.getByLabel("Example", { exact: true }).inputValue(), "tasks");
 });
 
+test("Playground retries the initial example after a temporary catalog failure", async (t) => {
+  const page = await open(t, "/docs/");
+  await page.route("**/play-data-tasks-*.js", route => route.fulfill({ status: 404 }));
+  await page.route("**/play-data-v2.json", route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto(base + "/play/?example=tasks");
+  const play = page.locator("sp-play");
+  await play.getByRole("button", { name: "Retry example" }).click();
+  await play.locator('.sp-status[data-state="ok"]').waitFor();
+  assert.equal(await play.getByLabel("Example", { exact: true }).inputValue(), "tasks");
+});
+
 test("Playground keeps the active app after an example fails and can retry the catalog", { timeout: 60000 }, async (t) => {
   const page = await open(t, "/play/?example=tasks");
   const play = page.locator("sp-play[data-ready]");
@@ -790,6 +801,27 @@ test("Playground retries a failed compiler download and runs the edited app", { 
   assert.equal(app.pluginData.files.sp.app["schema.php"], schema);
 });
 
+test("Playground reconnects after an unreadable compiler Worker response", async (t) => {
+  const page = await open(t, "/docs/");
+  await page.addInitScript(() => {
+    window.Worker = class extends window.Worker {
+      constructor(url, options) {
+        super(url, options);
+        if (options?.name !== "SpacePress compiler" || window.blockedWorker) return;
+        this.postMessage = () => { window.blockedWorker = this; };
+      }
+    };
+  });
+  await page.goto(base + "/play/?example=tasks");
+  const play = page.locator("sp-play");
+  await page.waitForFunction(() => window.blockedWorker !== undefined);
+  await page.evaluate(() => window.blockedWorker.dispatchEvent(new MessageEvent("messageerror")));
+  await play.getByText(/Could not read the compiler response/).waitFor();
+  await play.getByRole("button", { name: "Reset", exact: true }).click();
+  await play.locator('.sp-status[data-state="ok"]').waitFor();
+  assert.equal(await play.getByRole("button", { name: "Run in WordPress" }).isEnabled(), true);
+});
+
 test("reset ignores a worker result that arrives after the edited source is gone", async (t) => {
   const page = await tasks(t);
   const play = page.locator("sp-play");
@@ -815,6 +847,27 @@ test("reset ignores a worker result that arrives after the edited source is gone
   await play.locator('.sp-status[data-state="ok"]').waitFor();
   assert.equal(await play.evaluate(el => el.outputs["sp/app/schema.php"]), original);
   assert.equal(await run.isEnabled(), true);
+});
+
+test("Playground ignores stale share responses after edits and example changes", async (t) => {
+  const page = await tasks(t);
+  const play = page.locator("sp-play");
+  await page.keyboard.insertText("\n  priority: f.integer().default(0),");
+  const shareThen = async (change) => {
+    const share = Promise.withResolvers();
+    await page.route("**/wp-json/spacepress/v1/actions/share", route => share.resolve(route), { times: 1 });
+    const result = play.evaluate(element => element.shareEdit());
+    const pending = await share.promise;
+    await change();
+    await pending.fulfill({ json: { data: { key: "0123456789" } } });
+    await result;
+    assert.equal(new URL(page.url()).searchParams.has("s"), false);
+    assert.equal(await play.locator(".sp-shared").isHidden(), true);
+  };
+  await shareThen(() => page.keyboard.insertText("\n  memo: f.text(),"));
+  await shareThen(() => play.getByLabel("Example", { exact: true }).selectOption("todo"));
+  await play.locator('.sp-status[data-state="ok"]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("example"), "todo");
 });
 
 test("playground generates a migration and reopens a shared edit", async (t) => {

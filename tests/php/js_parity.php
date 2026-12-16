@@ -29,6 +29,17 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const r = /a/y; r.lastIndex = 1; const a = "baa".replace(r, "X"); const b = r.lastIndex; const g = /a/gy; g.lastIndex = 4; return [a, b, "aaba".replaceAll(g, "X"), g.lastIndex]; })()',
+		function () use ( $re ) {
+			$r            = $re( 'a', 'y' );
+			$r->lastIndex = 1;
+			$a            = Js::replace( 'baa', $r, 'X' );
+			$g            = $re( 'a', 'gy' );
+			$g->lastIndex = 4;
+			return array( $a, $r->lastIndex, Js::replaceAll( 'aaba', $g, 'X' ), $g->lastIndex );
+		},
+	),
+	array(
 		'["😀x".includes("x", 1), "😀x".startsWith("x", 1), "a😀".endsWith("a", 2), "a😀".endsWith("", 2)]',
 		fn () => array_map( static fn ( $args ) => Js::dynamicCallMethod( $args[0], $args[1], new JsArray( array( $args[2], $args[3] ) ) ), array( array( '😀x', 'includes', 'x', 1 ), array( '😀x', 'startsWith', 'x', 1 ), array( 'a😀', 'endsWith', 'a', 2 ), array( 'a😀', 'endsWith', '', 2 ) ) ),
 	),

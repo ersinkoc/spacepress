@@ -1233,8 +1233,6 @@ final class Js {
 
 	public static function replace( string $s, string|RegExp $pattern, string|\Closure $replacement ): string {
 		if ( $pattern instanceof RegExp ) {
-			if ( $pattern->sticky ) {
-				throw new JsError( 'Sticky replacement is not supported', 'TypeError' ); }
 			if ( $pattern->global ) {
 				$pattern->lastIndex = 0; } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			$matches = $pattern->global ? $pattern->matchAll( $s ) : array_filter( array( $pattern->execMatch( $s ) ) );

@@ -14,64 +14,72 @@ final class JsTransformStream {
 	public JsWritableStream $writable;
 
 	public function __construct( mixed $transformer = JsUndefined::Value ) {
-		$transformer = JsUndefined::Value === $transformer ? new JsObject() : $transformer;
-		if ( null === $transformer || ! in_array( Js::typeOf( $transformer ), array( 'object', 'function' ), true ) ) {
-			throw new JsError( 'TransformStream transformer must be an object', 'TypeError' );
+		$start     = null;
+		$transform = null;
+		$flush     = null;
+		if ( JsUndefined::Value !== $transformer ) {
+			if ( ! Js::is_object_value( $transformer ) ) {
+				throw new JsError( 'TransformStream transformer must be an object', 'TypeError' );
+			}
+			$readable_type = Js::dynamicGet( $transformer, 'readableType' );
+			$writable_type = Js::dynamicGet( $transformer, 'writableType' );
+			$start         = Js::dynamicGet( $transformer, 'start' );
+			if ( JsUndefined::Value !== $readable_type || JsUndefined::Value !== $writable_type ) {
+				throw new JsError( 'Invalid TransformStream type', 'RangeError' );
+			}
+			// Read all hooks before validating them. A later getter may throw.
+			$transform = Js::dynamicGet( $transformer, 'transform' );
+			$flush     = Js::dynamicGet( $transformer, 'flush' );
+			$cancel    = Js::dynamicGet( $transformer, 'cancel' );
+			foreach ( array(
+				'transform' => $transform,
+				'flush'     => $flush,
+				'cancel'    => $cancel,
+			) as $name => $hook ) {
+				if ( ! $hook instanceof \Closure && Js::truthy( $hook ) ) {
+					throw new JsError( "TransformStream transformer $name is not a function", 'TypeError' );
+				}
+			}
+			if ( JsUndefined::Value !== $start && ! $start instanceof \Closure ) {
+				throw new JsError( 'TransformStream transformer start is not a function', 'TypeError' );
+			}
 		}
 
-		$method = static function ( string $name ) use ( $transformer ): ?\Closure {
-			$value = Js::dynamicGet( $transformer, $name );
-			if ( 'start' === $name ? JsUndefined::Value === $value : ! Js::truthy( $value ) ) {
-				return null;
-			}
-			if ( ! $value instanceof \Closure ) {
-				throw new JsError( "TransformStream transformer $name is not a function", 'TypeError' );
-			}
-			return $value;
-		};
-		$start     = $method( 'start' );
-		$transform = $method( 'transform' );
-		$flush     = $method( 'flush' );
-
-		$started             = new JsPromise();
-		$readable_controller = null;
-		$this->readable      = new JsReadableStream(
+		// Both sides subscribe before user code can error or terminate the stream.
+		$started        = new JsPromise();
+		$this->readable = new JsReadableStream(
 			new JsObject(
 				array(
-					'start' => static function ( $controller ) use ( &$readable_controller, $started ) {
-						$readable_controller = $controller;
-						return $started; },
+					'start' => static function ( $source ) use ( &$enqueue, $started ) {
+						$enqueue = $source->p['enqueue'];
+						return $started;
+					},
 				)
 			),
 			new JsObject( array( 'highWaterMark' => 0 ) )
 		);
-		$controller          = new JsObject(
+		$controller     = new JsObject(
 			array(
-				'enqueue'   => static function ( mixed $chunk = JsUndefined::Value ) use ( &$readable_controller ) {
-					return Js::dynamicCallMethod( $readable_controller, 'enqueue', new JsArray( array( $chunk ) ) );
+				'enqueue'   => $enqueue,
+				'error'     => function ( mixed $reason = JsUndefined::Value ) {
+					$this->readable->error( $reason );
+					return $this->writable->fail( $reason );
 				},
-				'error'     => static function ( mixed $reason = JsUndefined::Value ) use ( &$readable_controller ) {
-					return Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
-				},
-				'terminate' => static function () use ( &$readable_controller ) {
-					return Js::dynamicCallMethod( $readable_controller, 'close', new JsArray() );
+				'terminate' => function () {
+					$this->readable->finish_transform( true );
+					return $this->writable->fail( new JsError( 'TransformStream terminated', 'TypeError' ) );
 				},
 			)
 		);
-		$started->resolve( null === $start ? JsUndefined::Value : Js::invokeWithReceiver( $start, $transformer, array( $controller ) ) );
-
-		$fail = static function ( mixed $reason ) use ( &$readable_controller ): never {
-			Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
+		$fail           = function ( mixed $reason ): never {
+			$this->readable->error( $reason );
 			throw Js::throwable( $reason );
 		};
-
 		$this->writable = new JsWritableStream(
 			new JsObject(
 				array(
-					'start' => static fn (): JsPromise => $started,
-					'write' => static function ( $chunk ) use ( $transform, $transformer, $controller, $fail ) {
-						if ( null === $transform ) {
-							return Js::dynamicCallMethod( $controller, 'enqueue', new JsArray( array( $chunk ) ) ); }
+					'start' => static fn () => $started,
+					'write' => ! $transform instanceof \Closure ? $enqueue : static function ( $chunk ) use ( $transform, $transformer, $controller, $fail ) {
 						try {
 							$result = Js::invokeWithReceiver( $transform, $transformer, array( $chunk, $controller ) );
 						} catch ( JsError $error ) {
@@ -79,26 +87,22 @@ final class JsTransformStream {
 						}
 						return JsPromise::from( $result )->then( null, $fail );
 					},
-					'close' => static function () use ( $flush, $transformer, $controller, &$readable_controller, $fail ) {
+					'close' => function () use ( $flush, $transformer, $controller, $fail ) {
+						if ( ! $flush instanceof \Closure ) {
+							return $this->readable->finish_transform();
+						}
 						try {
-							$done = null === $flush ? JsUndefined::Value : Js::invokeWithReceiver( $flush, $transformer, array( $controller ) );
+							$done = Js::invokeWithReceiver( $flush, $transformer, array( $controller ) );
 						} catch ( JsError $error ) {
 							$fail( Js::thrownValue( $error ) );
 						}
-						return JsPromise::from( $done )->then(
-							static function () use ( &$readable_controller ) {
-								Js::dynamicCallMethod( $readable_controller, 'close', new JsArray() );
-								return JsUndefined::Value;
-							},
-							$fail
-						);
+						return JsPromise::from( $done )->then( fn () => $this->readable->finish_transform(), $fail );
 					},
-					'abort' => static function ( $reason ) use ( &$readable_controller ) {
-						return Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
-					},
+					'abort' => $this->readable->error( ... ),
 				)
 			)
 		);
+		$started->resolve( $start instanceof \Closure ? Js::invokeWithReceiver( $start, $transformer, array( $controller ) ) : JsUndefined::Value );
 	}
 
 	public function get( string $key ): mixed {

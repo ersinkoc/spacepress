@@ -195,6 +195,14 @@ final class JsReadableStream {
 		return JsUndefined::Value;
 	}
 
+	/** A flush may itself have errored or terminated the readable side. */
+	public function finish_transform( bool $terminate = false ): JsUndefined {
+		if ( ! $terminate && self::ERRORED === $this->state ) {
+			throw Js::throwable( $this->storedError ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		}
+		return self::READABLE === $this->state && ! $this->closeRequested ? $this->request_close() : JsUndefined::Value; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+	}
+
 	private function finish_close(): void {
 		$this->state = self::CLOSED;
 		foreach ( $this->reads as $read ) {

@@ -84,7 +84,7 @@ final class JsWritableStream {
 		}
 	}
 
-	private function fail( mixed $reason ): JsUndefined {
+	public function fail( mixed $reason ): JsUndefined {
 		if ( self::WRITABLE === $this->state ) {
 			$this->storedError = $reason; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			$this->state       = self::ERRORING;
@@ -119,13 +119,9 @@ final class JsWritableStream {
 		return $this->chain(
 			function () use ( $chunk ) {
 				$write = $this->sink_method( 'write' );
-				if ( null === $write ) {
-					return JsUndefined::Value;
-				}
-				$result = $this->call_sink( $write, array( $chunk, $this->controller ) );
-				return JsPromise::from( $result )->then( static fn () => JsUndefined::Value );
+				return null === $write ? JsUndefined::Value : $this->call_sink( $write, array( $chunk, $this->controller ) );
 			}
-		);
+		)->then( static fn () => JsUndefined::Value );
 	}
 
 	public function close(): JsPromise {

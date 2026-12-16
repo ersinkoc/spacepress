@@ -1008,6 +1008,18 @@ $cases = array(
 		},
 	),
 	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["Jan 0 2000", "0 January 49 GMT", "Wed, 00 Dec 99 23:59:59", "Jan 1 0", "1 Jan 0"].map(Date.parse); } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map( Js::dateParse( ... ), array( 'Jan 0 2000', '0 January 49 GMT', 'Wed, 00 Dec 99 23:59:59', 'Jan 1 0', '1 Jan 0' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),

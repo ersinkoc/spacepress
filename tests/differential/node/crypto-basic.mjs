@@ -82,6 +82,7 @@ export function cryptoErrors() {
     () => randomInt(4, 4),
     () => randomBytes(-1),
     () => randomUUID({ disableEntropyCache: "no" }),
+		() => pbkdf2Sync("password", "salt", 1, 0, "sha256"),
   ];
   for (const run of checks) {
     try { run(); } catch (error) { out.push([error.name, error.code]); }

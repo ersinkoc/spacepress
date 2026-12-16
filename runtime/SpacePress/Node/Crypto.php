@@ -226,7 +226,10 @@ final class Crypto {
 		if ( strlen( $salt ) > 1024 ) {
 			throw self::out_of_range( 'salt', 'at most 1024 bytes' );
 		}
-		return Buffer::wrap( 0 === $length ? '' : hash_pbkdf2( $name, $password, $salt, $iterations, $length, true ) );
+		if ( 0 === $length ) {
+			throw new JsError( 'Deriving bits failed', 'Error' );
+		}
+		return Buffer::wrap( hash_pbkdf2( $name, $password, $salt, $iterations, $length, true ) );
 	}
 
 	public static function hkdf( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsArrayBuffer {

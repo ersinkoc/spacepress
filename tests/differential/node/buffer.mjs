@@ -122,6 +122,8 @@ export function bufferInts() {
 export function bufferMethods() {
   const w = Buffer.alloc(6);
   const writes = [w.write("héllo", 1), [...w], w.write("ff", 0, "hex"), w.write("abc", 4, 1), w.write("x", "latin1")];
+	const falsey = Buffer.alloc(2);
+	const falseyWrites = [falsey.write("a", 0, 1, false), falsey.write("b", 1, 1, 0), falsey.toString()];
   const room = Buffer.alloc(4);
   room.write("€€", 1);
   const small = Buffer.alloc(3);
@@ -129,7 +131,7 @@ export function bufferMethods() {
   const b = Buffer.from("abcabc");
   const t = Buffer.alloc(6);
   return [
-    writes, [...room], [...small], Buffer.alloc(4).write("abcdef", "hex"), Buffer.alloc(4).write("abcdef", 1, 2, "hex"),
+		writes, falseyWrites, [...room], [...small], Buffer.alloc(4).write("abcdef", "hex"), Buffer.alloc(4).write("abcdef", 1, 2, "hex"),
     caught(() => Buffer.alloc(4).write("a", 10)), Buffer.alloc(4).write("a", 4), caught(() => Buffer.alloc(4).write(1)),
     [b.indexOf("c"), b.indexOf("c", 3), b.indexOf(Buffer.from("bc")), b.indexOf(98), b.includes("ca"), b.indexOf("62", 0, "hex")],
     [b.lastIndexOf("b"), b.indexOf("", 9), b.lastIndexOf("c", -1), b.lastIndexOf("b", 3), b.indexOf("b", -2), b.indexOf(354), b.lastIndexOf(""), b.indexOf("c", "latin1"), b.indexOf("zz"), b.includes(new Uint8Array([99, 97]))],

@@ -2,7 +2,6 @@
 declare(strict_types=1);
 namespace SpacePress\Node;
 
-use SpacePress\Js;
 use SpacePress\JsError;
 use SpacePress\JsUndefined;
 
@@ -12,7 +11,8 @@ final class StringDecoder implements Dispatch {
 	private readonly string $encoding;
 
 	public function __construct( mixed $encoding = JsUndefined::Value ) {
-		$this->encoding = Buffer::knownEncoding( Js::truthy( $encoding ) ? $encoding : JsUndefined::Value );
+		$default        = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding;
+		$this->encoding = Buffer::knownEncoding( $default ? JsUndefined::Value : $encoding );
 	}
 
 	public static function exports(): array {

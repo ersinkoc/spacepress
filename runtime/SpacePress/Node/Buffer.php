@@ -500,7 +500,8 @@ final class Buffer {
 				$length = min( self::offset( $length, 'length', 0, $size ), $room );
 			}
 		}
-		$known = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding ? 'utf8' : self::knownEncoding( $encoding );
+		$default = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding || false === $encoding || 0 === $encoding;
+		$known   = $default ? 'utf8' : self::knownEncoding( $encoding );
 		$bytes = self::decode( $text, $known );
 		$n     = min( $length, strlen( $bytes ) );
 		if ( 'utf8' === $known ) {

@@ -52,13 +52,31 @@ final class Crypto {
 			'timingSafeEqual' => self::timing_safe_equal( ... ),
 			'pbkdf2Sync'      => self::pbkdf2( ... ),
 			'pbkdf2'          => static function ( mixed $password = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $iterations = JsUndefined::Value, mixed $length = JsUndefined::Value, mixed $digest = JsUndefined::Value, mixed $callback = JsUndefined::Value ): JsUndefined {
+				self::validate_pbkdf2_inputs( $password, $salt, $iterations, $length );
 				self::require_callback( $callback );
-				return self::callback( $callback, self::pbkdf2( $password, $salt, $iterations, $length, $digest ) );
+				try {
+					$value = self::pbkdf2( $password, $salt, $iterations, $length, $digest );
+				} catch ( JsError $error ) {
+					if ( 0 === (int) $length && 'Error' === $error->jsName && 'Deriving bits failed' === $error->getMessage() ) {
+						return self::callback_error( $callback, $error );
+					}
+					throw $error;
+				}
+				return self::callback( $callback, $value );
 			},
 			'hkdfSync'        => self::hkdf( ... ),
 			'hkdf'            => static function ( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value, mixed $callback = JsUndefined::Value ): JsUndefined {
+				self::validate_hkdf_inputs( $key, $salt, $info, $length );
 				self::require_callback( $callback );
-				return self::callback( $callback, self::hkdf( $digest, $key, $salt, $info, $length ) );
+				try {
+					$value = self::hkdf( $digest, $key, $salt, $info, $length );
+				} catch ( JsError $error ) {
+					if ( 0 === (int) $length && 'Error' === $error->jsName && 'Deriving bits failed' === $error->getMessage() ) {
+						return self::callback_error( $callback, $error );
+					}
+					throw $error;
+				}
+				return self::callback( $callback, $value );
 			},
 			'getHashes'       => static fn (): JsArray => new JsArray( array_keys( self::HASHES ) ),
 			'constants'       => new JsObject(
@@ -145,13 +163,13 @@ final class Crypto {
 			$max      = $min;
 			$min      = 0;
 		}
+		if ( JsUndefined::Value !== $callback ) {
+			self::require_callback( $callback );
+		}
 		$min = self::integer( $min, 'min', -self::MAX_SAFE_INTEGER, self::MAX_SAFE_INTEGER );
 		$max = self::integer( $max, 'max', -self::MAX_SAFE_INTEGER, self::MAX_SAFE_INTEGER );
 		if ( $max <= $min || $max - $min > 281474976710655 ) {
 			throw self::out_of_range( 'max', 'greater than min by at most 2^48 - 1' );
-		}
-		if ( JsUndefined::Value !== $callback ) {
-			self::require_callback( $callback );
 		}
 		$value = random_int( $min, $max - 1 );
 		return JsUndefined::Value === $callback ? $value : self::callback( $callback, $value );
@@ -160,6 +178,12 @@ final class Crypto {
 	public static function random_uuid( mixed $options = JsUndefined::Value ): string {
 		if ( JsUndefined::Value !== $options && ! $options instanceof JsObject ) {
 			throw self::argument_type( 'options', 'object' );
+		}
+		if ( $options instanceof JsObject ) {
+			$cache = Js::dynamicGet( $options, 'disableEntropyCache' );
+			if ( JsUndefined::Value !== $cache && ! is_bool( $cache ) ) {
+				throw self::argument_type( 'options.disableEntropyCache', 'boolean' );
+			}
 		}
 		return Limits::randomUUID();
 	}
@@ -220,7 +244,17 @@ final class Crypto {
 		if ( strlen( $salt ) > 1024 ) {
 			throw self::out_of_range( 'salt', 'at most 1024 bytes' );
 		}
-		return Buffer::wrap( 0 === $length ? '' : hash_pbkdf2( $name, $password, $salt, $iterations, $length, true ) );
+		if ( 0 === $length ) {
+			throw new JsError( 'Deriving bits failed', 'Error' );
+		}
+		return Buffer::wrap( hash_pbkdf2( $name, $password, $salt, $iterations, $length, true ) );
+	}
+
+	private static function validate_pbkdf2_inputs( mixed $password, mixed $salt, mixed $iterations, mixed $length ): void {
+		Buffer::bytes( $password, 'password' );
+		Buffer::bytes( $salt, 'salt' );
+		self::integer( $iterations, 'iterations', 1, 2147483647 );
+		self::integer( $length, 'keylen', 0, 2147483647 );
 	}
 
 	public static function hkdf( mixed $digest = JsUndefined::Value, mixed $key = JsUndefined::Value, mixed $salt = JsUndefined::Value, mixed $info = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsArrayBuffer {
@@ -232,8 +266,11 @@ final class Crypto {
 		if ( strlen( $info ) > 1024 ) {
 			throw self::out_of_range( 'info', 'at most 1024 bytes' );
 		}
+		if ( 0 === $length ) {
+			throw new JsError( 'Deriving bits failed', 'Error' );
+		}
 		// PHP rejects empty IKM. Compute its empty-message extraction step explicitly.
-		if ( '' === $key && $length > 0 ) {
+		if ( '' === $key ) {
 			$prk   = hash_hmac( $name, '', $salt, true );
 			$out   = '';
 			$block = '';
@@ -243,7 +280,16 @@ final class Crypto {
 			}
 			return new JsArrayBuffer( substr( $out, 0, $length ) );
 		}
-		return new JsArrayBuffer( 0 === $length ? '' : hash_hkdf( $name, $key, $length, $info, $salt ) );
+		return new JsArrayBuffer( hash_hkdf( $name, $key, $length, $info, $salt ) );
+	}
+
+	private static function validate_hkdf_inputs( mixed $key, mixed $salt, mixed $info, mixed $length ): void {
+		if ( ! $key instanceof KeyObject ) {
+			Buffer::bytes( $key, 'ikm' );
+		}
+		Buffer::bytes( $salt, 'salt' );
+		Buffer::bytes( $info, 'info' );
+		self::integer( $length, 'length', 0, self::MAX_SAFE_INTEGER );
 	}
 
 	private static function integer( mixed $value, string $name, int $min, int $max ): int {
@@ -272,6 +318,11 @@ final class Crypto {
 
 	private static function callback( \Closure $callback, mixed $value ): JsUndefined {
 		JsJobs::enqueue( static fn () => Js::dynamicCall( $callback, new JsArray( array( null, $value ) ) ) );
+		return JsUndefined::Value;
+	}
+
+	private static function callback_error( \Closure $callback, JsError $error ): JsUndefined {
+		JsJobs::enqueue( static fn () => Js::dynamicCall( $callback, new JsArray( array( Js::thrownValue( $error ) ) ) ) );
 		return JsUndefined::Value;
 	}
 }

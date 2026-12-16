@@ -5,6 +5,7 @@ namespace SpacePress\Node;
 use SpacePress\Js;
 use SpacePress\JsArray;
 use SpacePress\JsArrayBuffer;
+use SpacePress\JsArguments;
 use SpacePress\JsBigInt;
 use SpacePress\JsClass;
 use SpacePress\JsConstructor;
@@ -45,6 +46,7 @@ final class Util {
 					'isMap'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
 					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
 					'isNativeError'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsError,
+					'isArgumentsObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,
 					'isKeyObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
 					'isCryptoKey'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
 				)

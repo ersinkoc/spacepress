@@ -225,6 +225,13 @@ export function utilTypesIsNativeError() {
   ];
 }
 
+export function utilTypesIsArgumentsObject() {
+  return [
+    types.isArgumentsObject(arguments), types.isArgumentsObject([1]),
+    types.isArgumentsObject({ 0: 1, length: 1 }),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

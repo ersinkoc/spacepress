@@ -9,6 +9,7 @@ use SpacePress\JsError;
 use SpacePress\JsObject;
 use SpacePress\JsSymbol;
 use SpacePress\JsText;
+use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
 
 /** The legacy Node querystring module uses a null-prototype object and keeps repeated keys. */
@@ -17,12 +18,13 @@ final class QueryString {
 		$parse     = self::parse( ... );
 		$stringify = self::stringify( ... );
 		return array(
-			'parse'     => $parse,
-			'decode'    => $parse,
-			'stringify' => $stringify,
-			'encode'    => $stringify,
-			'escape'    => self::escape( ... ),
-			'unescape'  => self::unescape( ... ),
+			'parse'          => $parse,
+			'decode'         => $parse,
+			'stringify'      => $stringify,
+			'encode'         => $stringify,
+			'escape'         => self::escape( ... ),
+			'unescape'       => self::unescape( ... ),
+			'unescapeBuffer' => self::unescape_buffer( ... ),
 		);
 	}
 
@@ -266,5 +268,29 @@ final class QueryString {
 			$text
 		);
 		return JsText::decode( $bytes, false, true );
+	}
+
+	private static function unescape_buffer( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): JsTypedArray {
+		$units = array_values( unpack( 'v*', mb_convert_encoding( Js::str( $value ), 'UTF-16LE', 'UTF-8' ) ) ?: array() );
+		$out   = '';
+		$count = count( $units );
+		for ( $index = 0; $index < $count; ++$index ) {
+			$unit = $units[ $index ];
+			if ( 0x2B === $unit && Js::truthy( $decode_spaces ) ) {
+				$out .= ' ';
+				continue;
+			}
+			if ( 0x25 === $unit && $index + 2 < $count ) {
+				$high_unit = $units[ $index + 1 ];
+				$low_unit  = $units[ $index + 2 ];
+				if ( $high_unit <= 0x7F && $low_unit <= 0x7F && ctype_xdigit( chr( $high_unit ) ) && ctype_xdigit( chr( $low_unit ) ) ) {
+					$out   .= chr( hexdec( chr( $high_unit ) ) * 16 + hexdec( chr( $low_unit ) ) );
+					$index += 2;
+					continue;
+				}
+			}
+			$out .= chr( $unit & 0xFF );
+		}
+		return Buffer::wrap( $out );
 	}
 }

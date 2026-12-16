@@ -1,5 +1,5 @@
 import path, { posix, sep, delimiter } from "node:path";
-import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
+import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
 import EventEmitter, { EventEmitter as NamedEmitter, once } from "node:events";
@@ -119,7 +119,10 @@ export function nodeQueryStringCustomEncode() {
 }
 
 export function nodeQueryStringUnescapeFallback() {
-  return ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true));
+  return [
+    [unescapeBuffer("a+%FF", true).toString("hex"), unescapeBuffer("a+%FF", false).toString("hex")],
+    ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true)),
+  ];
 }
 
 export function nodeQueryString() {

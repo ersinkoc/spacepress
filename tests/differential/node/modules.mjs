@@ -203,5 +203,18 @@ export async function nodeEventsAsync() {
   try { await failed; } catch (error) { message = error.message; }
   const pendingError = once(emitter, "error");
   emitter.emit("error", "caught");
-  return [resolved, message, await pendingError, emitter.eventNames()];
+  const failedSetup = new EventEmitter();
+  failedSetup.on("newListener", name => {
+    if (name === "error") throw new Error("registration");
+  });
+  let registration;
+  let mode = "synchronous";
+  try {
+    const rejectedRegistration = once(failedSetup, "data");
+    mode = "promise";
+    await rejectedRegistration;
+  } catch (error) {
+    registration = [mode, error.message, failedSetup.listenerCount("data")];
+  }
+  return [resolved, message, await pendingError, emitter.eventNames(), registration];
 }

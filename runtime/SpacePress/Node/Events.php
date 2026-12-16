@@ -265,27 +265,28 @@ final class Events {
 	}
 
 	private static function once( mixed $receiver = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsPromise {
-		$promise = new JsPromise();
-		if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
-			$promise->reject( JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' ) );
-			return $promise;
-		}
-		$name     = self::key( $name );
-		$listener = null;
-		$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, &$listener ): void {
-			self::remove( $receiver, $name, $listener );
-			$promise->reject( $error );
-		};
-		$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $on_error ): void {
-			if ( 'error' !== $name ) {
-				self::remove( $receiver, 'error', $on_error );
+		return JsPromise::construct(
+			static function ( \Closure $resolve, \Closure $reject ) use ( $receiver, $name ): void {
+				if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
+					throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				$name     = self::key( $name );
+				$listener = null;
+				$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $reject, &$listener ): void {
+					self::remove( $receiver, $name, $listener );
+					$reject( $error );
+				};
+				$listener = static function ( mixed ...$args ) use ( $receiver, $name, $resolve, $on_error ): void {
+					if ( 'error' !== $name ) {
+						self::remove( $receiver, 'error', $on_error );
+					}
+					$resolve( new JsArray( $args ) );
+				};
+				self::add( $receiver, $name, $listener, true, false );
+				if ( 'error' !== $name ) {
+					self::add( $receiver, 'error', $on_error, true, false );
+				}
 			}
-			$promise->resolve( new JsArray( $args ) );
-		};
-		self::add( $receiver, $name, $listener, true, false );
-		if ( 'error' !== $name ) {
-			self::add( $receiver, 'error', $on_error, true, false );
-		}
-		return $promise;
+		);
 	}
 }

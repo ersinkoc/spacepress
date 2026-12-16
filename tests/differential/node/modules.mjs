@@ -195,12 +195,23 @@ export function utilFormatCssModifier() {
 
 class UtilityComparisonError extends Error {}
 
+class ObservedError extends Error {
+  reads = [];
+  get message() { this.reads.push("message"); return ""; }
+  get name() { this.reads.push("name"); return "Error"; }
+  get cause() { this.reads.push("cause"); return undefined; }
+  get errors() { this.reads.push("errors"); return []; }
+}
+
 export function utilDeepEqualErrorFields() {
+  const observed = new ObservedError();
+  const explicit = new ObservedError(undefined, { cause: undefined });
   const withCause = new UtilityComparisonError("message", { cause: { code: 1 } });
   const matching = new UtilityComparisonError("message", { cause: { code: 1 } });
   withCause.stack = "one";
   matching.stack = "two";
   return [
+    isDeepStrictEqual(observed, explicit), observed.reads, explicit.reads,
     isDeepStrictEqual(new UtilityComparisonError("first"), new UtilityComparisonError("second")),
     isDeepStrictEqual(new UtilityComparisonError(), new UtilityComparisonError("")),
     isDeepStrictEqual(new UtilityComparisonError("message"), new UtilityComparisonError("message", { cause: undefined })),
@@ -239,6 +250,15 @@ export function utilInspectArrayBufferContents() {
     inspect(bytes),
     inspect(new ArrayBuffer(0)),
     inspect({ bytes }, { depth: 0 }),
+    inspect(new ArrayBuffer(7)),
     inspect(new ArrayBuffer(101)),
+    inspect(bytes, { maxArrayLength: 2 }),
+    caught(() => inspect(bytes, { maxArrayLength: -1 })),
+    inspect({ bytes }, { maxArrayLength: 0 }),
+    inspect(Buffer.from([4, 5, 6, 7]).subarray(1, 3)),
+    inspect([1, 2, 3], { maxArrayLength: 1 }),
+    inspect(new Uint8Array([0, 1]), { maxArrayLength: 0 }),
+    inspect(new Map([[1, 2], [3, 4]]), { maxArrayLength: 1 }),
+    inspect(new Set([1, 2, 3]), { maxArrayLength: 1 }),
   ];
 }

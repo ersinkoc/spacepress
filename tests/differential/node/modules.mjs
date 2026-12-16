@@ -175,6 +175,8 @@ export function nodeEventRegistrationName() {
   const names = [];
   emitter.on("newListener", name => names.push([typeof name, name]));
   emitter.on(3, () => {});
+  once(emitter, 3);
+  emitter.emit(3);
   emitter.on("label", () => {});
   return [names, emitter.eventNames(), emitter.listenerCount("3")];
 }

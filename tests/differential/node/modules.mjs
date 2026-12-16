@@ -56,6 +56,10 @@ export function nodeQueryStringCustomEncode() {
   return [result, calls];
 }
 
+export function nodeQueryStringUnescapeFallback() {
+  return ["+%zz", "a+%FF", "%2B+%zz", "+%20"].map(value => unescape(value, true));
+}
+
 export function nodeQueryString() {
   const parsed = parse("x=a+x&x=b%20c&__proto__=key&constructor=plain&x[]=%E0%A4%A");
   return [

@@ -194,7 +194,12 @@ final class QueryString {
 		);
 	}
 
-	private static function unescape( mixed $value = JsUndefined::Value ): string {
-		return JsText::decode( rawurldecode( Js::str( $value ) ), false, true );
+	private static function unescape( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): string {
+		$text  = Js::str( $value );
+		$bytes = rawurldecode( $text );
+		if ( Js::truthy( $decode_spaces ) && str_contains( $text, '+' )
+			&& ( ! mb_check_encoding( $bytes, 'UTF-8' ) || preg_match( '/%(?![0-9a-f]{2})/i', $text ) ) ) {
+			$bytes = rawurldecode( str_replace( '+', ' ', $text ) ); }
+		return JsText::decode( $bytes, false, true );
 	}
 }

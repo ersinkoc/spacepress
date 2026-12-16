@@ -253,6 +253,8 @@ export function utilInspectArrayBufferContents() {
     inspect(new ArrayBuffer(7)),
     inspect(new ArrayBuffer(101)),
     inspect(bytes, { maxArrayLength: 2 }),
+    inspect([1, 2, 3], { maxArrayLength: 1e19 }),
+    inspect(bytes, { maxArrayLength: 1e19 }),
     caught(() => inspect(bytes, { maxArrayLength: -1 })),
     inspect({ bytes }, { maxArrayLength: 0 }),
     inspect(Buffer.from([4, 5, 6, 7]).subarray(1, 3)),

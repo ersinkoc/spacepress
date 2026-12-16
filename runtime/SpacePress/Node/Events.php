@@ -240,7 +240,8 @@ final class Events {
 			if ( Js::isError( $reason ) ) {
 				throw Js::throwable( $reason );
 			}
-			throw JsError::node( 'Unhandled error. (' . Util::inspect( $reason ) . ')', 'Error', 'ERR_UNHANDLED_ERROR' );
+			// The message can reach HTTP responses and stored job failures.
+			throw JsError::node( 'Unhandled error.', 'Error', 'ERR_UNHANDLED_ERROR' );
 		}
 		foreach ( $list as $entry ) {
 			if ( $entry['once'] ) {

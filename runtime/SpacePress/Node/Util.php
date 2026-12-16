@@ -142,7 +142,8 @@ final class Util {
 		$hidden = $options instanceof JsObject && Js::truthy( Js::dynamicGet( $options, 'showHidden' ) );
 		$limit  = $options instanceof JsObject && array_key_exists( 'maxArrayLength', $options->p ) ? $options->p['maxArrayLength'] : 100;
 		if ( ! is_int( $limit ) ) {
-			$limit = null === $limit || INF === $limit ? PHP_INT_MAX : (int) Js::toNumber( $limit );
+			$limit = null === $limit ? PHP_INT_MAX : Js::toInteger( Js::toNumber( $limit ) );
+			$limit = (int) max( -PHP_INT_MAX, min( PHP_INT_MAX, $limit ) );
 		}
 		$references = array();
 		$deepest    = 0;

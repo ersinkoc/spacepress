@@ -223,7 +223,7 @@ export function bufferFromCustomValueOf() {
   changing[0] = { valueOf() { changing[1] = 9; return 7; } };
   const array = [0, 2];
   array[0] = { valueOf() { array[1] = 9; array.push(4); return 7; } };
-  const large = new Array(4096).fill(2);
+  const large = [...Buffer.alloc(4096, 2)];
   large[0] = { valueOf() { large[1] = 9; return 7; } };
   const custom = [3, 4];
   custom.valueOf = () => [5, 7];

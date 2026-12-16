@@ -75,6 +75,15 @@ final class JsDate {
 			$s       = $compact[1] . '-01-01' . $compact[2];
 			$trimmed = $s;
 		}
+		// Invalid ISO-shaped low years fall through to V8's legacy month/day/year grammar.
+		if ( preg_match( '/^00(0[1-9]|1[0-2])-(\d{2})-(\d{2})$/D', $trimmed, $low_year ) ) {
+			$iso_month = (int) $low_year[2];
+			$iso_day   = (int) $low_year[3];
+			if ( $iso_month < 1 || $iso_month > 12 || $iso_day < 1 || $iso_day > 31 ) {
+				$s       = (int) $low_year[1] . '/' . $iso_month . '/' . $iso_day;
+				$trimmed = $s;
+			}
+		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
 			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
 		if ( preg_match( $re, $s, $m ) === 1 ) {

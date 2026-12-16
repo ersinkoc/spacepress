@@ -96,13 +96,13 @@ interface Store {
 
 	public function globalWrite( string $name, array $values ): void; // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 
-	/** @return list<array{id: int, version?: int, op?: string, at: string, userId: ?int, schemaMigration?: ?string, changed?: ?list<string>, row: array}> newest first */
+	/** @return list<array{id: int, version?: int, op?: string, at: string, userId: ?int, schemaMigration?: ?string, changed?: ?list<string>, staged?: bool, row: array}> newest first */
 	public function revisions( string $collection, int|string $pk ): array;
 
 	/** @param array{op?: string, schemaMigration?: ?string, changed?: ?list<string>, allocatedKey?: bool} $meta */
 	public function revisionWrite( string $collection, int|string $pk, array $encodedRow, ?int $userId, array $meta = array() ): void; // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method name. Preserve the existing PHP variable name.
 
-	/** @return ?array{id: int, version?: int, op?: string, at: string, userId: ?int, schemaMigration?: ?string, changed?: ?list<string>, row: array} */
+	/** @return ?array{id: int, version?: int, op?: string, at: string, userId: ?int, schemaMigration?: ?string, changed?: ?list<string>, staged?: bool, row: array} */
 	public function revision( string $collection, int|string $pk, int $revisionId, bool $byVersion = false ): ?array; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP variable name.
 
 	/**

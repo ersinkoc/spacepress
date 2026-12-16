@@ -101,7 +101,9 @@ The public page still shows the original title. Editors share one staged version
 npx spacepress staged promote notes 42 --rev=REVISION
 ```
 
-To schedule promotion instead, add `--at=` with a future UTC timestamp. Use `staged promote notes 42 --cancel` to cancel the schedule and keep the staged changes. Promotion updates a record. To switch the deployed application, use your host's deployment controls.
+To schedule promotion instead, add `--at=` with a future UTC timestamp. Changing the staged content cancels its schedule and expires its preview links. The reviewed version stays in the revision history. Compare the new version and schedule it again with its own `_rev`.
+
+Use `staged promote notes 42 --cancel` to cancel the schedule and keep the staged changes. Promotion updates a record. To switch the deployed application, use your host's deployment controls.
 
 ### Inspect a build offline
 

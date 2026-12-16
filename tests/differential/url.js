@@ -56,5 +56,14 @@ export function invalid() {
   for (const attempt of attempts) {
     try { attempt(); errors.push("parsed"); } catch (e) { errors.push(e.name); }
   }
+  function* pair(log) {
+    try { yield { toString() { throw new RangeError("key"); } }; }
+    finally { log.push("inner"); }
+  }
+  function* pairs(log) {
+    try { yield pair(log); }
+    finally { log.push("outer"); throw new TypeError("close"); }
+  }
+  try { new URLSearchParams(pairs(errors)); } catch (e) { errors.push(e.name); }
   return errors;
 }

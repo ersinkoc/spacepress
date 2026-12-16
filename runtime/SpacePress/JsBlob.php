@@ -22,12 +22,15 @@ final class JsBlob {
 			throw new JsError( "Failed to construct 'File': 2 arguments required", 'TypeError' ); }
 		$source  = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 		$options = $a[ $file ? 2 : 1 ] ?? JsUndefined::Value;
-		if ( JsUndefined::Value !== $source && ! is_object( $source ) ) {
+		// Check the sequence before reading options, but start iterating only after coercing endings.
+		$array_source = $source instanceof JsArray;
+		if ( ! $array_source && JsUndefined::Value !== $source
+			&& ( ! is_object( $source ) || ( ! Js::has_native_iterator( $source ) && null === JsIter::wellKnownMethod( $source, 'iterator' ) ) ) ) {
 			throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
 		$type_arg = JsUndefined::Value;
 		$endings  = 'transparent';
-		if ( ! Js::isNullish( $options ) ) {
-			if ( ! in_array( Js::typeOf( $options ), array( 'object', 'function' ), true ) ) {
+		if ( JsUndefined::Value !== $options ) {
+			if ( ! Js::is_object_value( $options ) ) {
 				throw new JsError( 'The provided options are not an object', 'TypeError' ); }
 			// Node reads type first, but coerces it only after consuming the parts.
 			$type_arg    = Js::dynamicGet( $options, 'type' );
@@ -40,8 +43,7 @@ final class JsBlob {
 		$bytes = '';
 		$parts = array();
 		// Read array parts in place: coercing an element can change the next one.
-		$array_source = $source instanceof JsArray;
-		$iter         = $array_source || JsUndefined::Value === $source ? null : JsIter::open( $source );
+		$iter = $array_source || JsUndefined::Value === $source ? null : JsIter::open( $source );
 		try {
 			for ( $i = 0; $array_source ? $i < count( $source->a ) : $iter?->step(); ++$i ) {
 				$part = $array_source ? $source->a[ $i ] : $iter->value;
@@ -69,7 +71,7 @@ final class JsBlob {
 		$type = JsUndefined::Value === $type_arg ? '' : self::normal_type( Js::str( $type_arg ) );
 		if ( ! $file ) {
 			return new self( $bytes, $type, null, 0, $parts ); }
-		$last_modified_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'lastModified' );
+		$last_modified_arg = JsUndefined::Value === $options ? JsUndefined::Value : Js::dynamicGet( $options, 'lastModified' );
 		$last_modified     = JsUndefined::Value === $last_modified_arg ? Js::now() : Js::toNumber( $last_modified_arg );
 		return new self( $bytes, $type, Js::str( $a[1] ), is_nan( (float) $last_modified ) ? 0 : $last_modified, $parts );
 	}

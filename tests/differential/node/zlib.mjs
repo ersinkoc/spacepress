@@ -56,3 +56,13 @@ export function phpOnlyZlibOutputCap() {
   const compressed = zlib.gzipSync("a".repeat(16 * 1024 * 1024 + 1), { level: 9 });
   return errorOf(() => zlib.gunzipSync(compressed));
 }
+
+export function zlibNumericOptionValidation() {
+  return ["level", "memLevel", "windowBits", "strategy", "maxOutputLength"].map((name) => [
+    errorOf(() => zlib.deflateSync("a", { [name]: Infinity })),
+    errorOf(() => zlib.deflateSync("a", { [name]: -Infinity })),
+    errorOf(() => zlib.deflateSync("a", { [name]: null })),
+    zlib.deflateSync("a", { [name]: NaN }).toString("hex"),
+    zlib.deflateSync("a", { [name]: undefined }).toString("hex"),
+  ]);
+}

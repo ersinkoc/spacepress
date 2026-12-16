@@ -71,9 +71,9 @@ final class Zlib {
 	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int} */
 	private static function options( string $mode, mixed $options ): array {
 		$props  = $options instanceof JsObject ? $options->p : array();
-		$window = $props['windowBits'] ?? null;
+		$window = array_key_exists( 'windowBits', $props ) ? $props['windowBits'] : JsUndefined::Value;
 		if ( ( 0 === $window || 0.0 === $window ) && \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
-			$window = null;
+			$window = JsUndefined::Value;
 		}
 		$min_window  = 'gzip' === $mode ? 9 : 8;
 		$window_bits = self::number_option( 'windowBits', $window, $min_window, 15, 15 );
@@ -81,23 +81,24 @@ final class Zlib {
 			// Node lifts an exact 8 to 9 so the zlib window is valid for raw deflation.
 			$window_bits = 9;
 		}
+		$value = static fn ( string $name ): mixed => array_key_exists( $name, $props ) ? $props[ $name ] : JsUndefined::Value;
 		return array(
 			'window'   => $window_bits,
-			'level'    => self::number_option( 'level', $props['level'] ?? null, -1, 9, -1 ),
-			'memory'   => self::number_option( 'memLevel', $props['memLevel'] ?? null, 1, 9, 8 ),
-			'strategy' => self::number_option( 'strategy', $props['strategy'] ?? null, 0, 4, 0 ),
-			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $props['maxOutputLength'] ?? null, 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
+			'level'    => self::number_option( 'level', $value( 'level' ), -1, 9, -1 ),
+			'memory'   => self::number_option( 'memLevel', $value( 'memLevel' ), 1, 9, 8 ),
+			'strategy' => self::number_option( 'strategy', $value( 'strategy' ), 0, 4, 0 ),
+			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $value( 'maxOutputLength' ), 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
 		);
 	}
 
 	private static function number_option( string $name, mixed $value, int $min, int $max, int $fallback ): int {
-		if ( null === $value || JsUndefined::Value === $value ) {
+		if ( JsUndefined::Value === $value ) {
 			return $fallback;
 		}
 		if ( ! \is_int( $value ) && ! \is_float( $value ) ) {
 			throw JsError::node( "The \"options.$name\" property must be of type number", 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		if ( ! \is_finite( $value ) ) {
+		if ( \is_nan( $value ) ) {
 			return $fallback;
 		}
 		if ( $value < $min || $value > $max ) {

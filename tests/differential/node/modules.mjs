@@ -16,6 +16,22 @@ const caught = (run) => {
   }
 };
 
+class FormatInput {
+  constructor(history, withDir) { this.history = history; this.withDir = withDir; }
+  get dir() { this.history.push("dir"); return this.withDir ? "/d" : ""; }
+  get root() { this.history.push("root"); return "/"; }
+  get base() { this.history.push("base"); return "file"; }
+}
+
+export function nodePathFormatAccessors() {
+  const withDirectory = [];
+  const withoutDirectory = [];
+  return [
+    path.format(new FormatInput(withDirectory, true)), withDirectory,
+    path.format(new FormatInput(withoutDirectory, false)), withoutDirectory,
+  ];
+}
+
 export function nodePath() {
   return [
     pathConstants, path === posix, path.posix.join("a", "b"), path["sep"],

@@ -158,10 +158,10 @@ final class Path {
 		if ( ! is_object( $path ) || $path instanceof JsArray || 'object' !== Js::typeOf( $path ) ) {
 			throw JsError::node( 'The "pathObject" argument must be of type object', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		$root      = Js::dynamicGet( $path, 'root' );
 		$directory = Js::dynamicGet( $path, 'dir' );
-		$directory = Js::truthy( $directory ) ? $directory : $root;
-		$base      = Js::dynamicGet( $path, 'base' );
+		if ( ! Js::truthy( $directory ) ) {
+			$directory = Js::dynamicGet( $path, 'root' ); }
+		$base = Js::dynamicGet( $path, 'base' );
 		if ( ! Js::truthy( $base ) ) {
 			$name      = Js::dynamicGet( $path, 'name' );
 			$ext       = Js::dynamicGet( $path, 'ext' );
@@ -174,6 +174,7 @@ final class Path {
 		if ( ! Js::truthy( $directory ) ) {
 			return $base;
 		}
-		return Js::str( $directory ) . ( $directory === $root ? '' : '/' ) . Js::str( $base );
+		$separator = Js::strictEq( $directory, Js::dynamicGet( $path, 'root' ) ) ? '' : '/';
+		return Js::str( $directory ) . $separator . Js::str( $base );
 	}
 }

@@ -210,6 +210,10 @@ export function utilTypesIsDataView() {
   ];
 }
 
+export function utilTypesIsMap() {
+  return [types.isMap(new Map()), types.isMap(new Set()), types.isMap(new WeakMap()), types.isMap({})];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

@@ -227,23 +227,23 @@ final class JsJobs {
 		if ( '' !== $site ) {
 			self::$last_site = $site;
 		}
-		$in_fiber = null !== \Fiber::getCurrent();
-		if ( ! $in_fiber && ( null === self::$queue || self::$queue->isEmpty() ) ) {
-			if ( $value instanceof JsPromise ) {
-				if ( JsPromise::FULFILLED === $value->state ) {
-					return $value->result; }
-			} elseif ( ! is_object( $value ) || ! JsPromise::may_adopt_thenable( $value ) ) {
-				return $value;
-			}
-		}
-		$promise = JsPromise::from( $value );
-		if ( $in_fiber ) {
-			[$rejected, $result] = \Fiber::suspend( $promise );
+		if ( null !== \Fiber::getCurrent() ) {
+			[$rejected, $result] = \Fiber::suspend( JsPromise::from( $value ) );
 			if ( $rejected ) {
 				throw Js::throwable( $result ); }
 			return $result;
 		}
-		return self::settle( $promise, $site );
+		if ( null === self::$queue || self::$queue->isEmpty() ) {
+			if ( ! is_object( $value ) ) {
+				return $value; }
+			if ( $value instanceof JsPromise ) {
+				if ( JsPromise::FULFILLED === $value->state ) {
+					return $value->result; }
+			} elseif ( ! JsPromise::may_adopt_thenable( $value ) ) {
+				return $value;
+			}
+		}
+		return self::settle( JsPromise::from( $value ), $site );
 	}
 
 	/**

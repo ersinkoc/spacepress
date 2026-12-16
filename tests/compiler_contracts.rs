@@ -3092,9 +3092,9 @@ fn unsupported_builtin_overloads_are_located_in_both_phases() {
         "[1].map(n => n, ...[{}])",
         "'a]'.replace(/[a[b]]/, 'X')",
         "'a]'.replace(/[^]]/, 'X')",
-        "'abc'.includes('a', 1)",
-        "'abc'.startsWith('b', 1)",
-        "'abc'.endsWith('b', 2)",
+        "'abc'.includes('a', 1, 3)",
+        "'abc'.startsWith('b', 1, 3)",
+        "'abc'.endsWith('b', 2, 3)",
         "'a'.trim('x')",
         "(42).toString(16)",
         "[1].map(n => n, {})",
@@ -4477,6 +4477,7 @@ fn wordpress_own_abilities_match_the_registered_ones() {
     // Both include `-revisions`, the sync trio, the auth create's `password` and the agent job.
     assert!(
         registered["own/notes-revisions"].is_array()
+            && registered["own/guides-stage-block"][1] == serde_json::json!(["_rev", "block", "id", "path"])
             && registered["own/members-create"][0].to_string().contains("password")
     );
     assert_eq!(compiled, registered);

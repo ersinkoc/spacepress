@@ -14,7 +14,7 @@ Node 22.18+, npm, and TypeScript 5.9
 `target/release/spacepress`, stripped of debug symbols (`[profile.release]` in `Cargo.toml`).
 
 `spacepress dev` uses pinned WordPress Studio CLI 2.5.0 through npm and needs no
-Docker or host PHP. It selects the stable WordPress update offered from the 7.1 floor,
+Docker or host PHP. It selects the stable WordPress update offered from the 7.2 floor,
 then pins that version for the site, with PHP 8.4 and SQLite Database
 Integration 3.1.3. The host PHP requirements above are for the PHP suites.
 The reference WordPress/MariaDB suites and the separate
@@ -66,7 +66,7 @@ tools/php-standards/vendor/bin/phpcbf --standard=tools/php-standards/runtime.xml
 The crate is a library plus the `spacepress` binary. The core (`loader`, `lower`, `eval`, `extract`,
 `compile`, `migrate`, `client`, `schema_php`, tied together by `pipeline`) does no I/O of its own:
 sources come through `loader::Fs` and the previous state is folded from migration operations. The `cli` feature (on by
-default) adds `commands/`, `sync/`, plugin downloads and the embedded runtime.
+default) adds `commands/`, `sync/`, plugin downloads and on-demand runtime asset downloads (`src/runtime_assets.rs`).
 `src/wasm.rs` exports the core to the browser; `www/` builds it with
 `cargo build --lib --no-default-features --profile wasm --target wasm32-unknown-unknown` and
 serves it as the website's playground compiler (see [`www/README.md`](www/README.md)).
@@ -79,10 +79,7 @@ into a project. Every command a skill names must exist: run it before you write 
 checks the layout, that each `spacepress <command>` is in the command table, that each linked page is
 committed, and that the TypeScript in the skills compiles as one project.
 
-The runtime under `runtime/` is embedded into the binary by `build.rs` and
-written out by `spacepress build` into the `spacepress-runtime`, `spacepress-identity` and
-`spacepress-app-<name>` plugins. `spacepress build` decides which files go where; new
-files under `runtime/` are picked up without code changes.
+The PHP runtime under `runtime/` is packaged separately and downloaded on demand into the local runtime cache (or read directly from `runtime/` in a source checkout) when `spacepress build` writes out the `spacepress-runtime`, `spacepress-identity`, `spacepress-admin`, and `spacepress-app-<name>` plugins. See [`LICENSING.md`](LICENSING.md) for the MIT / GPL-2.0-or-later boundary.
 
 ## The commands
 
@@ -96,14 +93,12 @@ the `spacepress-runtime` plugin; `spacepress <command>` forwards to it unchanged
 `spacepress wp <args>` forwards any WP-CLI command. `--site` picks the site: absent,
 the project's dev site; a project directory; an offline deployment workspace;
 or a WP-CLI `@alias`. Credentials come only from `SP_APP_PASSWORD` or
-`SP_TOKEN`. The single command table is `runtime/SpacePress/Cli/commands.json`
-(see `docs/decisions/2026-11-07-one-cli.md`); add a site command with one row
+`SP_TOKEN`. The single command table is `runtime/SpacePress/Cli/commands.json`; add a site command with one row
 there and one PHP handler.
 
 `spacepress add <module> [dir]` writes an optional part of SpacePress into a project as files the author
 owns (`src/commands/add.rs`). A module is one row in `MODULES` there plus its files under
-`src/commands/add/<module>/`, which are embedded in the binary. `db` is the first one. See
-`docs/decisions/2026-11-13-first-add.md` for the rules every module keeps.
+`src/commands/add/<module>/`, which are embedded in the binary. `db` is the first one.
 
 Run `cargo run --locked --bin spacepress -- generate examples/blog` to get the blog's
 types, API references, typed client, OpenAPI document and theme CSS locally.
@@ -139,8 +134,8 @@ spacepress wp user application-password create admin spacepress-local --porcelai
 ## The blog tour
 
 `examples/blog` is the full tour: field access, sync, members, media, jobs,
-webhooks and translations, with a browser page. How to build and run it is in
-[`docs/examples.md`](docs/examples.md).
+webhooks and translations, with a browser page. Run `spacepress dev examples/blog`
+to try it locally.
 
 ## Tests
 
@@ -160,8 +155,7 @@ warnings`, `cargo test --locked`, the PHP suites, `tsc` on the types and
 examples, the client's Node tests, the WordPress suites, the identity
 acceptance suite on two PHP versions, the admin screens' unit tests and a
 rebuild that must match the committed bundle, and a check that the prefixed
-PHP dependencies regenerate byte-for-byte (see
-[`docs/dependencies.md`](docs/dependencies.md)).
+PHP dependencies regenerate byte-for-byte.
 
 ### Kept sources: a PR that changes what the authoring surface accepts
 
@@ -186,10 +180,8 @@ inspect the reported directory and its Studio registration before retrying.
 Compiler diagnostic codes and compatibility claims are linked to executable
 fixtures in `tests/compatibility/registry.json`. Run
 `python3 scripts/compiler-contracts.py` when changing it; the contract suite
-checks generated documentation with `--check` and runs the refusal fixtures.
-See [compiler diagnostics](docs/compiler-diagnostics.md) and the
-[research adoption decisions](docs/research-adoption.md) for the implementation
-boundaries and source provenance.
+checks generated documentation (`www/content/docs/reference/language-support.md`)
+with `--check` and runs the refusal fixtures.
 
 The WordPress lane builds its disposable app from fresh source so stale ignored
 migrations cannot contaminate a fresh database's migration ledger. It stages the
@@ -237,7 +229,9 @@ the server's access boundaries against the real pinned Gutenberg plugin.
 
 ## Releases
 
-The repository publishes four npm packages:
+Install `spacepress` and `create-spacepress` from npm. Download the Astro and Blocks
+tarballs from the [GitHub release](https://github.com/spacefast/spacepress/releases)
+that matches your CLI version.
 
 | Package | Directory | Version | What |
 |---|---|---|---|
@@ -255,21 +249,30 @@ its browser code imports. A change to its source or lockfile is a change to the 
 manifests must agree (`node scripts/release/version.mjs` checks them). The adapters are
 versioned independently.
 
+Stable tags deploy the website after the npm job verifies publication. Prerelease tags
+and manual retries skip deployment. Before running **Deploy www** manually, check that
+`npm view create-spacepress@<version> version` and `npm view spacepress@<version> version`
+both return the exact version shown in the target revision’s Quick Start.
+
 [`.github/workflows/release.yml`](.github/workflows/release.yml) runs on PRs that touch the
 release tooling, on a manual dispatch, and on a pushed `v<Cargo version>` tag. It builds seven
 native compiler archives (`spacepress-v<version>-<rust target>.tar.gz`, each with a `.sha256`)
-and `spacepress.wasm`, packs all four npm packages and checks each tarball's file list
+and `spacepress.wasm`, packs the CLI, starter and adapters and checks each tarball's file list
 (`scripts/release/pack-check.mjs`: required files present, no tests, fixtures, environment
 files or keys), installs the packed `spacepress` from a local copy of the release assets,
 and runs the packed starter end to end on WordPress. Every archive carries its source
-revision, editor types, `Cargo.lock`, both license texts and every upstream notice.
+revision, editor types, `Cargo.lock`, `LICENSE`, `LICENSING.md` and every upstream notice.
 
-PRs and manual runs keep everything as an Actions artifact. A tag also attaches the archives,
+PRs and manual runs upload Actions artifacts. A tag also attaches the archives,
 checksums, wasm, the trimmed `spacepress-source.zip` (with `SOURCE.json`), `compiler-assets.json`
 (the revision and SHA-256 of each asset), the exact full source archive and the npm tarballs to a
-GitHub release. The workflow never publishes
-to npm: a maintainer publishes the reviewed tarballs from that release, `spacepress` first.
-The [installation guide](docs/installation.md#maintainer-release-steps) has the steps.
+GitHub release. A version tag publishes the CLI packages
+(`@spacepress/cli-*`, `spacepress`, and `create-spacepress`) via npm Trusted Publishing.
+A manual run from `main` with `publish_npm` enabled is only for retrying npm publication
+after the matching GitHub release and runtime archive for that exact source revision are already
+published (the runtime archive includes the revision, so a different revision produces a different
+checksum).
+See [Installation & Setup](www/content/docs/getting-started/installation.md) for installation details.
 
 ## Layout
 
@@ -302,9 +305,8 @@ The [installation guide](docs/installation.md#maintainer-release-steps) has the 
 
 ## Licensing
 
-Changes under `runtime/SpacePress`, `runtime/identity`, `runtime/admin` and
-`runtime/wp-plugin` are GPL-2.0-or-later; everything else
-is MIT, and bundled third-party code keeps its own license. [`LICENSING.md`](LICENSING.md) has the map.
+Check [`LICENSING.md`](LICENSING.md) for the license of each path, including
+the exceptions for artwork, shared data and templates. Third-party code keeps its own license.
 Don't add a dependency to the runtime whose license is incompatible with
 GPL-2.0-or-later, and don't copy GPL code into the MIT side.
 

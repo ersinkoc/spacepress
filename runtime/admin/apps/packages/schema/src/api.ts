@@ -55,6 +55,7 @@ export function bootstrap() {
 		api: (text(b.api) ?? '/wp-json/spacepress/v1').replace(/\/+$/, ''),
 		readable: strings(b.readable),
 		role: text(b.role) ?? 'subscriber',
+		contributions: map(b.contributions ?? {}),
 	};
 }
 
@@ -100,6 +101,7 @@ export function getAdminClient(): SpacepressAdminClient {
 	cachedClient = new SpacepressAdminClient({
 		transport: createApiFetchTransport(apiFetch, { apiBaseUrl: boot.api }),
 		role: boot.role,
+		contributions: boot.contributions,
 		native: boot.native,
 		readable: boot.readable,
 		initialSchema,

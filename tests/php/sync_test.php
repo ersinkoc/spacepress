@@ -2359,9 +2359,6 @@ try {
 	$props = array( 'title' => 'A "quote" & a backslash \ here', 'href' => '/docs?a=1&b=2' );
 	$card = get_comment_delimited_block_content( 'notes/card', $props, '' );
 	eq( 'saving a card twice preserves quotes, backslashes and query strings', parse_blocks( $save( $save( $card ) ) )[0]['attrs'], $props );
-	if ( ! function_exists( 'wp_sanitize_html_kses' ) ) {
-		eq( 'the legacy pre_kses hook also preserves standalone block filtering', parse_blocks( wp_kses_post( $card ) )[0]['attrs'], $props );
-	}
 	// A save that does not run KSES must leave even noncanonical block spacing alone.
 	$unfiltered = str_replace( '<!-- wp:', '<!--  wp:', $card );
 	remove_filter( 'content_save_pre', 'wp_filter_post_kses' );
@@ -2372,6 +2369,15 @@ try {
 	}
 	$unsafe   = "<!-- wp:notes/card {\"title\":\"\\u003cscript\\u003epwn()\\u003c/script\\u003eA \\u0026 B\",\"href\":\"/x?a=1\\u0026b=2\",\"undeclared\":\"\\u003cscript\\u003eevil()\\u003c/script\\u003eok\"} -->\n<!-- wp:paragraph -->\n<p>Safe <script>alert(1)</script><img src=\"x\" onerror=\"alert(2)\">text</p>\n<!-- /wp:paragraph -->\n<!-- /wp:notes/card -->\n\n<!-- wp:paragraph {\"className\":\"\\u003cscript\\u003ex\\u003c/script\\u003eok\"} -->\n<p>After</p>\n<!-- /wp:paragraph -->";
 	$filtered = $save( $unsafe );
+	// A host can opt out of the default HTML API parser on WordPress 7.2.
+	add_filter( 'wp_kses_force_legacy_parser', '__return_true', 11 );
+	try {
+		$excerpt = wp_unslash( apply_filters( 'excerpt_save_pre', wp_slash( $unsafe ) ) );
+		$attrs   = parse_blocks( $excerpt )[0]['attrs'];
+		eq( 'legacy KSES sanitizes card titles and preserves query strings in excerpts', array( $attrs['title'], $attrs['href'] ), array( wp_kses_post( '<script>pwn()</script>A' ) . ' & B', '/x?a=1&b=2' ) );
+	} finally {
+		remove_filter( 'wp_kses_force_legacy_parser', '__return_true', 11 );
+	}
 	// Core may remove a script's text along with its tags. Match the host's filtering of the same text.
 	$title = wp_kses_post( '<script>pwn()</script>A' );
 	check( 'KSES preserves component block ampersands while still stripping disallowed markup in declared props', str_contains( $filtered, '"title":"' . $title . ' \u0026 B"' ) && str_contains( $filtered, '"href":"/x?a=1\u0026b=2"' ), $filtered );

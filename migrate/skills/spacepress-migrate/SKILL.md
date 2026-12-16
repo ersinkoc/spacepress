@@ -1,7 +1,7 @@
 ---
 name: spacepress-migrate
 description: "Use when moving an existing app to SpacePress: converting a Zero 0.8 app with `spacepress-migrate --from zero app`, or importing the schema of another CMS (EmDash, Payload, Sanity) with `spacepress-migrate --from <source> config`. Covers running the conversion, reading its report, and what the conversion does not do."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Migrate from Zero 0.8 or another CMS

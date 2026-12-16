@@ -1027,6 +1027,26 @@ final class Js {
 		return intdiv( strlen( self::units( $s ) ), 2 );
 	}
 
+	/** Map a positive UTF-16 position to bytes, reporting positions inside a surrogate pair. */
+	public static function byte_offset( string $s, int|float $index, bool &$between ): ?int {
+		if ( $index > strlen( $s ) ) {
+			return null;
+		}
+		if ( ! preg_match( '/[\x80-\xff]/', $s ) ) {
+			return (int) $index;
+		}
+		$units = self::units( $s );
+		$end   = 2 * (int) $index;
+		if ( $end > strlen( $units ) ) {
+			return null;
+		}
+		if ( isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
+			$between = true;
+			$end    -= 2;
+		}
+		return strlen( self::fromUnits( substr( $units, 0, $end ) ) );
+	}
+
 	/** `s.at(i)` and `s[i]`: one code unit, relative indexes allowed. */
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function strAt( string $s, mixed $i = 0 ): string|JsUndefined {
@@ -1233,8 +1253,6 @@ final class Js {
 
 	public static function replace( string $s, string|RegExp $pattern, string|\Closure $replacement ): string {
 		if ( $pattern instanceof RegExp ) {
-			if ( $pattern->sticky ) {
-				throw new JsError( 'Sticky replacement is not supported', 'TypeError' ); }
 			if ( $pattern->global ) {
 				$pattern->lastIndex = 0; } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			$matches = $pattern->global ? $pattern->matchAll( $s ) : array_filter( array( $pattern->execMatch( $s ) ) );
@@ -1280,7 +1298,7 @@ final class Js {
 		$last = 0;
 		foreach ( $matches as $match ) {
 			[$start, $end, $groups, $names] = $match;
-			// An empty match between the two halves of a surrogate pair (see RegExp::insidePair),
+			// An empty match between the two halves of a surrogate pair (see RegExp::inside_pair),
 			// one unit past the character's start: anything inserted there splits the pair. A
 			// template's `` $` `` and `$'` would carry a half too.
 			$between = $match[4] ?? false;
@@ -1317,7 +1335,7 @@ final class Js {
 		$m = count( $groups );
 
 		return preg_replace_callback(
-			'/\$(?:(\$)|(&)|(`)|(\')|(\d\d?)|<([^>]*)>)/',
+			null === $names ? '/\$(?:[$&`\']|(\d\d?))/' : '/\$(?:[$&`\']|(\d\d?)|<([^>]*)>)/',
 			static function ( array $x ) use ( $s, $start, $end, $groups, $names, $m, $between ): string {
 				$tok = $x[0];
 				return match ( true ) {
@@ -1325,8 +1343,8 @@ final class Js {
 					'$&' === $tok => substr( $s, $start, $end - $start ),
 					'$`' === $tok => $between ? self::loneSurrogate() : substr( $s, 0, $start ),
 					"\$'" === $tok => $between ? self::loneSurrogate() : substr( $s, $end ),
-					'<' === $tok[1] => null === $names ? $tok : ( $names[ $x[6] ] ?? '' ),
-					default => self::numberedGroup( $x[5], $groups, $m ),
+					'<' === $tok[1] => $names[ $x[2] ] ?? '',
+					default => self::numberedGroup( $x[1], $groups, $m ),
 				};
 			},
 			$tpl
@@ -1348,9 +1366,12 @@ final class Js {
 	}
 
 	public static function repeat( string $s, int|float $n ): string {
-		$n = self::toInteger( $n );
+		$n = is_int( $n ) ? $n : self::toInteger( $n );
 		if ( $n < 0 || is_infinite( $n ) ) {
 			throw new JsError( 'Invalid count value: ' . self::numStr( $n ), 'RangeError' );
+		}
+		if ( '' === $s ) {
+			return '';
 		}
 		if ( $n * strlen( $s ) > 536870888 ) {
 			throw new JsError( 'Invalid string length', 'RangeError' );
@@ -1739,6 +1760,53 @@ final class Js {
 		return $n <= 0 ? 0 : (int) min( $n, 9007199254740991 );
 	}
 
+	/** Visit present array-like indices in order. Length is fixed, values are read live. */
+	public static function present_values( JsArray|JsTypedArray|JsObject|JsArguments $source ): \Generator {
+		if ( $source instanceof JsArray ) {
+			for ( $i = 0, $length = count( $source->a ); $i < $length; $i++ ) {
+				if ( array_key_exists( $i, $source->a ) ) {
+					yield $source->a[ $i ];
+				}
+			}
+			return;
+		}
+		if ( $source instanceof JsTypedArray ) {
+			for ( $i = 0; $i < $source->length; $i++ ) {
+				yield $source->at( $i );
+			}
+			return;
+		}
+		$length = self::toLength( self::dynamicGet( $source, 'length' ) );
+		if ( $length <= count( $source instanceof JsObject ? $source->p : $source->a ) ) {
+			for ( $i = 0; $i < $length; $i++ ) {
+				if ( self::hasProperty( $i, $source ) ) {
+					yield self::dynamicGet( $source, $i );
+				}
+			}
+			return;
+		}
+		// Sparse lengths can reach 2^53-1. Re-index only after mutation.
+		$next = 0;
+		while ( $next < $length ) {
+			$own     = $source->p;
+			$extra   = $source instanceof JsObject ? $source->hidden : $source->a;
+			$keys    = $own + $extra + ( $source instanceof JsObject ? $source->class?->member_keys() ?? array() : array() );
+			$indices = array_filter( array_keys( $keys ), 'is_int' );
+			sort( $indices, SORT_NUMERIC );
+			foreach ( $indices as $index ) {
+				if ( $index < $next || $index >= $length ) {
+					continue;
+				}
+				yield self::dynamicGet( $source, $index );
+				if ( $source->p !== $own || ( $source instanceof JsObject ? $source->hidden : $source->a ) !== $extra ) {
+					$next = $index + 1;
+					continue 2;
+				}
+			}
+			break;
+		}
+	}
+
 	/** += needs the actual primitive types, including an absent old property. */
 	public static function plus( mixed $a, mixed $b, bool $missing ): mixed {
 		return self::dynamicBinary( '+', $missing ? JsUndefined::Value : $a, $b );
@@ -2114,10 +2182,13 @@ final class Js {
 	}
 
 	public static function fill( JsArray $a, mixed $value, int|float $start = 0, int|float|null $end = null ): JsArray {
-		self::writable( $a );
 		$len  = count( $a->a );
 		$from = self::relIndex( $start, $len );
 		$to   = null === $end ? $len : self::relIndex( $end, $len );
+		if ( $from >= $to ) {
+			return $a;
+		}
+		self::writable( $a );
 		for ( $i = $from; $i < $to; $i++ ) {
 			$a->a[ $i ] = $value; }
 		return $a;

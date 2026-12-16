@@ -487,7 +487,15 @@ pub fn types_ts(schema: &Schema, results: &HashMap<String, Ty>) -> String {
     s.push_str(
         "export interface RevisionDiff<T = Record<string, unknown>> { from: number; to: number; changes: { field: keyof T & string; from: unknown; to: unknown }[] }\n",
     );
-    s.push_str("export type Status = \"draft\" | \"published\" | \"scheduled\";\n");
+    s.push_str("export type Status = \"draft\" | \"published\" | \"scheduled\"");
+    if schema
+        .collections
+        .values()
+        .any(|c| matches!(c.access.get("create"), Some(Access::Contributor(_))))
+    {
+        s.push_str(" | \"pending\"");
+    }
+    s.push_str(";\n");
     let _ = writeln!(s, "export type Locale = {};\n", locale_ts(schema));
 
     for c in schema.collections.values() {

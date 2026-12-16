@@ -6,10 +6,9 @@ import { lazy, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLinkProps } from '@wordpress/route';
 import { unlock, SiteIconBackButton } from '@spacepress-admin/admin-toolkit';
 import { store as coreStore } from '@wordpress/core-data';
-import { select, useDispatch, useSelect } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import { PluginMoreMenuItem, store as editorStore, privateApis as editorPrivateApis } from '@wordpress/editor';
 import { __ } from '@wordpress/i18n';
-import { addFilter, removeFilter } from '@wordpress/hooks';
 import { useMediaQuery, useMergeRefs, useRefEffect, usePrevious } from '@wordpress/compose';
 import '../media-modal';
 import './content-fields-panel';
@@ -168,27 +167,6 @@ function SiteEditor( {
 	// Keep layout previews and saved template URLs working. Content editors
 	// should only edit the document, including when a block theme is active.
 	const contentOnly = Boolean( postType && postId && ! isPreview && postType !== 'wp_template' );
-	// WordPress 7.1's inspector reads the user separately and falls back to
-	// “(No author)” on a denied profile. Newer Gutenberg reads the embed.
-	useLayoutEffect( () => {
-		if ( ! contentOnly ) return;
-		const namespace = 'spacepress-admin/saved-author';
-		addFilter( 'i18n.gettext_default', namespace, ( translated: string, text: string ) => {
-			if ( text !== '(No author)' ) return translated;
-			const editor = select( editorStore );
-			const post: {
-				id?: number;
-				author?: number;
-				_embedded?: { author?: { code?: string; name?: string }[] };
-			} = editor.getCurrentPost();
-			if ( String( post?.id ) !== postId || ! post.author || post.author !== editor.getEditedPostAttribute( 'author' ) ) {
-				return translated;
-			}
-			const embedded = post._embedded?.author?.[ 0 ];
-			return embedded?.code === 'rest_user_cannot_view' && embedded.name ? embedded.name : translated;
-		} );
-		return () => { removeFilter( 'i18n.gettext_default', namespace ); };
-	}, [ contentOnly, postId ] );
 	// A retained preview can still be rendering template blocks. With no
 	// template to load, core waits instead of applying the saved mode again.
 	const needsPostMode = useSelect(

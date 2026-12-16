@@ -28,9 +28,10 @@ export async function archive({ binary, target, output, revision, workingTree = 
   await mkdir(output, { recursive: true });
   const destination = join(output, name);
   const reserve = await open(destination, 'wx');
-  await reserve.close();
-  const stage = await mkdtemp(join(tmpdir(), 'spacepress-release-'));
+  let stage;
   try {
+    await reserve.close();
+    stage = await mkdtemp(join(tmpdir(), 'spacepress-release-'));
     await copyFile(binary, join(stage, 'spacepress'));
     await cp(new URL('types/spacepress/', root), join(stage, 'types'), { recursive: true });
     await mkdir(join(stage, 'licenses'));
@@ -127,7 +128,7 @@ export async function archive({ binary, target, output, revision, workingTree = 
     await writeFile(`${destination}.sha256`, `${sha256}  ${name}\n`, { flag: 'wx' });
     return { name, sha256, target, version, revision };
   } catch (error) { await rm(destination, { force: true }); throw error; }
-  finally { await rm(stage, { recursive: true, force: true }); }
+  finally { if (stage !== undefined) await rm(stage, { recursive: true, force: true }); }
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

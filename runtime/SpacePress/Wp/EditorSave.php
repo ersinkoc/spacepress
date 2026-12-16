@@ -286,6 +286,26 @@ final class EditorSave {
 		}
 	}
 
+	/** Core checked edit_post before the transaction. A reviewer may have published in between. */
+	private static function lock_writer_draft( Plugin $plugin, string $collection, int $id ): void {
+		$spec = $plugin->schema->collection( $collection );
+		if ( $id <= 0 || ! isset( $spec['access']['update']['contributor'] ) || ! get_current_user_id() ) {
+			return;
+		}
+		$viewer = CoreAccess::viewer();
+		if ( null !== $viewer && Access::editor( $viewer ) ) {
+			return;
+		}
+		$conn = $plugin->connection();
+		$rows = $conn->run(
+			"SELECT ID FROM `{$conn->wpdb()->posts}` WHERE ID = ? AND post_type = ? AND post_author = ? AND post_status IN ('draft', 'pending', 'auto-draft') FOR UPDATE",
+			array( $id, $spec['wp']['postType'], get_current_user_id() )
+		);
+		if ( ! $rows || null === $viewer || ! Access::contributes( $spec['access']['update'], $viewer ) ) {
+			self::fail( Access::deny( $viewer?->user, 'save this draft' ) );
+		}
+	}
+
 	/** wp_insert_post_data: open the save of a SpacePress post before core writes it. */
 	public static function begin( mixed $data, mixed $postarr, mixed $unsanitized = null, mixed $update = false ): mixed {
 		$plugin = Plugin::instance();
@@ -308,6 +328,7 @@ final class EditorSave {
 		if ( null !== $top && in_array( $top['owner'], array( 'rest', 'restore' ), true ) && ! $top['claimed'] && $collection === $top['collection']
 			&& ( ( ! $update && null === $top['postId'] ) || ( $update && $id === $top['postId'] ) ) ) {
 			self::$stack[ count( self::$stack ) - 1 ]['claimed'] = true;
+			self::lock_writer_draft( $plugin, $collection, $id );
 
 			return $data;
 		}
@@ -325,6 +346,7 @@ final class EditorSave {
 			self::open( 'core', $collection, $id > 0 ? $id : null, $before, $declared, $supplied );
 		}
 		if ( $id > 0 ) {
+			self::lock_writer_draft( $plugin, $collection, $id );
 			$plugin->connection()->touchPost( $id );
 		}
 		if ( $id > 0 && get_post_status( $id ) === 'trash' ) {
@@ -643,6 +665,10 @@ final class EditorSave {
 		$generated = array_flip( array( ...$plugin->editorFilled( $id ), $spec['primaryKey'] ) ); // trusted, not input
 		$rules     = Access::collectionRules( $spec );
 		try {
+			if ( null !== $viewer && isset( $rules['update']['contributor'] ) && ! Access::editor( $viewer )
+				&& ( ! Access::own_draft( $after, $viewer, true ) || ! in_array( get_post_status( $id ), array( 'draft', 'pending' ), true ) ) ) {
+				throw Access::deny( $viewer->user, 'save this draft' );
+			}
 			if ( null === $before ) {
 				// A form posts every field: supplied = named by the request, or not the column's default.
 				$cols = array_filter(

@@ -1296,6 +1296,10 @@ $deviations = array_merge(
 			$resolved = \SpacePress\JsIntl::construct( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->resolvedOptions()->p['locale'];
 			return array( $filtered, $dedup, $resolved );
 		}, array( array( 'fr' ), array( 'he-IL' ), 'fr' ) ),
+		array( 'Intl accepts array-like locale lists and converts object entries', function () {
+			$locales = new JsObject( array( 'length' => 3, 1 => new JsObject( array( 'toString' => static fn () => 'FR' ) ), 2 => 'fr' ) );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'fr' ) ),
 		array( 'Intl rejects duplicate region subtags in locale tags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-US-GB' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl rejects incomplete Unicode extension subtags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-u' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat.formatToParts, calendar, numberingSystem override, PluralRules digits, Collator search, unit/compact, NumberFormat.formatToParts, call_method null, and BigInt precision work', function () {

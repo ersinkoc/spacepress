@@ -1998,23 +1998,26 @@ final class JsIntl {
 		if ( is_string( $locales ) ) {
 			return array( self::validate_locale_tag( $locales ) );
 		}
-		if ( $locales instanceof JsArray ) {
-			$out = array();
-			foreach ( $locales->a as $item ) {
-				if ( ! is_string( $item ) ) {
-					throw new JsError( 'Language ID should be string', 'TypeError' );
-				}
-				$tag = self::validate_locale_tag( $item );
-				if ( ! in_array( $tag, $out, true ) ) {
-					$out[] = $tag;
-				}
-			}
-			return $out;
+		if ( null === $locales ) {
+			throw new JsError( 'Incorrect locale information provided', 'TypeError' );
 		}
-		if ( $locales instanceof JsObject ) {
+		if ( ! $locales instanceof JsArray && ! $locales instanceof JsObject ) {
 			return array();
 		}
-		throw new JsError( 'Incorrect locale information provided', 'TypeError' );
+		$length = (int) max( 0, min( 9007199254740991, Js::toInteger( Js::toNumber( Js::dynamicGet( $locales, 'length' ) ) ) ) );
+		$out    = array();
+		for ( $index = 0; $index < $length; $index++ ) {
+			if ( ! Js::hasProperty( $index, $locales ) ) {
+				continue;
+			}
+			$item = Js::dynamicGet( $locales, $index );
+			if ( ! is_string( $item ) && 'object' !== Js::typeOf( $item ) && 'function' !== Js::typeOf( $item ) || null === $item ) {
+				throw new JsError( 'Language ID should be string', 'TypeError' );
+			}
+			$tag         = self::validate_locale_tag( Js::str( $item ) );
+			$out[ $tag ] = true;
+		}
+		return array_keys( $out );
 	}
 
 	/**

@@ -1311,6 +1311,11 @@ $deviations = array_merge(
 			$whole = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'maximumFractionDigits' => null ) ) );
 			return array( $high->format( 1.25 ), $whole->format( 1.25 ) );
 		}, array( '1.25' . str_repeat( '0', 19 ), '1' ) ),
+		array( 'Intl NumberFormat falls back for unsupported numbering systems', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US-u-nu-unknown' );
+			$resolved  = $formatter->resolvedOptions()->p;
+			return array( $resolved['locale'], $resolved['numberingSystem'], $formatter->format( 0 ) );
+		}, array( 'en-US', 'latn', '0' ) ),
 		array( 'Intl rejects duplicate region subtags in locale tags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-US-GB' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl rejects incomplete Unicode extension subtags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-u' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat.formatToParts, calendar, numberingSystem override, PluralRules digits, Collator search, unit/compact, NumberFormat.formatToParts, call_method null, and BigInt precision work', function () {

@@ -286,20 +286,7 @@ final class JsIntl {
 			$calendar = null !== $cal_obj ? self::from_icu_calendar( $cal_obj->getType() ) : 'gregory';
 		}
 
-		// Resolve numberingSystem and always override ICU keyword when explicitly specified (including 'latn').
-		if ( isset( $opts['numberingSystem'] ) && JsUndefined::Value !== $opts['numberingSystem'] ) {
-			$numbering  = strtolower( Js::str( $opts['numberingSystem'] ) );
-			$icu_locale = self::with_unicode_ext( $icu_locale, 'numbers', $numbering );
-			if ( isset( $u_keywords['nu'] ) && $u_keywords['nu'] === $numbering ) {
-				$kept_u_ext['nu'] = $numbering;
-			}
-		} elseif ( isset( $u_keywords['nu'] ) ) {
-			$numbering        = $u_keywords['nu'];
-			$icu_locale       = self::with_unicode_ext( $icu_locale, 'numbers', $numbering );
-			$kept_u_ext['nu'] = $numbering;
-		} else {
-			$numbering = self::default_numbering_system( $icu_locale );
-		}
+		[$numbering, $icu_locale] = self::resolve_numbering_system( $icu_locale, $opts, $u_keywords, $kept_u_ext );
 
 		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
 
@@ -725,19 +712,7 @@ final class JsIntl {
 		$style = self::number_string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 
 		$kept_u_ext = array();
-		if ( isset( $opts['numberingSystem'] ) && JsUndefined::Value !== $opts['numberingSystem'] ) {
-			$numbering  = strtolower( Js::str( $opts['numberingSystem'] ) );
-			$icu_locale = self::with_unicode_ext( $icu_locale, 'numbers', $numbering );
-			if ( isset( $u_keywords['nu'] ) && $u_keywords['nu'] === $numbering ) {
-				$kept_u_ext['nu'] = $numbering;
-			}
-		} elseif ( isset( $u_keywords['nu'] ) ) {
-			$numbering        = $u_keywords['nu'];
-			$icu_locale       = self::with_unicode_ext( $icu_locale, 'numbers', $numbering );
-			$kept_u_ext['nu'] = $numbering;
-		} else {
-			$numbering = self::default_numbering_system( $icu_locale );
-		}
+		[$numbering, $icu_locale] = self::resolve_numbering_system( $icu_locale, $opts, $u_keywords, $kept_u_ext );
 		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
 
 		$currency = self::number_string_option( $opts, 'currency', array(), null );
@@ -2368,6 +2343,31 @@ final class JsIntl {
 			}
 		}
 		return implode( '-', $parts );
+	}
+
+	/** Resolve a supported decimal numbering system from an option or locale extension. */
+	private static function resolve_numbering_system( string $icu_locale, array $opts, array $u_keywords, array &$kept_u_ext ): array {
+		$extension = $u_keywords['nu'] ?? null;
+		$numbering = $extension;
+		if ( array_key_exists( 'numberingSystem', $opts ) && JsUndefined::Value !== $opts['numberingSystem'] ) {
+			$numbering = Js::str( $opts['numberingSystem'] );
+			if ( preg_match( '/^[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*$/iD', $numbering ) !== 1 ) {
+				throw new JsError( "Invalid numberingSystem option: $numbering", 'RangeError' );
+			}
+		}
+		if ( null === $numbering ) {
+			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
+		}
+		static $systems = null;
+		$systems ??= \ResourceBundle::create( 'numberingSystems', 'ICUDATA', false )?->get( 'numberingSystems' );
+		$system    = $systems?->get( $numbering );
+		if ( ! $system instanceof \ResourceBundle || 0 !== $system->get( 'algorithmic' ) || 10 !== $system->get( 'radix' ) ) {
+			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
+		}
+		if ( $extension === $numbering ) {
+			$kept_u_ext['nu'] = $numbering;
+		}
+		return array( $numbering, self::with_unicode_ext( $icu_locale, 'numbers', $numbering ) );
 	}
 
 	private static function default_numbering_system( string $icu_locale ): string {

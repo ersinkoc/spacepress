@@ -97,8 +97,9 @@ final class Zlib {
 			throw JsError::node( 'The value of "value" is out of range', 'RangeError', 'ERR_OUT_OF_RANGE' );
 		}
 		if ( '' === $bytes ) {
-			// Node passes a null pointer to zlib only for an empty backing store.
-			return is_string( $input ) || '' !== $input->buffer->bytes ? (int) $value : 0;
+			// A DataView always has explicit backing storage. An empty typed array
+			// normally keeps the seed, like an empty string.
+			return $input instanceof \SpacePress\JsDataView && '' === $input->buffer->bytes ? 0 : (int) $value;
 		}
 		// PHP has no seed argument. Reverse 32 reflected CRC steps to find four bytes
 		// whose CRC equals the seed, then stream the payload without making a copy.

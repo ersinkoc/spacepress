@@ -774,6 +774,7 @@ impl Value {
             Value::Builtin(
                 Builtin::Db
                 | Builtin::Global("Math" | "JSON" | "Intl" | "console" | "globalThis" | "navigator" | "process")
+                | Builtin::NodeModule(_, Some("codes" | "constants" | "types" | "webcrypto" | "subtle"))
                 | Builtin::ObjectPrototype,
             ) => "object",
             Value::Symbol(_) => "symbol",

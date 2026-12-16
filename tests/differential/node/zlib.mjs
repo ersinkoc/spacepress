@@ -66,3 +66,15 @@ export function zlibNumericOptionValidation() {
     zlib.deflateSync("a", { [name]: undefined }).toString("hex"),
   ]);
 }
+
+class ZlibLevelOptions {
+  reads = 0;
+  get level() { this.reads++; return 0; }
+}
+
+export function zlibInheritedOptionGetters() {
+  const options = new ZlibLevelOptions();
+  const text = "abc".repeat(20);
+  const compressed = zlib.gzipSync(text, options);
+  return [compressed.length, zlib.gunzipSync(compressed).toString(), options.reads];
+}

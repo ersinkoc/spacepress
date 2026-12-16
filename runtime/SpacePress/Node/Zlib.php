@@ -70,8 +70,8 @@ final class Zlib {
 
 	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int} */
 	private static function options( string $mode, mixed $options ): array {
-		$props  = $options instanceof JsObject ? $options->p : array();
-		$window = array_key_exists( 'windowBits', $props ) ? $props['windowBits'] : JsUndefined::Value;
+		$value  = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
+		$window = $value( 'windowBits' );
 		if ( ( 0 === $window || 0.0 === $window ) && \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
 			$window = JsUndefined::Value;
 		}
@@ -81,7 +81,6 @@ final class Zlib {
 			// Node lifts an exact 8 to 9 so the zlib window is valid for raw deflation.
 			$window_bits = 9;
 		}
-		$value = static fn ( string $name ): mixed => array_key_exists( $name, $props ) ? $props[ $name ] : JsUndefined::Value;
 		return array(
 			'window'   => $window_bits,
 			'level'    => self::number_option( 'level', $value( 'level' ), -1, 9, -1 ),

@@ -293,3 +293,55 @@ export async function pipeToCapturesOptionsAtCallTime() {
   await pending;
   return [initialReads, options.reads, closed];
 }
+
+export function streamConstructorValidationOrder() {
+  const invalid = { size: null, highWaterMark: -1 };
+  return [
+    caught(() => new ReadableStream(null, invalid).locked),
+    caught(() => new WritableStream(false, invalid).locked),
+    caught(() => new ReadableStream({}, invalid).locked),
+    caught(() => new WritableStream({}, invalid).locked),
+    caught(() => new ReadableStream({ type: null }).locked),
+    caught(() => new WritableStream({ type: null }).locked),
+    caught(() => new ReadableStream(...[null]).locked),
+    caught(() => new WritableStream(...[null]).locked),
+  ];
+}
+
+export async function pipeToStoppedDestination() {
+  const results = [];
+  for (const mode of ["closed", "aborted", "start", "close"]) {
+    for (const preventCancel of [false, true]) {
+      let canceled = "no";
+      const r = new ReadableStream({ cancel(e) { canceled = e.name || e; } });
+      const w = new WritableStream({
+        start() { if (mode === "start") return Promise.reject("start"); },
+        close() { if (mode === "close") throw "close"; },
+      });
+      if (mode === "close") await w.close().catch(e => e);
+      if (mode === "closed") await w.close();
+      if (mode === "aborted") await w.abort("aborted");
+      try { await r.pipeTo(w, { preventCancel }); } catch (e) { results.push(e.name || e); }
+      results.push(canceled, r.locked, w.locked);
+    }
+  }
+  const done = new ReadableStream({ start(c) { c.close(); } });
+  const closed = new WritableStream();
+  await closed.close();
+  await done.pipeTo(closed);
+  const failed = new ReadableStream({ start(c) { c.error("source"); } });
+  const aborted = new WritableStream();
+  await aborted.abort("destination");
+  results.push(await failed.pipeTo(aborted).catch(e => e));
+  return results;
+}
+
+export async function pipeToFailingSinkKeepsUnreadData() {
+  const source = new ReadableStream({ start(c) { c.enqueue("first"); c.close(); } });
+  const sink = new WritableStream({ start(c) { c.error("failed"); } });
+  const pipe = source.pipeTo(sink, { preventCancel: true });
+  const locked = [source.locked, sink.locked];
+  const reason = await pipe.catch(e => e);
+  const chunk = await source.getReader().read();
+  return [locked, reason, chunk.value, chunk.done];
+}

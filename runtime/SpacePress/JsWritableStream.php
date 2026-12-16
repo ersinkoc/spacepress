@@ -13,30 +13,27 @@ final class JsWritableStream {
 	private const WRITABLE = 0;
 	private const CLOSED   = 1;
 	private const ERRORED  = 2;
+	private const ERRORING = 3;
 
 	private int $state         = self::WRITABLE;
 	private mixed $storedError = JsUndefined::Value; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 	private JsPromise $tail;
-	private bool $closing     = false;
-	private ?JsObject $writer = null;
+	private bool $closing = false;
+
+	private JsObject|JsReadableStream|null $writer = null;
+
 	private JsObject $controller;
 	private mixed $sink;
 
 	public function __construct( mixed $sink = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
-		$this->sink = Js::isNullish( $sink ) ? new JsObject() : $sink;
-		if ( ! Js::isNullish( $strategy ) ) {
-			JsReadableStream::high_water_mark( $strategy ); }
+		$this->sink = JsUndefined::Value === $sink ? new JsObject() : $sink;
+		JsReadableStream::high_water_mark( $this->sink, $strategy, true );
 		$this->controller = new JsObject( array( 'error' => fn ( mixed $e = JsUndefined::Value ) => $this->fail( $e ) ) );
 		$start            = $this->sink_method( 'start' );
 		$this->tail       = JsPromise::from( null === $start ? JsUndefined::Value : $this->call_sink( $start, array( $this->controller ) ) );
-		$this->tail->then(
-			null,
-			function ( $reason ): JsUndefined {
-				$this->fail( $reason );
-				return JsUndefined::Value;
-			},
-			false
-		);
+		// A controller error raised inside start() finishes only once start settles.
+		$failed = $this->fail( ... );
+		$this->tail->then( self::ERRORING === $this->state ? $failed : null, $failed, false );
 	}
 
 	/** A stream into a PHP stream resource: each chunk is written as bytes. */
@@ -73,10 +70,19 @@ final class JsWritableStream {
 	}
 
 	private function fail( mixed $reason ): JsUndefined {
-		if ( self::WRITABLE !== $this->state ) {
+		if ( self::ERRORING === $this->state && isset( $this->tail ) ) {
+			$reason = $this->storedError; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		} elseif ( self::WRITABLE !== $this->state ) {
 			return JsUndefined::Value; }
-		$this->state       = self::ERRORED;
 		$this->storedError = $reason; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		if ( ! isset( $this->tail ) ) {
+			$this->state = self::ERRORING;
+			return JsUndefined::Value;
+		}
+		$this->state = self::ERRORED;
+		if ( $this->writer instanceof JsReadableStream ) {
+			$this->writer->pipe_failed( $reason );
+		}
 		return JsUndefined::Value;
 	}
 
@@ -90,14 +96,7 @@ final class JsWritableStream {
 			}
 		);
 		$this->tail = $next->then( null, static fn () => JsUndefined::Value );
-		$next->then(
-			null,
-			function ( $reason ): JsUndefined {
-				$this->fail( $reason );
-				return JsUndefined::Value;
-			},
-			false
-		);
+		$next->then( null, $this->fail( ... ), false );
 		return $next;
 	}
 
@@ -135,6 +134,8 @@ final class JsWritableStream {
 	}
 
 	public function abort( mixed $reason = JsUndefined::Value ): JsPromise {
+		if ( self::ERRORING === $this->state ) {
+			return JsPromise::rejected( $this->storedError ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		if ( self::WRITABLE !== $this->state ) {
 			return JsPromise::from( JsUndefined::Value ); }
 		$this->fail( $reason );
@@ -143,23 +144,32 @@ final class JsWritableStream {
 		return JsPromise::from( $result )->then( static fn () => JsUndefined::Value );
 	}
 
+	/** A pipe owns the writer lock directly, without allocating a public writer. */
+	public function pipe_from( ?JsReadableStream $source ): bool {
+		$this->writer = $source;
+		if ( null !== $source && self::ERRORED === $this->state ) {
+			$source->pipe_failed( $this->storedError ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		}
+		return $this->closing && self::ERRORED !== $this->state;
+	}
+
+	public function writable(): bool {
+		return self::WRITABLE === $this->state && ! $this->closing;
+	}
+
+	private static function released(): JsPromise {
+		return JsPromise::rejected( new JsError( 'This writer has been released', 'TypeError' ) );
+	}
+
 	public function getWriter(): JsObject { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( null !== $this->writer ) {
 			throw new JsError( 'WritableStream is locked to a writer', 'TypeError' ); }
-		$released     = false;
-		$guard        = static function () use ( &$released ): ?JsPromise {
-			return $released ? JsPromise::rejected( new JsError( 'This writer has been released', 'TypeError' ) ) : null;
-		};
 		$writer       = new JsObject();
 		$writer->p    = array(
-			'write'       => function ( mixed $chunk = JsUndefined::Value ) use ( $guard ) {
-				return $guard() ?? $this->write( $chunk ); },
-			'close'       => function () use ( $guard ) {
-				return $guard() ?? $this->close(); },
-			'abort'       => function ( mixed $reason = JsUndefined::Value ) use ( $guard ) {
-				return $guard() ?? $this->abort( $reason ); },
-			'releaseLock' => function () use ( &$released, $writer ) {
-				$released = true;
+			'write'       => fn ( mixed $chunk = JsUndefined::Value ) => $this->writer === $writer ? $this->write( $chunk ) : self::released(),
+			'close'       => fn () => $this->writer === $writer ? $this->close() : self::released(),
+			'abort'       => fn ( mixed $reason = JsUndefined::Value ) => $this->writer === $writer ? $this->abort( $reason ) : self::released(),
+			'releaseLock' => function () use ( $writer ) {
 				if ( $this->writer === $writer ) {
 					$this->writer = null; }
 				return JsUndefined::Value;

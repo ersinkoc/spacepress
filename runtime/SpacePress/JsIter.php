@@ -70,16 +70,12 @@ final class JsIter {
 
 	private function init_custom( \Closure $method, mixed $receiver ): void {
 		$iterator = Js::invokeWithReceiver( $method, $receiver, array() );
-		if ( ! self::is_iterator_object( $iterator ) ) {
+		if ( ! Js::is_object_value( $iterator ) ) {
 			throw new JsError( 'Result of the Symbol.iterator method is not an object', 'TypeError' );
 		}
 		$this->iterator = $iterator;
 		if ( ! $iterator instanceof JsGenerator && ! $iterator instanceof JsAsyncGenerator ) {
 			$this->next_method = Js::dynamicGet( $iterator, 'next' ); }
-	}
-
-	private static function is_iterator_object( mixed $value ): bool {
-		return is_object( $value ) && JsUndefined::Value !== $value && ! $value instanceof JsSymbol && ! $value instanceof JsBigInt;
 	}
 
 	/**
@@ -128,7 +124,7 @@ final class JsIter {
 				$result = $this->next_result( $mode, $received );
 				if ( $this->async && ! $this->from_sync ) {
 					$result = JsJobs::await( $result ); }
-				if ( ! self::is_iterator_object( $result ) ) {
+				if ( ! Js::is_object_value( $result ) ) {
 					throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' ); }
 				$this->done = Js::truthy( Js::dynamicGet( $result, 'done' ) );
 				if ( ! $this->done || $this->from_sync || null !== $mode ) {
@@ -174,7 +170,7 @@ final class JsIter {
 			}
 			if ( $this->async && ! $this->from_sync ) {
 				$result = JsJobs::await( $result ); }
-			if ( ! self::is_iterator_object( $result ) ) {
+			if ( ! Js::is_object_value( $result ) ) {
 				throw new JsError( 'Iterator result ' . Js::thrownDescription( $result ) . ' is not an object', 'TypeError' ); }
 			if ( $this->from_sync ) {
 				Js::dynamicGet( $result, 'done' );

@@ -9453,6 +9453,14 @@ impl<'a, 'p> Compiler<'a, 'p> {
             )
             && matches!(self.resolve(name, callee.span)?, Resolved::Global(_))
         {
+            // Fixed arities were checked above. Spreads still need the runtime arity check.
+            if matches!(name.as_str(), "ReadableStream" | "WritableStream")
+                && !args.iter().any(|arg| matches!(arg, ArrEl::Spread(_)))
+            {
+                let list = self.javascript_argument_list(args)?;
+                self.mark_job_suspends();
+                return Ok(Out::atom(format!("(new \\SpacePress\\Js{name}({list}))"), Ty::Dynamic));
+            }
             let argv = self.javascript_args(args)?;
             self.mark_job_suspends();
             return Ok(Out::atom(

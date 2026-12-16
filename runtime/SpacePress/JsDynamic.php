@@ -128,6 +128,10 @@ trait JsDynamic {
 		return $result;
 	}
 
+	public static function is_object_value( mixed $value ): bool {
+		return is_object( $value ) && JsUndefined::Value !== $value && ! $value instanceof JsSymbol && ! $value instanceof JsBigInt;
+	}
+
 	public static function undefined(): JsUndefined {
 		return JsUndefined::Value; }
 	public static function isNullish( mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
@@ -1541,9 +1545,9 @@ trait JsDynamic {
 		if ( 'Promise' === $constructor ) {
 			return JsPromise::construct( $a[0] ?? JsUndefined::Value ); }
 		if ( 'ReadableStream' === $constructor ) {
-			return new JsReadableStream( $a[0] ?? JsUndefined::Value, $a[1] ?? JsUndefined::Value ); }
+			return new JsReadableStream( ...$a ); }
 		if ( 'WritableStream' === $constructor ) {
-			return new JsWritableStream( $a[0] ?? JsUndefined::Value, $a[1] ?? JsUndefined::Value ); }
+			return new JsWritableStream( ...$a ); }
 		if ( 'TransformStream' === $constructor ) {
 			return new JsTransformStream( $a[0] ?? JsUndefined::Value ); }
 		if ( in_array( $constructor, Builtins::ERROR_CONSTRUCTORS, true ) ) {

@@ -168,6 +168,11 @@ final class JsDate {
 		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\s+/i', '', $trimmed ) ?? $trimmed;
 		$candidate = preg_replace( '/^((?:\d{1,2}\s+[a-z]{3,}|[a-z]{3,}\s+\d{1,2},?)\s+)([56]\d)(?=\s|$)/i', '${1}19$2', $candidate ) ?? $candidate;
 		$months    = '/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i';
+		if ( ! str_contains( $candidate, ':' ) && preg_match( $months, $candidate )
+			&& preg_match( '/\s[+-]\d{4}$/D', $candidate )
+			&& ! preg_match( '/(?:UTC?|GMT)\s*[+-]\d{4}$/iD', $candidate ) ) {
+			return NAN;
+		}
 		if ( preg_match( '/^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+0{1,2}\b|0{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)/i', $candidate ) ) {
 			return NAN;
 		}

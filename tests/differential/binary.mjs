@@ -412,3 +412,53 @@ export async function writableAbortWaitsForStartup() {
   }
   return events;
 }
+
+export async function transformFlushFailureRejectsBothSides() {
+  let entered;
+  let rejectFlush;
+  const started = new Promise((resolve) => { entered = resolve; });
+  const flushGate = new Promise((_, reject) => { rejectFlush = reject; });
+  const reason = new Error("flush failed");
+  const stream = new TransformStream({ flush() { entered(); return flushGate; } });
+  const read = stream.readable.getReader().read().catch((error) => error === reason);
+  const close = stream.writable.getWriter().close().catch((error) => error === reason);
+  await started;
+  rejectFlush(reason);
+  return [await close, await read];
+}
+
+export function transformValidatesCallbacksBeforeStart() {
+  let starts = 0;
+  let error;
+  try {
+    new TransformStream({ start() { starts++; }, flush: 5 });
+  } catch (caught) {
+    error = caught.name;
+  }
+  return [error, starts, new TransformStream({ transform: null }).readable.locked];
+}
+
+export async function transformWaitsForStartup() {
+  let finish;
+  const startup = new Promise((resolve) => { finish = resolve; });
+  const events = [];
+  const stream = new TransformStream({
+    start() { events.push("start"); return startup; },
+    transform(value, controller) { events.push("transform"); controller.enqueue(value); },
+  });
+  const read = stream.readable.getReader().read();
+  const write = stream.writable.getWriter().write("x");
+  await Promise.resolve();
+  await Promise.resolve();
+  const before = events.join(",");
+  finish();
+  const value = (await read).value;
+  await write;
+  return [before, events, value];
+}
+
+export async function writableWriteResolvesWithUndefined() {
+  const sink = new WritableStream({ write() { return Promise.resolve("internal"); } });
+  const result = await sink.getWriter().write("x");
+  return result === undefined;
+}

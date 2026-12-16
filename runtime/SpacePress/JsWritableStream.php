@@ -119,7 +119,11 @@ final class JsWritableStream {
 		return $this->chain(
 			function () use ( $chunk ) {
 				$write = $this->sink_method( 'write' );
-				return null === $write ? JsUndefined::Value : $this->call_sink( $write, array( $chunk, $this->controller ) );
+				if ( null === $write ) {
+					return JsUndefined::Value;
+				}
+				$result = $this->call_sink( $write, array( $chunk, $this->controller ) );
+				return JsPromise::from( $result )->then( static fn () => JsUndefined::Value );
 			}
 		);
 	}

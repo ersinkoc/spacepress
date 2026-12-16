@@ -40,10 +40,16 @@ export async function adoption() {
   return log;
 }
 
+function thenableArguments() {
+  arguments.then = resolve => resolve("arguments");
+  return arguments;
+}
 class LoggedThenable {
+  static then(resolve) { resolve("static"); }
   constructor(history) { this.history = history; }
   get then() {
     this.history.push("lookup");
+    if (this.items) this.items[1] = 13;
     return resolve => { this.history.push("settle thenable"); resolve(10); };
   }
 }
@@ -86,6 +92,16 @@ export async function combinators() {
     log.push(error.name + ":" + error.message);
   }
   try { await Promise.reject("plain"); } catch (value) { log.push("non-error:" + typeof value + ":" + value); }
+  log.push(await LoggedThenable, await thenableArguments());
+  // A second settlement must not win while the first is being adopted.
+  const value = {};
+  const settledFirst = Promise.resolve(value);
+  value.then = resolve => resolve("adopted first");
+  log.push(await Promise.race([settledFirst, "later"]), await Promise.any([settledFirst, "later"]));
+  // Lookup of a thenable may change the next array element before it is read.
+  const items = [new LoggedThenable(log), 12];
+  items[0].items = items;
+  log.push((await Promise.all(items))[1]);
   function* iterable(history, throwOnSecond) {
     history.push("first item");
     yield new LoggedThenable(history);
@@ -132,6 +148,9 @@ function* outer(log) {
 function* cleanup(log) {
   try { yield 1; } finally { yield "from-finally"; log.push("cleanup-done"); }
 }
+class BrokenStep {
+  get done() { throw new RangeError("done"); }
+}
 export function generators() {
   const log = [];
   const it = counter(log, 3);
@@ -149,6 +168,37 @@ export function generators() {
   c.next();
   log.push(JSON.stringify(c.return("r")));
   log.push(JSON.stringify(c.next()));
+  const wrap = iterator => ({ [Symbol.iterator]() { return iterator; } });
+  log.push([...wrap([1, 2].values())].join(","));
+  // The iterator record keeps the first next method, even if a step replaces it.
+  let index = 0;
+  const changing = {
+    next() {
+      if (++index === 1) this.next = () => ({ done: true });
+      return index <= 2 ? { value: index } : { done: true };
+    },
+  };
+  log.push([...wrap(changing)].join(","));
+  const close = () => { log.push("closed"); return { done: true }; };
+  const source = wrap({ next: () => ({ value: 9 }), return: close });
+  const [one] = source;
+  log.push(one);
+  const broken = wrap({ next: () => new BrokenStep(), return: close });
+  try { for (const value of broken) log.push(value); } catch (error) { log.push(error.name); }
+  try {
+    for (const value of wrap({ next: () => [], return: () => null })) { log.push(value); break; }
+  } catch (error) { log.push(error.name); }
+  function* delegate(input) { yield* input; }
+  const delegated = delegate(source);
+  delegated.next();
+  try { delegated.throw("error"); } catch (error) { log.push(error.name); }
+  const mapped = counter(log, 3);
+  try { Array.from(mapped, () => { throw new RangeError("mapper"); }); } catch (error) { log.push(error.name); }
+  log.push(mapped.next().done);
+  const original = [1, 2];
+  const copy = Array.from(original);
+  original.push(3);
+  log.push(copy.join(","));
   return log;
 }
 
@@ -183,6 +233,10 @@ async function* search(log, prefix, max) {
     log.push("search-finally");
   }
 }
+class BrokenCleanup {
+  get done() { throw new RangeError("cleanup done"); }
+  get value() { throw new TypeError("cleanup value"); }
+}
 function* syncCleanup(history) {
   try {
     yield 1;
@@ -200,6 +254,13 @@ export async function pagination() {
   const pair = await Promise.all([it.next(), it.next()]);
   log.push("queued:" + pair[0].value.key + "," + pair[1].value.key);
   log.push(JSON.stringify(await it.return("stop")));
+  const source = {
+    [Symbol.iterator]: () => ({
+      next: () => ({ value: 1 }),
+      return: () => ({ done: true, value: Promise.reject(new Error("cleanup failed")) }),
+    }),
+  };
+  try { for await (const value of source) break; } catch (error) { log.push(error.message); }
   function* syncValues() {
     yield Promise.resolve(7);
     return Promise.resolve(9);
@@ -223,6 +284,19 @@ export async function pagination() {
     break;
   }
   log.push("after sync cleanup");
+  // Await the adapted next result even for an exhausted iterator, and return on break.
+  const consume = async values => {
+    for await (const value of values) { log.push(value); break; }
+    log.push("after");
+  };
+  const empty = consume([]);
+  const first = consume([1]);
+  const ticks = Promise.resolve().then(() => log.push("tick1")).then(() => log.push("tick2")).then(() => log.push("tick3"));
+  await Promise.all([empty, first, ticks]);
+  const broken = {
+    [Symbol.iterator]: () => ({ next: () => ({ value: 1 }), return: () => new BrokenCleanup() }),
+  };
+  try { for await (const value of broken) break; } catch (error) { log.push(error.message); }
   return log;
 }
 

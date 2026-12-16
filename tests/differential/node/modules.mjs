@@ -196,6 +196,13 @@ export function utilTypesIsTypedArray() {
   ];
 }
 
+export function utilTypesIsArrayBufferView() {
+  return [
+    types.isArrayBufferView(new Uint16Array(1)), types.isArrayBufferView(new DataView(new ArrayBuffer(1))),
+    types.isArrayBufferView(new ArrayBuffer(1)), types.isArrayBufferView(Buffer.from("x")),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

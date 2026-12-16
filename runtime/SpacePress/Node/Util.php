@@ -34,14 +34,15 @@ final class Util {
 			'deprecate'         => self::deprecate( ... ),
 			'types'             => new JsObject(
 				array(
-					'isTypedArray'  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
-					'isUint8Array'  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
-					'isArrayBuffer' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
-					'isDate'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,
-					'isRegExp'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
-					'isPromise'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
-					'isKeyObject'   => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
-					'isCryptoKey'   => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
+					'isTypedArray'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
+					'isArrayBufferView' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
+					'isUint8Array'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
+					'isArrayBuffer'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
+					'isDate'            => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,
+					'isRegExp'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
+					'isPromise'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
+					'isKeyObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
+					'isCryptoKey'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
 				)
 			),
 			'isDeepStrictEqual' => self::deep_equal( ... ),

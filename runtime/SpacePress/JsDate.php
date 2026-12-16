@@ -31,60 +31,25 @@ final class JsDate {
 	 * @param mixed ...$args
 	 */
 	public static function utc( mixed ...$args ): int|float {
-		if ( array() === $args ) {
-			return NAN;
-		}
-		$n = self::coerce_components( $args );
-		if ( null === $n ) {
-			return NAN;
-		}
-		$y  = Js::trunc( $n[0] );
-		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
-		$d  = isset( $n[2] ) ? Js::trunc( $n[2] ) : 1.0;
-		$h  = isset( $n[3] ) ? Js::trunc( $n[3] ) : 0.0;
-		$mi = isset( $n[4] ) ? Js::trunc( $n[4] ) : 0.0;
-		$s  = isset( $n[5] ) ? Js::trunc( $n[5] ) : 0.0;
-		$ms = isset( $n[6] ) ? Js::trunc( $n[6] ) : 0.0;
-		if ( $y >= 0.0 && $y <= 99.0 ) {
-			$y += 1900.0;
-		}
-		return self::make_utc_ms( $y, $mo, $d, $h, $mi, $s, $ms );
+		return self::component_time( $args, true );
 	}
 
-	/**
-	 * Multi-argument `new Date(year, month, day = 1, hours = 0, minutes = 0, seconds = 0, ms = 0)`
-	 * in the local PHP timezone via `DateTimeImmutable`.
-	 *
-	 * @param mixed ...$args
-	 */
+	/** Multi-argument new Date(...) uses local time. */
 	public static function from_components( mixed ...$args ): self {
-		$n = self::coerce_components( $args );
-		if ( null === $n ) {
-			return new self( NAN );
-		}
-		$y  = Js::trunc( $n[0] );
-		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
-		$d  = isset( $n[2] ) ? Js::trunc( $n[2] ) : 1.0;
-		$h  = isset( $n[3] ) ? Js::trunc( $n[3] ) : 0.0;
-		$mi = isset( $n[4] ) ? Js::trunc( $n[4] ) : 0.0;
-		$s  = isset( $n[5] ) ? Js::trunc( $n[5] ) : 0.0;
-		$ms = isset( $n[6] ) ? Js::trunc( $n[6] ) : 0.0;
-		if ( $y >= 0.0 && $y <= 99.0 ) {
-			$y += 1900.0;
-		}
-		return new self( self::make_local_ms( $y, $mo, $d, $h, $mi, $s, $ms ) );
+		return new self( self::component_time( $args, false ) );
 	}
 
-	/** @return list<float>|null */
-	private static function coerce_components( array $args ): ?array {
-		$finite = true;
-		$result = array();
+	private static function component_time( array $args, bool $utc ): int|float {
+		$parts = array( NAN, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 );
+		// Later conversions can still have side effects or throw after an invalid component.
 		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
-			$value    = (float) Js::toNumber( $args[ $i ] );
-			$finite   = is_finite( $value ) && $finite;
-			$result[] = $value;
+			$value       = $args[ $i ];
+			$parts[ $i ] = is_int( $value ) ? (float) $value : Js::trunc( Js::toNumber( $value ) );
 		}
-		return $finite ? $result : null;
+		if ( $parts[0] >= 0.0 && $parts[0] <= 99.0 ) {
+			$parts[0] += 1900.0;
+		}
+		return self::make_ms( $utc, ...$parts );
 	}
 
 	/**
@@ -121,7 +86,7 @@ final class JsDate {
 			}
 			$zone = $m[8] ?? '';
 			if ( $has_time && '' === $zone ) {
-				return self::make_local_ms( (float) $y, (float) ( $mo - 1 ), (float) $d, (float) $h, (float) $mi, (float) $sec, (float) $ms );
+				return self::make_ms( false, $y, $mo - 1, $d, $h, $mi, $sec, $ms );
 			}
 			$offset = 0;
 			if ( '' !== $zone && 'Z' !== $zone ) {
@@ -471,23 +436,16 @@ final class JsDate {
 			5 => 2, // sec, ms?
 			default => 1, // ms
 		};
-		$given     = array();
 		$arg_count = min( count( $args ), $max_slots );
 		if ( 0 === $arg_count ) {
 			$this->milliseconds = NAN;
 			return NAN;
 		}
-		// Per ECMA-262, evaluate all provided arguments to numbers before checking validity.
-		$all_finite = true;
-		$timestamp  = null;
-		for ( $i = 0; $i < $arg_count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( 0 === $i ) {
-				$timestamp = $this->milliseconds; }
-			if ( ! is_finite( $v ) ) {
-				$all_finite = false;
-			}
-			$given[] = $v;
+		// The first coercion can change this Date. Later coercions must use that saved time.
+		$given     = array( Js::trunc( Js::toNumber( $args[0] ) ) );
+		$timestamp = $this->milliseconds;
+		for ( $i = 1; $i < $arg_count; $i++ ) {
+			$given[] = Js::trunc( Js::toNumber( $args[ $i ] ) );
 		}
 		$dt = $this->to_datetime( $utc, $timestamp );
 		if ( null === $dt ) {
@@ -510,47 +468,33 @@ final class JsDate {
 				(float) $ms,
 			);
 		}
-		if ( ! $all_finite ) {
-			$this->milliseconds = NAN;
-			return NAN;
+		foreach ( $given as $i => $value ) {
+			$parts[ $start_slot + $i ] = $value;
 		}
-		for ( $i = 0; $i < $arg_count; $i++ ) {
-			$parts[ $start_slot + $i ] = Js::trunc( $given[ $i ] );
-		}
-		$this->milliseconds = $utc
-			? self::make_utc_ms( $parts[0], $parts[1], $parts[2], $parts[3], $parts[4], $parts[5], $parts[6] )
-			: self::make_local_ms( $parts[0], $parts[1], $parts[2], $parts[3], $parts[4], $parts[5], $parts[6] );
+		$this->milliseconds = self::make_ms( $utc, ...$parts );
 		return $this->milliseconds;
 	}
 
-	private static function make_utc_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
-		return self::time_clip( self::make_wall_ms( $y, $mo, $d, $h, $mi, $s, $ms ) );
-	}
-
-	private static function make_wall_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): float {
+	private static function make_ms( bool $utc, float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
 		$ym = $y + floor( $mo / 12.0 );
-		$mn = (int) ( fmod( $mo, 12.0 ) );
-		if ( $mn < 0 ) {
-			$mn += 12;
-		}
 		if ( ! is_finite( $ym ) || abs( $ym ) > 300000.0 ) {
 			return NAN;
 		}
-		$day  = (float) self::days_from_civil( (int) $ym, $mn + 1, 1 ) + $d - 1.0;
-		$time = ( ( $h * 60.0 + $mi ) * 60.0 + $s ) * 1000.0 + $ms;
-		return $day * 86400000.0 + $time;
-	}
-
-	private static function make_local_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
-		$wall_ms = self::make_wall_ms( $y, $mo, $d, $h, $mi, $s, $ms );
+		$mn = (int) fmod( $mo, 12.0 );
+		if ( $mn < 0 ) {
+			$mn += 12;
+		}
+		$day     = (float) self::days_from_civil( (int) $ym, $mn + 1, 1 ) + $d - 1.0;
+		$time    = ( ( $h * 60.0 + $mi ) * 60.0 + $s ) * 1000.0 + $ms;
+		$wall_ms = $day * 86400000.0 + $time;
+		if ( $utc || 'UTC' === date_default_timezone_get() ) {
+			return self::time_clip( $wall_ms );
+		}
 		// A timezone offset can bring a wall time just outside the timestamp range within it.
 		if ( ! is_finite( $wall_ms ) || abs( $wall_ms ) > self::MAX_TIME + 86400000 ) {
 			return NAN;
 		}
-		$tz = self::local_tz();
-		if ( 'UTC' === $tz->getName() ) {
-			return self::time_clip( $wall_ms );
-		}
+		$tz          = self::local_tz();
 		$wall_sec    = (int) floor( $wall_ms / 1000.0 );
 		$window      = 2 * 86400;
 		$transitions = $tz->getTransitions( $wall_sec - $window, $wall_sec + $window );

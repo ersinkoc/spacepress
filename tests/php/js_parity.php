@@ -764,6 +764,10 @@ $cases = array(
 		},
 	),
 	array(
+		'[Date.UTC(), Date.UTC(99.9, 1, 1.8), Date.UTC(2023, Infinity), Date.UTC(2024, 0, 1, 0, 0, 0, 1, Symbol.iterator), Date.UTC(0, -1)]',
+		static fn () => array( Js::dateUTC(), Js::dateUTC( 99.9, 1, 1.8 ), Js::dateUTC( 2023, INF ), Js::dateUTC( 2024, 0, 1, 0, 0, 0, 1, \SpacePress\JsSymbol::wellKnown( 'iterator' ) ), Js::dateUTC( 0, -1 ) ),
+	),
+	array(
 		'(() => { const seen = []; const month = { valueOf() { seen.push("month"); return 0; } }; return [Date.UTC(NaN, month), new Date(NaN, month).getTime(), seen]; })()',
 		static function () {
 			$seen  = array();

@@ -8903,7 +8903,7 @@ export const probe = mutation({}, async () => {
   }
 
   // 4. FormData and Blob bodies.
-  const form = new FormData();
+  const form = new FormData(undefined);
   form.append("k", "v");
   form.append("f", new Blob(["abc"], { type: "text/plain" }), "a.txt");
   const rForm = await fetch(base + "/text", { method: "POST", body: form });

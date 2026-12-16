@@ -29,76 +29,6 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
-		'(() => { const f = new FormData(); f.append("name", "text"); const context = {}; const seen = []; f.forEach(function (value, name, owner) { seen.push([this === context, value, name, owner === f]); }, context); return seen; })()',
-		function () {
-			$form    = new \SpacePress\JsFormData();
-			$context = new JsObject();
-			$seen    = array();
-			$form->append( 'name', 'text' );
-			$visitor = Js::receiverFunction(
-				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $context, $form ): void {
-					$seen[] = array( $receiver === $context, $value, $name, $owner === $form );
-				}
-			);
-			Js::dynamicCallMethod( $form, 'forEach', new JsArray( array( $visitor, $context ) ) );
-			return $seen;
-		},
-	),
-	array(
-		'[null, {}, 0, undefined].map(form => { try { return new FormData(form) instanceof FormData; } catch (e) { return e.name; } })',
-		fn () => array_map(
-			static function ( $form ) {
-				try {
-					return Js::dynamicConstruct( 'FormData', new JsArray( array( $form ) ) ) instanceof \SpacePress\JsFormData;
-				} catch ( JsError $error ) {
-					return $error->jsName;
-				}
-			},
-			array( null, new JsObject(), 0, Js::undefined() )
-		),
-	),
-	array(
-		'(() => { const f = new FormData(); f.append(undefined, "kept"); const errors = ["get", "delete", "append", "set"].map(m => { try { f[m](); } catch (e) { return e.name; } }); return [errors, f.get(undefined)]; })()',
-		function () {
-			$form   = new \SpacePress\JsFormData();
-			$errors = array();
-			$form->append( Js::undefined(), 'kept' );
-			foreach ( array( 'get', 'delete', 'append', 'set' ) as $method ) {
-				try {
-					Js::dynamicCallMethod( $form, $method, new JsArray() );
-				} catch ( JsError $error ) {
-					$errors[] = $error->jsName;
-				}
-			}
-			return array( $errors, $form->get( Js::undefined() ) );
-		},
-	),
-	array(
-		'(() => { const f = new FormData(); const file = new File(["x"], "name", { lastModified: 0 }); f.append("a", file); f.append("b", file, "name"); f.append("c", file, "other"); return [f.get("a") === file, f.get("b") === file, f.get("b").lastModified, f.get("c").lastModified, f.get("c").name]; })()',
-		function () {
-			$form = new \SpacePress\JsFormData();
-			$file = new \SpacePress\JsBlob( 'x', '', 'name', 0, array( 1 ) );
-			$form->append( 'a', $file );
-			$form->append( 'b', $file, 'name' );
-			$form->append( 'c', $file, 'other' );
-			return array( $form->get( 'a' ) === $file, $form->get( 'b' ) === $file, $form->get( 'b' )->lastModified, $form->get( 'c' )->lastModified, $form->get( 'c' )->name );
-		},
-	),
-	array(
-		'(() => { const f = new FormData(); f.append("file", new Blob(["x"]), undefined); let error; try { f.append("text", "x", undefined); } catch (e) { error = e.name; } return [f.get("file").name, error, f.has("text")]; })()',
-		function () {
-			$form = new \SpacePress\JsFormData();
-			$blob = new \SpacePress\JsBlob( 'x', '', null, 0, array( 1 ) );
-			Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'file', $blob, Js::undefined() ) ) );
-			try {
-				Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'text', 'x', Js::undefined() ) ) );
-			} catch ( JsError $error ) {
-				return array( $form->get( 'file' )->name, $error->jsName, $form->has( 'text' ) );
-			}
-			return null;
-		},
-	),
-	array(
 		'["".repeat(1e19), "".repeat(1e100), "".repeat(1e300), "".repeat(-0.5), "x".repeat(NaN), "x".repeat(2.9)]',
 		fn () => array( Js::repeat( '', 1e19 ), Js::repeat( '', 1e100 ), Js::repeat( '', 1e300 ), Js::repeat( '', -0.5 ), Js::repeat( 'x', NAN ), Js::repeat( 'x', 2.9 ) ),
 	),
@@ -369,6 +299,77 @@ $cases = array(
 		function () {
 			$values = array_map( static fn ( $name ) => Js::dynamicCallMethod( new JsArray(), $name, new JsArray( array( static fn () => false ) ) ) === Js::undefined(), array( 'at', 'pop', 'shift', 'find', 'findLast', 'forEach' ) );
 			return array( ...$values, Js::dynamicCallMethod( new JsArray( array( null ) ), 'find', new JsArray( array( static fn () => true ) ) ) === null, Js::dynamicGet( Js::dynamicStaticCall( 'Object', 'fromEntries', new JsArray( array( new JsArray( array( new JsArray( array( 'x' ) ) ) ) ) ) ), 'x' ) === Js::undefined(), Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( new JsArray(), 'length' ) ) ) ); },
+	),
+	array(
+		'(() => { const f = new FormData(); f.append("name", "text"); const context = {}; const seen = []; f.forEach(function (value, name, owner) { seen.push([this === context, value, name, owner === f]); }, context); return seen; })()',
+		function () {
+			$form    = new \SpacePress\JsFormData();
+			$context = new JsObject();
+			$seen    = array();
+			$form->append( 'name', 'text' );
+			$visitor = Js::receiverFunction(
+				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $context, $form ): void {
+					$seen[] = array( $receiver === $context, $value, $name, $owner === $form );
+				}
+			);
+			Js::dynamicCallMethod( $form, 'forEach', new JsArray( array( $visitor, $context ) ) );
+			return $seen;
+		},
+	),
+	array(
+		'[null, {}, 0, undefined].map(form => { try { return new FormData(form) instanceof FormData; } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $form ) {
+				try {
+					return Js::dynamicConstruct( 'FormData', new JsArray( array( $form ) ) ) instanceof \SpacePress\JsFormData;
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( null, new JsObject(), 0, Js::undefined() )
+		),
+	),
+	array(
+		'(() => { const f = new FormData(); f.append(undefined, "kept"); const errors = ["get", "delete", "append", "set"].map(m => { try { f[m](); } catch (e) { return e.name; } }); return [errors, f.get(undefined)]; })()',
+		function () {
+			$form   = new \SpacePress\JsFormData();
+			$errors = array();
+			$form->append( Js::undefined(), 'kept' );
+			foreach ( array( 'get', 'delete', 'append', 'set' ) as $method ) {
+				try {
+					Js::dynamicCallMethod( $form, $method, new JsArray() );
+				} catch ( JsError $error ) {
+					$errors[] = $error->jsName;
+				}
+			}
+			return array( $errors, $form->get( Js::undefined() ) );
+		},
+	),
+	array(
+		'(() => { const f = new FormData(); const file = new File(["x"], "name", { lastModified: 0 }); f.append("a", file); f.append("b", file, "name"); f.append("c", file, "other"); f.set("d", file, "ignored", 0); return [f.get("a") === file, f.get("d") === file, f.get("b") === file, f.get("b").lastModified, f.get("c").lastModified, f.get("c").name]; })()',
+		function () {
+			$form = new \SpacePress\JsFormData();
+			$file = new \SpacePress\JsBlob( 'x', '', 'name', 0, array( 1 ) );
+			$form->append( 'a', $file );
+			$form->append( 'b', $file, 'name' );
+			$form->append( 'c', $file, 'other' );
+			Js::dynamicCallMethod( $form, 'set', new JsArray( array( 'd', $file, 'ignored', 0 ) ) );
+			return array( $form->get( 'a' ) === $file, $form->get( 'd' ) === $file, $form->get( 'b' ) === $file, $form->get( 'b' )->lastModified, $form->get( 'c' )->lastModified, $form->get( 'c' )->name );
+		},
+	),
+	array(
+		'(() => { const f = new FormData(); f.append("file", new Blob(["x"]), undefined); let error; try { f.append({toString(){throw new RangeError()}}, "x", undefined); } catch (e) { error = e.name; } return [f.get("file").name, error, f.has("text")]; })()',
+		function () {
+			$form = new \SpacePress\JsFormData();
+			$blob = new \SpacePress\JsBlob( 'x', '', null, 0, array( 1 ) );
+			Js::dynamicCallMethod( $form, 'append', new JsArray( array( 'file', $blob, Js::undefined() ) ) );
+			try {
+				Js::dynamicCallMethod( $form, 'append', new JsArray( array( new JsObject( array( 'toString' => static fn () => throw new JsError( 'coerced', 'RangeError' ) ) ), 'x', Js::undefined() ) ) );
+			} catch ( JsError $error ) {
+				return array( $form->get( 'file' )->name, $error->jsName, $form->has( 'text' ) );
+			}
+			return null;
+		},
 	),
 	array(
 		'(() => { const q = new URLSearchParams("q=1&q=2"); const f = new FormData(); f.append("x", "one"); f.append("x", "two"); return [Array.from(q), Array.from(f, ([k,v],i) => [k,v,i].join(":"))]; })()',

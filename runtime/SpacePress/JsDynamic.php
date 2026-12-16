@@ -895,13 +895,8 @@ trait JsDynamic {
 				throw new JsError( "FormData.$name requires at least $required arguments", 'TypeError' );
 			}
 			return match ( $name ) {
-				'append' => $receiver->append( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),
-				'set' => $receiver->set( $get( 0 ), $get( 1 ), ...array_slice( $a, 2, 1 ) ),
-				'delete' => $receiver->delete( $get( 0 ) ),
-				'get' => $receiver->get( $get( 0 ) ),
-				'getAll' => $receiver->getAll( $get( 0 ) ),
-				'has' => $receiver->has( $get( 0 ) ),
-				'forEach' => $receiver->forEach( self::callback( $get( 0 ) ), $get( 1 ) ),
+				'append', 'set', 'get', 'getAll', 'has', 'delete' => $receiver->$name( ...$a ),
+				'forEach' => $receiver->forEach( self::callback( $a[0], $get( 1 ) ) ),
 				'keys' => new JsIterator( $receiver->keysIterator(), 'FormData Iterator' ),
 				'values' => new JsIterator( $receiver->valuesIterator(), 'FormData Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'FormData Iterator' ),

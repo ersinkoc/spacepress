@@ -537,10 +537,17 @@ impl Compiler<'_, '_> {
                 return self.response_new(args, span).map(Some);
             }
             "FormData" => {
-                if !args.is_empty() {
+                if args.is_empty() || matches!(args, [ArrEl::Item(e)] if matches!(e.kind, ExprKind::Undefined)) {
+                    return Ok(Some(Out::atom("(new \\SpacePress\\JsFormData())", Ty::Dynamic)));
+                }
+                if !self.javascript_module(self.fx.as_ref().expect("fn").module) {
                     return err(span, "`new FormData()` takes no arguments");
                 }
-                return Ok(Some(Out::atom("(new \\SpacePress\\JsFormData())", Ty::Dynamic)));
+                let argv = self.javascript_args(args)?;
+                return Ok(Some(Out::atom(
+                    format!("\\SpacePress\\Js::dynamicConstruct('FormData', {argv})"),
+                    Ty::Dynamic,
+                )));
             }
             "Buffer" => {
                 return err_help(

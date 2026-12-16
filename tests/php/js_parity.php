@@ -1056,6 +1056,18 @@ $cases = array(
 		},
 	),
 	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["-000000-00-01", "-000000-01-01", "-000000-01-31", "-000000-12-31", "-000000-13-01", "-000000-01-01T00:00:00Z"].map(Date.parse); } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map( Js::dateParse( ... ), array( '-000000-00-01', '-000000-01-01', '-000000-01-31', '-000000-12-31', '-000000-13-01', '-000000-01-01T00:00:00Z' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
@@ -1206,7 +1218,7 @@ $deviations = array(
 	array( 'dynamic nondecimal formatting of unsafe integers fails explicitly', fn () => Js::dynamicCallMethod( 2 ** 60, 'toString', new JsArray( array( 2 ) ) ), array( '$err' => 'TypeError' ) ),
 	array( 'dynamic Error cause fails explicitly', fn () => Js::dynamicConstruct( 'Error', new JsArray( array( 'message', new JsObject( array( 'cause' => Js::undefined() ) ) ) ) ), array( '$err' => 'TypeError' ) ),
 	array( 'an undefined operation result retains its success envelope', fn () => \SpacePress\Response::json( Js::undefined() )->http()[2], '{"data":null}' ),
-	array( 'negative zero Date year returns NaN', fn () => is_nan( (float) Js::date( '-000000-01-01' ) ), true ),
+	array( 'negative zero Date-only year follows legacy fallback', fn () => Js::date( '-000000-01-01' ), 978307200000 ),
 	array(
 		'inherited Error cause is refused',
 		function () {

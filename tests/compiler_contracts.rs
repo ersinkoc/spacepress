@@ -3637,7 +3637,7 @@ fn non_iso_date_literals_parse_or_return_invalid_date() {
 import {missing} from './sp/dates.js';
 export const probe = mutation({}, () => [
   Number.isFinite(new Date('2020-1-1').getTime()),
-  isNaN(new Date('-000000-01-01').getTime()),
+  new Date('-000000-01-01').getTime(),
   new Date('Thu, 01 Jan 1970 00:00:00 GMT').getTime(),
   Date.parse('01/02/50'),
   new Date(50 as unknown as string).getTime(),
@@ -3657,7 +3657,15 @@ export default defineConfig({ name: 'dateparse' });"#,
     );
     assert_eq!(
         result,
-        json!([true, true, 0, -631065600000_i64, 50, -631152000000_i64, true])
+        json!([
+            true,
+            978307200000_i64,
+            0,
+            -631065600000_i64,
+            50,
+            -631152000000_i64,
+            true
+        ])
     );
 }
 

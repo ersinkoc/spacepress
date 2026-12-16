@@ -84,6 +84,11 @@ final class JsDate {
 				$trimmed = $s;
 			}
 		}
+		// The forbidden expanded negative-zero year still falls back for date-only legacy fields.
+		if ( preg_match( '/^-000000-(\d{2})-(\d{2})$/D', $trimmed, $negative_zero ) ) {
+			$s       = (int) $negative_zero[1] . '/' . (int) $negative_zero[2];
+			$trimmed = $s;
+		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
 			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
 		if ( preg_match( $re, $s, $m ) === 1 ) {

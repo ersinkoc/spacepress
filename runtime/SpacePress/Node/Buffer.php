@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'writeFloatLE', 'writeFloatBE', 'readDoubleLE', 'readDoubleBE', 'writeDoubleLE', 'writeDoubleBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'writeFloatLE', 'writeFloatBE', 'readDoubleLE', 'readDoubleBE', 'writeDoubleLE', 'writeDoubleBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE', 'readBigInt64BE', 'readBigInt64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -451,6 +451,8 @@ final class Buffer {
 			),
 			'readBigUInt64BE', 'readBigUint64BE' => self::read_big( $buffer, $arg( 0 ), true ),
 			'readBigUInt64LE', 'readBigUint64LE' => self::read_big( $buffer, $arg( 0 ), false ),
+			'readBigInt64BE' => self::read_big( $buffer, $arg( 0 ), true, true ),
+			'readBigInt64LE' => self::read_big( $buffer, $arg( 0 ), false, true ),
 		};
 	}
 
@@ -784,10 +786,11 @@ final class Buffer {
 		return $at + $size;
 	}
 
-	private static function read_big( JsTypedArray $buffer, mixed $offset, bool $big ): JsBigInt {
+	private static function read_big( JsTypedArray $buffer, mixed $offset, bool $big, bool $signed = false ): JsBigInt {
 		$bytes        = self::slot( $buffer, $offset, 8 );
 		[$high, $low] = array_values( unpack( 'N2', $big ? $bytes : strrev( $bytes ) ) );
-		return JsBigInt::fromInt( $high )->mul( JsBigInt::fromInt( 4294967296 ) )->add( JsBigInt::fromInt( $low ) );
+		$value        = JsBigInt::fromInt( $high )->mul( JsBigInt::fromInt( 4294967296 ) )->add( JsBigInt::fromInt( $low ) );
+		return $signed && 0 !== ( $high & 0x80000000 ) ? $value->sub( JsBigInt::fromDecimal( '18446744073709551616' ) ) : $value;
 	}
 
 	private static function slot( JsTypedArray $buffer, mixed $offset, int $size ): string {

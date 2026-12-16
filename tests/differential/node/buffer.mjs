@@ -148,6 +148,16 @@ export function bufferWriteDouble() {
   return [offsets, buffer.toString("hex"), Number.isNaN(nan.readDoubleLE()), caught(() => Buffer.alloc(7).writeDoubleBE(1))];
 }
 
+export function bufferReadBigInt64() {
+  const be = Buffer.from("ffffffffffffffff80000000000000007fffffffffffffff", "hex");
+  const le = Buffer.from("ffffffffffffffff0000000000000080ffffffffffffff7f", "hex");
+  return [
+    [0, 8, 16].map(offset => be.readBigInt64BE(offset).toString()),
+    [0, 8, 16].map(offset => le.readBigInt64LE(offset).toString()),
+    be.readBigUInt64BE(16).toString(), caught(() => Buffer.alloc(7).readBigInt64LE()),
+  ];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

@@ -85,6 +85,7 @@ final class Zlib {
 				)
 			),
 		);
+		$exports['crc32'] = self::crc32( ... );
 		foreach ( array( 'gzip', 'gunzip', 'deflate', 'inflate', 'deflateRaw', 'inflateRaw', 'unzip' ) as $mode ) {
 			$exports[ $mode . 'Sync' ] = static fn ( mixed $input = JsUndefined::Value, mixed $options = JsUndefined::Value ): JsTypedArray
 				=> Buffer::wrap( self::run( $mode, self::options( $mode, $options ), Buffer::bytes( $input, 'buffer' ) ) );
@@ -92,6 +93,33 @@ final class Zlib {
 				=> self::callback( $mode, $input, $options, $callback );
 		}
 		return $exports;
+	}
+
+	private static function crc32( mixed $input = JsUndefined::Value, mixed $value = JsUndefined::Value ): int {
+		if ( is_string( $input ) ) {
+			$bytes = $input;
+		} elseif ( Buffer::isView( $input ) ) {
+			$bytes = $input->bytes();
+		} else {
+			throw JsError::node( 'The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		if ( JsUndefined::Value === $value ) {
+			$value = 0;
+		}
+		if ( ! is_int( $value ) && ! is_float( $value ) ) {
+			throw JsError::node( 'The "value" argument must be of type number', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		if ( ! is_finite( (float) $value ) || floor( (float) $value ) !== (float) $value || $value < 0 || $value > 0xFFFFFFFF ) {
+			throw JsError::node( 'The value of "value" is out of range', 'RangeError', 'ERR_OUT_OF_RANGE' );
+		}
+		$crc = ( (int) $value ^ 0xFFFFFFFF ) & 0xFFFFFFFF;
+		for ( $index = 0, $length = strlen( $bytes ); $index < $length; ++$index ) {
+			$crc ^= ord( $bytes[ $index ] );
+			for ( $bit = 0; $bit < 8; ++$bit ) {
+				$crc = 0 !== ( $crc & 1 ) ? ( $crc >> 1 ) ^ 0xEDB88320 : $crc >> 1;
+			}
+		}
+		return ( $crc ^ 0xFFFFFFFF ) & 0xFFFFFFFF;
 	}
 
 	private static function callback( string $mode, mixed $input, mixed $options, mixed $callback ): JsUndefined {

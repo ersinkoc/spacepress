@@ -146,5 +146,9 @@ export function zlibPublicSurface() {
     zlib.constants.Z_MIN_LEVEL, zlib.constants.Z_MAX_LEVEL, zlib.constants.Z_DEFAULT_LEVEL,
     zlib.codes.Z_OK, zlib.codes.Z_STREAM_END, zlib.codes.Z_NEED_DICT,
     zlib.codes[0], zlib.codes[1], zlib.codes[2], zlib.codes[-1], zlib.codes[-6],
+    zlib.crc32("hello"), zlib.crc32("hello", 1), zlib.crc32(Uint8Array.of(1, 2)),
+    zlib.crc32(new DataView(Uint8Array.of(3, 4).buffer)),
+    errorOf(() => zlib.crc32("x", -1)), errorOf(() => zlib.crc32("x", 1.5)),
+    errorOf(() => zlib.crc32("x", "1")), errorOf(() => zlib.crc32(new ArrayBuffer(0))),
   ];
 }

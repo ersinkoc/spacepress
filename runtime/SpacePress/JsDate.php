@@ -31,56 +31,25 @@ final class JsDate {
 	 * @param mixed ...$args
 	 */
 	public static function utc( mixed ...$args ): int|float {
-		if ( array() === $args ) {
-			return NAN;
-		}
-		$n = array();
-		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( ! is_finite( $v ) ) {
-				return NAN;
-			}
-			$n[] = $v;
-		}
-		$y  = Js::trunc( $n[0] );
-		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
-		$d  = isset( $n[2] ) ? Js::trunc( $n[2] ) : 1.0;
-		$h  = isset( $n[3] ) ? Js::trunc( $n[3] ) : 0.0;
-		$mi = isset( $n[4] ) ? Js::trunc( $n[4] ) : 0.0;
-		$s  = isset( $n[5] ) ? Js::trunc( $n[5] ) : 0.0;
-		$ms = isset( $n[6] ) ? Js::trunc( $n[6] ) : 0.0;
-		if ( $y >= 0.0 && $y <= 99.0 ) {
-			$y += 1900.0;
-		}
-		return self::make_utc_ms( $y, $mo, $d, $h, $mi, $s, $ms );
+		return self::component_time( $args, true );
 	}
 
-	/**
-	 * Multi-argument `new Date(year, month, day = 1, hours = 0, minutes = 0, seconds = 0, ms = 0)`
-	 * in the local PHP timezone via `DateTimeImmutable`.
-	 *
-	 * @param mixed ...$args
-	 */
+	/** Multi-argument new Date(...) uses local time. */
 	public static function from_components( mixed ...$args ): self {
-		$n = array();
+		return new self( self::component_time( $args, false ) );
+	}
+
+	private static function component_time( array $args, bool $utc ): int|float {
+		$parts = array( NAN, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 );
+		// Later conversions can still have side effects or throw after an invalid component.
 		for ( $i = 0, $count = min( count( $args ), 7 ); $i < $count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( ! is_finite( $v ) ) {
-				return new self( NAN );
-			}
-			$n[] = $v;
+			$value       = $args[ $i ];
+			$parts[ $i ] = is_int( $value ) ? (float) $value : Js::trunc( Js::toNumber( $value ) );
 		}
-		$y  = Js::trunc( $n[0] );
-		$mo = isset( $n[1] ) ? Js::trunc( $n[1] ) : 0.0;
-		$d  = isset( $n[2] ) ? Js::trunc( $n[2] ) : 1.0;
-		$h  = isset( $n[3] ) ? Js::trunc( $n[3] ) : 0.0;
-		$mi = isset( $n[4] ) ? Js::trunc( $n[4] ) : 0.0;
-		$s  = isset( $n[5] ) ? Js::trunc( $n[5] ) : 0.0;
-		$ms = isset( $n[6] ) ? Js::trunc( $n[6] ) : 0.0;
-		if ( $y >= 0.0 && $y <= 99.0 ) {
-			$y += 1900.0;
+		if ( $parts[0] >= 0.0 && $parts[0] <= 99.0 ) {
+			$parts[0] += 1900.0;
 		}
-		return new self( self::make_local_ms( $y, $mo, $d, $h, $mi, $s, $ms ) );
+		return self::make_ms( $utc, ...$parts );
 	}
 
 	/**
@@ -117,7 +86,7 @@ final class JsDate {
 			}
 			$zone = $m[8] ?? '';
 			if ( $has_time && '' === $zone ) {
-				return self::make_local_ms( (float) $y, (float) ( $mo - 1 ), (float) $d, (float) $h, (float) $mi, (float) $sec, (float) $ms );
+				return self::make_ms( false, $y, $mo - 1, $d, $h, $mi, $sec, $ms );
 			}
 			$offset = 0;
 			if ( '' !== $zone && 'Z' !== $zone ) {
@@ -490,8 +459,8 @@ final class JsDate {
 		return new \DateTimeZone( date_default_timezone_get() );
 	}
 
-	private function to_datetime( bool $utc ): ?\DateTimeImmutable {
-		$t = self::time_clip( (float) $this->milliseconds );
+	private function to_datetime( bool $utc, int|float|null $timestamp = null ): ?\DateTimeImmutable {
+		$t = self::time_clip( (float) ( $timestamp ?? $this->milliseconds ) );
 		if ( is_float( $t ) ) {
 			return null;
 		}
@@ -520,29 +489,26 @@ final class JsDate {
 			5 => 2, // sec, ms?
 			default => 1, // ms
 		};
-		$given     = array();
 		$arg_count = min( count( $args ), $max_slots );
 		if ( 0 === $arg_count ) {
 			$this->milliseconds = NAN;
 			return NAN;
 		}
-		// Per ECMA-262, evaluate all provided arguments to numbers before checking validity.
-		$all_finite = true;
-		for ( $i = 0; $i < $arg_count; $i++ ) {
-			$v = (float) Js::toNumber( $args[ $i ] );
-			if ( ! is_finite( $v ) ) {
-				$all_finite = false;
-			}
-			$given[] = $v;
+		// The first coercion can change this Date. Later coercions must use that saved time.
+		$given     = array( Js::trunc( Js::toNumber( $args[0] ) ) );
+		$timestamp = $this->milliseconds;
+		for ( $i = 1; $i < $arg_count; $i++ ) {
+			$given[] = Js::trunc( Js::toNumber( $args[ $i ] ) );
 		}
-		$dt = $this->to_datetime( $utc );
+		$dt = $this->to_datetime( $utc, $timestamp );
 		if ( null === $dt ) {
 			if ( ! $allow_from_nan ) {
+				$this->milliseconds = NAN;
 				return NAN;
 			}
 			$parts = array( 1970.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 );
 		} else {
-			$t     = (int) self::time_clip( (float) $this->milliseconds );
+			$t     = (int) self::time_clip( (float) $timestamp );
 			$ms    = $t % 1000;
 			$ms    = $ms < 0 ? $ms + 1000 : $ms;
 			$parts = array(
@@ -555,54 +521,43 @@ final class JsDate {
 				(float) $ms,
 			);
 		}
-		if ( ! $all_finite ) {
-			$this->milliseconds = NAN;
-			return NAN;
+		foreach ( $given as $i => $value ) {
+			$parts[ $start_slot + $i ] = $value;
 		}
-		for ( $i = 0; $i < $arg_count; $i++ ) {
-			$parts[ $start_slot + $i ] = Js::trunc( $given[ $i ] );
-		}
-		$this->milliseconds = $utc
-			? self::make_utc_ms( $parts[0], $parts[1], $parts[2], $parts[3], $parts[4], $parts[5], $parts[6] )
-			: self::make_local_ms( $parts[0], $parts[1], $parts[2], $parts[3], $parts[4], $parts[5], $parts[6] );
+		$this->milliseconds = self::make_ms( $utc, ...$parts );
 		return $this->milliseconds;
 	}
 
-	private static function make_utc_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
+	private static function make_ms( bool $utc, float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
 		$ym = $y + floor( $mo / 12.0 );
-		$mn = (int) ( fmod( $mo, 12.0 ) );
-		if ( $mn < 0 ) {
-			$mn += 12;
-		}
 		if ( ! is_finite( $ym ) || abs( $ym ) > 300000.0 ) {
 			return NAN;
 		}
-		$day  = (float) self::days_from_civil( (int) $ym, $mn + 1, 1 ) + $d - 1.0;
-		$time = ( ( $h * 60.0 + $mi ) * 60.0 + $s ) * 1000.0 + $ms;
-		return self::time_clip( $day * 86400000.0 + $time );
-	}
-
-	private static function make_local_ms( float $y, float $mo, float $d, float $h, float $mi, float $s, float $ms ): int|float {
-		$local_ms = self::make_utc_ms( $y, $mo, $d, $h, $mi, $s, $ms );
-		if ( is_float( $local_ms ) ) {
+		$mn = (int) fmod( $mo, 12.0 );
+		if ( $mn < 0 ) {
+			$mn += 12;
+		}
+		$day     = (float) self::days_from_civil( (int) $ym, $mn + 1, 1 ) + $d - 1.0;
+		$time    = ( ( $h * 60.0 + $mi ) * 60.0 + $s ) * 1000.0 + $ms;
+		$wall_ms = $day * 86400000.0 + $time;
+		if ( $utc || 'UTC' === date_default_timezone_get() ) {
+			return self::time_clip( $wall_ms );
+		}
+		// A timezone offset can bring a wall time just outside the timestamp range within it.
+		if ( ! is_finite( $wall_ms ) || abs( $wall_ms ) > self::MAX_TIME + 86400000 ) {
 			return NAN;
 		}
-		$tz = self::local_tz();
-		if ( 'UTC' === $tz->getName() ) {
-			return $local_ms;
+		$tz       = self::local_tz();
+		$wall_sec = (int) floor( $wall_ms / 1000.0 );
+		// Probe either side without expanding recurring transitions up to the target year.
+		$date   = new \DateTime( '@0' );
+		$offset = $tz->getOffset( $date->setTimestamp( $wall_sec - 86400 ) );
+		$after  = $tz->getOffset( $date->setTimestamp( $wall_sec + 86400 ) );
+		if ( $offset !== $after ) {
+			// The earlier candidate yields the pre-transition offset in both gaps and overlaps.
+			$offset = $tz->getOffset( $date->setTimestamp( $wall_sec - max( $offset, $after ) ) );
 		}
-		$days          = intdiv( $local_ms, 86400000 ) - ( $local_ms % 86400000 < 0 ? 1 : 0 );
-		$rem           = $local_ms - $days * 86400000;
-		[$yr, $m, $dy] = self::civil_from_days( $days );
-		$hr            = intdiv( $rem, 3600000 );
-		$mn            = intdiv( $rem, 60000 ) % 60;
-		$sc            = intdiv( $rem, 1000 ) % 60;
-		$frac_ms       = $rem % 1000;
-		$dt            = ( new \DateTimeImmutable( '@0' ) )
-			->setTimezone( $tz )
-			->setDate( $yr, $m, $dy )
-			->setTime( $hr, $mn, $sc );
-		return self::time_clip( (float) ( $dt->getTimestamp() * 1000 + $frac_ms ) );
+		return self::time_clip( $wall_ms - $offset * 1000.0 );
 	}
 
 	private static function days_from_civil( int $y, int $m, int $d ): int {
@@ -613,19 +568,5 @@ final class JsDate {
 		$doe = $yoe * 365 + intdiv( $yoe, 4 ) - intdiv( $yoe, 100 ) + $doy;
 
 		return $era * 146097 + $doe - 719468;
-	}
-
-	/** @return array{int, int, int} */
-	private static function civil_from_days( int $z ): array {
-		$z  += 719468;
-		$era = intdiv( $z >= 0 ? $z : $z - 146096, 146097 );
-		$doe = $z - $era * 146097;
-		$yoe = intdiv( $doe - intdiv( $doe, 1460 ) + intdiv( $doe, 36524 ) - intdiv( $doe, 146096 ), 365 );
-		$doy = $doe - ( 365 * $yoe + intdiv( $yoe, 4 ) - intdiv( $yoe, 100 ) );
-		$mp  = intdiv( 5 * $doy + 2, 153 );
-		$d   = $doy - intdiv( 153 * $mp + 2, 5 ) + 1;
-		$m   = $mp + ( $mp < 10 ? 3 : -9 );
-
-		return array( $yoe + $era * 400 + ( $m <= 2 ? 1 : 0 ), $m, $d );
 	}
 }

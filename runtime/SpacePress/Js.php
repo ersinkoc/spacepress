@@ -2855,13 +2855,7 @@ final class Js {
 		if ( $v instanceof JsDate ) {
 			return $v->milliseconds; }
 		$v = self::dynamicPrimitive( $v );
-		if ( is_int( $v ) || is_float( $v ) ) {
-			return JsDate::time_clip( (float) $v );
-		}
-		if ( null === $v || is_bool( $v ) ) {
-			return (int) $v;
-		}
-		return is_string( $v ) ? JsDate::parse( $v ) : NAN;
+		return is_string( $v ) ? JsDate::parse( $v ) : JsDate::time_clip( (float) self::toNumber( $v ) );
 	}
 
 	/** Date.UTC(...) */

@@ -975,6 +975,91 @@ $cases = array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
+	array(
+		'[1n, Symbol.iterator, { valueOf: () => 1n }].map(value => { try { return new Date(value).getTime(); } catch (error) { return error.name; } })',
+		static function () {
+			$big = \SpacePress\JsBigInt::of( '1' );
+			return array_map(
+				static function ( $value ) {
+					try {
+						return Js::dynamicConstruct( 'Date', new JsArray( array( $value ) ) )->getTime();
+					} catch ( JsError $error ) {
+						return $error->jsName; }
+				},
+				array( $big, \SpacePress\JsSymbol::wellKnown( 'iterator' ), new JsObject( array( 'valueOf' => static fn () => $big ) ) )
+			);
+		},
+	),
+	array(
+		'[Date.UTC(), Date.UTC(99.9, 1, 1.8), Date.UTC(2023, Infinity), Date.UTC(2024, 0, 1, 0, 0, 0, 1, Symbol.iterator), Date.UTC(0, -1)]',
+		static fn () => array( Js::dateUTC(), Js::dateUTC( 99.9, 1, 1.8 ), Js::dateUTC( 2023, INF ), Js::dateUTC( 2024, 0, 1, 0, 0, 0, 1, \SpacePress\JsSymbol::wellKnown( 'iterator' ) ), Js::dateUTC( 0, -1 ) ),
+	),
+	array(
+		'(() => { const seen = []; const month = { valueOf() { seen.push("month"); return 0; } }; return [Date.UTC(NaN, month), new Date(NaN, month).getTime(), seen]; })()',
+		static function () {
+			$seen  = array();
+			$month = new JsObject(
+				array( 'valueOf' => static function () use ( &$seen ) {
+					$seen[] = 'month';
+					return 0;
+				} )
+			);
+			return array( Js::dateUTC( NAN, $month ), Js::dynamicConstruct( 'Date', new JsArray( array( NAN, $month ) ) )->getTime(), $seen );
+		},
+	),
+	array(
+		'["setHours", "setUTCHours", "setUTCMinutes"].map(method => { const date = new Date(0); return date[method](1, { valueOf() { date.setTime(Date.UTC(2010, 5, 12)); return 2; } }); })',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map(
+					static function ( $method ) {
+						$date   = new \SpacePress\JsDate( 0 );
+						$second = new JsObject(
+							array( 'valueOf' => static function () use ( $date ) {
+								$date->setTime( Js::dateUTC( 2010, 5, 12 ) );
+								return 2;
+							} )
+						);
+						return $date->$method( 1, $second );
+					},
+					array( 'setHours', 'setUTCHours', 'setUTCMinutes' )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
+		'(() => { const old = process.env.TZ; try { process.env.TZ = "Etc/GMT-1"; const max = Date.parse("+275760-09-13T00:30"); process.env.TZ = "Etc/GMT+1"; return [max, Date.parse("-271821-04-19T23:30")]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			try {
+				date_default_timezone_set( 'Etc/GMT-1' );
+				$max = Js::dateParse( '+275760-09-13T00:30' );
+				date_default_timezone_set( 'Etc/GMT+1' );
+				return array( $max, Js::dateParse( '-271821-04-19T23:30' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "America/New_York"; try { return [new Date(2024, 10, 3, 1, 30).toISOString(), new Date("2024-03-10T02:30").toISOString()]; } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'America/New_York' );
+			try {
+				return array(
+					Js::dynamicConstruct( 'Date', new JsArray( array( 2024, 10, 3, 1, 30 ) ) )->toISOString(),
+					Js::iso( Js::dateParse( '2024-03-10T02:30' ) )
+				);
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
 	array( '[new Date(1.9).getTime(), new Date(8.64e15 + 1).getTime(), new Date(null).getTime()]', fn () => array( Js::date( 1.9 ), Js::date( 8.64e15 + 1 ), Js::date( null ) ) ),
 	array(
 		'[0, -1, 1e12, 8.64e15, -8.64e15, -62198755200000, 253402300800000].map(ms => new Date(ms).toISOString())',

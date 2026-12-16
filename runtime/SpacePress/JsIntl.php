@@ -709,11 +709,11 @@ final class JsIntl {
 		$opts                               = self::read_options( $options );
 		[$locale, $icu_locale, $u_keywords] = self::resolve_locale( 'NumberFormat', $locales, $opts );
 
-		$style = self::number_string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
-
 		$kept_u_ext = array();
 		[$numbering, $icu_locale] = self::resolve_numbering_system( $icu_locale, $opts, $u_keywords, $kept_u_ext );
 		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
+
+		$style = self::number_string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 
 		$currency = self::number_string_option( $opts, 'currency', array(), null );
 		if ( null !== $currency ) {
@@ -736,19 +736,9 @@ final class JsIntl {
 		}
 		$unit_display = self::number_string_option( $opts, 'unitDisplay', array( 'short', 'long', 'narrow' ), 'short' );
 
-		$notation = isset( $opts['notation'] ) && JsUndefined::Value !== $opts['notation'] ? Js::str( $opts['notation'] ) : 'standard';
-		if ( ! in_array( $notation, array( 'standard', 'scientific', 'engineering', 'compact' ), true ) ) {
-			throw new JsError( "Invalid notation option: $notation", 'RangeError' );
-		}
-		$compact_display = isset( $opts['compactDisplay'] ) && JsUndefined::Value !== $opts['compactDisplay'] ? Js::str( $opts['compactDisplay'] ) : 'short';
-		if ( ! in_array( $compact_display, array( 'short', 'long' ), true ) ) {
-			throw new JsError( "Invalid compactDisplay option: $compact_display", 'RangeError' );
-		}
-
-		$sign_display = isset( $opts['signDisplay'] ) && JsUndefined::Value !== $opts['signDisplay'] ? Js::str( $opts['signDisplay'] ) : 'auto';
-		if ( ! in_array( $sign_display, array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), true ) ) {
-			throw new JsError( "Invalid signDisplay option: $sign_display", 'RangeError' );
-		}
+		$notation        = self::number_string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
+		$compact_display = self::number_string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
+		$sign_display    = self::number_string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
 
 		$nf_style = match ( true ) {
 			'scientific' === $notation || 'engineering' === $notation => \NumberFormatter::SCIENTIFIC,
@@ -1976,21 +1966,18 @@ final class JsIntl {
 		if ( null === $locales ) {
 			throw new JsError( 'Incorrect locale information provided', 'TypeError' );
 		}
-		if ( ! $locales instanceof JsArray && ! $locales instanceof JsObject ) {
+		if ( ! $locales instanceof JsArray && ! $locales instanceof JsObject && ! $locales instanceof JsArguments && ! $locales instanceof JsTypedArray ) {
 			return array();
 		}
-		$length = (int) max( 0, min( 9007199254740991, Js::toInteger( Js::toNumber( Js::dynamicGet( $locales, 'length' ) ) ) ) );
-		$out    = array();
-		for ( $index = 0; $index < $length; $index++ ) {
-			if ( ! Js::hasProperty( $index, $locales ) ) {
-				continue;
+		$out = array();
+		foreach ( Js::present_values( $locales ) as $item ) {
+			if ( ! is_string( $item ) ) {
+				if ( null === $item || ! in_array( Js::typeOf( $item ), array( 'object', 'function' ), true ) ) {
+					throw new JsError( 'Language ID should be string', 'TypeError' );
+				}
+				$item = Js::str( $item );
 			}
-			$item = Js::dynamicGet( $locales, $index );
-			if ( ! is_string( $item ) && 'object' !== Js::typeOf( $item ) && 'function' !== Js::typeOf( $item ) || null === $item ) {
-				throw new JsError( 'Language ID should be string', 'TypeError' );
-			}
-			$tag         = self::validate_locale_tag( Js::str( $item ) );
-			$out[ $tag ] = true;
+			$out[ self::validate_locale_tag( $item ) ] = true;
 		}
 		return array_keys( $out );
 	}

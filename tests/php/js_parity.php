@@ -1300,6 +1300,16 @@ $deviations = array_merge(
 			$locales = new JsObject( array( 'length' => 3, 1 => new JsObject( array( 'toString' => static fn () => 'FR' ) ), 2 => 'fr' ) );
 			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
 		}, array( 'fr' ) ),
+		array( 'Intl skips gaps in sparse locale lists and observes additions during conversion', function () {
+			$locales       = new JsObject( array( 'length' => 1000000000000, 900000000000 => 'fr', '02' => 'en', 1000000000000 => null ) );
+			$locales->p[1] = new JsObject( array( 'toString' => static function () use ( $locales ) {
+				$locales->p[2] = 'nl';
+				return 'de';
+			} ) );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'de', 'nl', 'fr' ) ),
+		array( 'Intl rejects explicit null in locale lists', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( null ) ) ), array( '$err' => 'TypeError' ) ),
+		array( 'Intl NumberFormat rejects null notation', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'notation' => null ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects an invalid unit display with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'unitDisplay' => null ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat min2 grouping applies to numbers and BigInts', function () {

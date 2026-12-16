@@ -274,7 +274,8 @@ export function nodeRawEventListeners() {
   emitter.once("tick", onceListener).on("tick", regular);
   const first = emitter.rawListeners("tick");
   const stable = emitter.rawListeners("tick");
-  first[0]("manual");
+  const firstWrapper = first[0];
+  firstWrapper("manual");
   emitter.emit("tick", "emit");
   const removable = new EventEmitter();
   removable.once("tick", onceListener);
@@ -326,7 +327,7 @@ export function nodeLegacyListenerCount() {
   return [
     listenerCount === EventEmitter.listenerCount,
     listenerCount(emitter, "tick"), EventEmitter.listenerCount(emitter, "tick"),
-    caught(() => listenerCount({}, "tick")),
+    listenerCount({}, "tick"),
   ];
 }
 
@@ -404,6 +405,31 @@ export async function nodeEventsAsync() {
     registration = [mode, error.message, failedSetup.listenerCount("data")];
   }
   return [resolved, message, await pendingError, emitter.eventNames(), registration];
+}
+
+export async function nodeEventsAbortSignal() {
+  const aborted = new EventEmitter();
+  const controller = new AbortController();
+  const pending = once(aborted, "ready", { signal: controller.signal });
+  const before = [aborted.listenerCount("ready"), aborted.listenerCount("error")];
+  controller.abort("stop");
+  let abortError;
+  try { await pending; } catch (error) { abortError = [error.name, error.code]; }
+
+  const resolved = new EventEmitter();
+  const later = new AbortController();
+  const value = once(resolved, "ready", { signal: later.signal });
+  resolved.emit("ready", "done");
+  later.abort("late");
+
+  let preAborted;
+  try { await once(new EventEmitter(), "ready", { signal: AbortSignal.abort("early") }); }
+  catch (error) { preAborted = [error.name, error.code]; }
+  let invalid;
+  try { await once(new EventEmitter(), "ready", { signal: 0 }); }
+  catch (error) { invalid = [error.name, error.code]; }
+
+  return [before, abortError, aborted.eventNames(), await value, resolved.eventNames(), preAborted, invalid];
 }
 
 export function utilFormatCssModifier() {

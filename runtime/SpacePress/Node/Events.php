@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SpacePress\Node;
 
 use SpacePress\Js;
+use SpacePress\JsAbortSignal;
 use SpacePress\JsArray;
 use SpacePress\JsClass;
 use SpacePress\JsError;
@@ -223,7 +224,10 @@ final class Events {
 	}
 
 	private static function legacy_count( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): int {
-		return count( self::emitter_state( $emitter )->for_event( self::key( $name ) ) );
+		if ( ! $emitter instanceof JsObject || null === self::$instances || ! isset( self::$instances[ $emitter ] ) ) {
+			return 0;
+		}
+		return count( self::$instances[ $emitter ]->for_event( self::key( $name ) ) );
 	}
 
 	private static function remove( mixed $receiver, mixed $name, object $listener ): JsObject {
@@ -305,31 +309,61 @@ final class Events {
 		return (bool) $list;
 	}
 
-	private static function once( mixed $receiver = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsPromise {
+	private static function once( mixed $receiver = JsUndefined::Value, mixed $name = JsUndefined::Value, mixed $options = JsUndefined::Value ): JsPromise {
 		$promise = new JsPromise();
 		if ( ! $receiver instanceof JsObject || ! isset( self::$instances[ $receiver ] ) ) {
 			$promise->reject( JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' ) );
 			return $promise;
 		}
+		$signal = $options instanceof JsObject ? Js::dynamicGet( $options, 'signal' ) : JsUndefined::Value;
+		if ( JsUndefined::Value !== $signal && ! $signal instanceof JsAbortSignal ) {
+			$promise->reject( JsError::node( 'The "options.signal" property must be an instance of AbortSignal', 'TypeError', 'ERR_INVALID_ARG_TYPE' ) );
+			return $promise;
+		}
+		if ( $signal instanceof JsAbortSignal && $signal->aborted ) {
+			$promise->reject( self::abort_error() );
+			return $promise;
+		}
 		$listener = null;
-		$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, &$listener ): void {
+		$on_abort = null;
+		$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, $signal, &$listener, &$on_abort ): void {
 			self::remove( $receiver, $name, $listener );
+			if ( $signal instanceof JsAbortSignal ) {
+				$signal->removeEventListener( 'abort', $on_abort );
+			}
 			$promise->reject( $error );
 		};
-		$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $on_error ): void {
+		$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $signal, $on_error, &$on_abort ): void {
 			if ( 'error' !== $name ) {
 				self::remove( $receiver, 'error', $on_error );
 			}
+			if ( $signal instanceof JsAbortSignal ) {
+				$signal->removeEventListener( 'abort', $on_abort );
+			}
 			$promise->resolve( new JsArray( $args ) );
+		};
+		$on_abort = static function () use ( $receiver, $name, $promise, $on_error, &$listener ): void {
+			self::remove( $receiver, $name, $listener );
+			if ( 'error' !== $name ) {
+				self::remove( $receiver, 'error', $on_error );
+			}
+			$promise->reject( self::abort_error() );
 		};
 		try {
 			self::add( $receiver, $name, $listener, true, false );
 			if ( 'error' !== $name ) {
 				self::add( $receiver, 'error', $on_error, true, false );
 			}
+			if ( $signal instanceof JsAbortSignal ) {
+				$signal->addEventListener( 'abort', $on_abort, new JsObject( array( 'once' => true ) ) );
+			}
 		} catch ( JsError $error ) {
 			$promise->reject( Js::thrownValue( $error ) );
 		}
 		return $promise;
+	}
+
+	private static function abort_error(): JsError {
+		return JsError::node( 'The operation was aborted', 'AbortError', 'ABORT_ERR' );
 	}
 }

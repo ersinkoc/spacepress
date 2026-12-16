@@ -121,7 +121,15 @@ impl BuiltinModule {
             ],
             BuiltinModule::QueryString => &["parse", "decode", "stringify", "encode", "escape", "unescape"],
             BuiltinModule::StringDecoder => &["StringDecoder"],
-            BuiltinModule::Events => &["EventEmitter", "once"],
+            BuiltinModule::Events => &[
+                "EventEmitter",
+                "once",
+                "getEventListeners",
+                "getMaxListeners",
+                "setMaxListeners",
+                "listenerCount",
+                "errorMonitor",
+            ],
             BuiltinModule::Util => &[
                 "format",
                 "inspect",

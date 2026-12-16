@@ -541,25 +541,17 @@ final class Js {
 
 	/** Math.hypot(...values): ±Infinity dominates NaN per ECMA-262 21.3.2.18. */
 	public static function hypot( int|float ...$values ): int|float {
-		if ( array() === $values ) {
-			return 0;
-		}
 		$max     = 0.0;
 		$has_nan = false;
-		$floats  = array();
 		foreach ( $values as $v ) {
-			$f = (float) self::n( $v );
-			if ( is_infinite( $f ) ) {
+			$abs = abs( (float) $v );
+			if ( is_infinite( $abs ) ) {
 				return INF;
 			}
-			if ( is_nan( $f ) ) {
+			if ( is_nan( $abs ) ) {
 				$has_nan = true;
-			} else {
-				$abs = abs( $f );
-				if ( $abs > $max ) {
-					$max = $abs;
-				}
-				$floats[] = $abs;
+			} elseif ( $abs > $max ) {
+				$max = $abs;
 			}
 		}
 		if ( $has_nan ) {
@@ -570,8 +562,8 @@ final class Js {
 		}
 		$sum          = 0.0;
 		$compensation = 0.0;
-		foreach ( $floats as $abs ) {
-			$ratio        = $abs / $max;
+		foreach ( $values as $v ) {
+			$ratio        = $v / $max;
 			$term         = $ratio * $ratio - $compensation;
 			$next         = $sum + $term;
 			$compensation = ( $next - $sum ) - $term;
@@ -2131,8 +2123,7 @@ final class Js {
 	public static function max( int|float ...$n ): int|float {
 		$best = -INF;
 		foreach ( $n as $x ) {
-			$x = self::n( $x );
-			if ( is_nan( (float) $x ) ) {
+			if ( is_float( $x ) && is_nan( $x ) ) {
 				return NAN;
 			}
 			if ( $x > $best || ( 0.0 === (float) $x && 0.0 === (float) $best && ! self::isNegZero( $x ) ) ) {
@@ -2140,14 +2131,13 @@ final class Js {
 			}
 		}
 
-		return $best;
+		return self::n( $best );
 	}
 
 	public static function min( int|float ...$n ): int|float {
 		$best = INF;
 		foreach ( $n as $x ) {
-			$x = self::n( $x );
-			if ( is_nan( (float) $x ) ) {
+			if ( is_float( $x ) && is_nan( $x ) ) {
 				return NAN;
 			}
 			if ( $x < $best || ( 0.0 === (float) $x && 0.0 === (float) $best && self::isNegZero( $x ) ) ) {
@@ -2155,7 +2145,7 @@ final class Js {
 			}
 		}
 
-		return $best;
+		return self::n( $best );
 	}
 
 	private static function isNegZero( int|float $x ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.

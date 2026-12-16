@@ -82,24 +82,18 @@ final class JsTypedArray {
 		if ( $first instanceof \Closure || $first instanceof JsDataView || $first instanceof JsBlob ) {
 			return self::allocate( $kind, 0 );
 		}
-		$values = self::list_of( $first );
+		$values = self::iterable_values( $first );
+		if ( null === $values ) {
+			$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $first, 'length' ) ) ) ) );
+			$out    = self::allocate( $kind, $length );
+			for ( $i = 0; $i < $length; $i++ ) {
+				$out->put( $i, Js::toNumber( Js::dynamicGet( $first, (string) $i ) ) ); }
+			return $out;
+		}
 		$out    = self::allocate( $kind, count( $values ) );
 		foreach ( $values as $i => $value ) {
 			$out->put( $i, Js::toNumber( $value ) ); }
 		return $out;
-	}
-
-	/** Values of an iterable or array-like object, read before any conversion (§23.2.5.1). */
-	private static function list_of( mixed $source ): array {
-		$iterable = self::iterable_values( $source );
-		if ( null !== $iterable ) {
-			return $iterable;
-		}
-		$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );
-		$values = array();
-		for ( $i = 0; $i < $length; $i++ ) {
-			$values[] = Js::dynamicGet( $source, (string) $i ); }
-		return $values;
 	}
 
 	/** Consume a native or custom iterable once, or return null for an array-like object. */

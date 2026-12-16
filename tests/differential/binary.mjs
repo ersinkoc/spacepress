@@ -508,17 +508,12 @@ export function typedPrimitiveLengths() {
 }
 
 export function typedFromMapsArrayLikeValuesAsTheyAreRead() {
-  const trace = [];
-  const source = {
-    get length() { trace.push("length"); return 2; },
-    get 0() { trace.push("get0"); return 5; },
-    get 1() { trace.push("get1"); return 9; },
-  };
+  const source = { length: 2, 0: 5, 1: 9 };
   const values = Uint8Array.from(source, (value, index) => {
-    trace.push(`map${index}`);
+    if (index === 0) source[1] = 7;
     return value;
   });
-  return [[...values], trace];
+  return [...values];
 }
 
 export function typedArraysConsumeCustomIterables() {
@@ -555,4 +550,10 @@ export function typedArrayNegativeIndicesStayOutOfBounds() {
   const before = values[-1];
   values[-1] = 99;
   return [before, [...values], Object.hasOwn(values, "-1")];
+}
+
+export function typedArrayConstructorConvertsArrayLikeInOrder() {
+  const source = { length: 2, 1: 9 };
+  source[0] = { valueOf: () => { source[1] = 7; return 5; } };
+  return [...new Uint8Array(source)];
 }

@@ -1258,6 +1258,83 @@ foreach ( $walks as $method ) {
 		);
 	}
 }
+foreach ( array( 'register ready', 'register error', 'emit error', 'throw' ) as $scenario ) {
+	$deviations[] = array(
+		"events.once keeps cancellation private and terminal during $scenario",
+		static function () use ( $scenario ) {
+			$events  = \SpacePress\Node\Module::get( 'events' );
+			$emitter = $events->member( 'EventEmitter' )->construct();
+			$signal  = new \SpacePress\JsAbortSignal();
+			$on      = Js::dynamicMethod( $emitter, 'on' );
+			$on( 'newListener', static function ( $name ) use ( $signal, $scenario ) {
+				if ( "register $name" === $scenario ) {
+					$signal->signalAbort( 'stop' );
+				}
+			} );
+			$on( 'removeListener', static function ( $name ) use ( $emitter, $scenario ) {
+				if ( 'ready' === $name ) {
+					if ( 'throw' === $scenario ) {
+						throw new JsError( 'observer' );
+					}
+					if ( 'emit error' === $scenario ) {
+						Js::dynamicMethod( $emitter, 'emit' )( 'error', new JsError( 'reentrant' ) );
+					}
+				}
+			} );
+			$wait = $events->call( 'once', array( $emitter, 'ready', new JsObject( array( 'signal' => $signal ) ) ) );
+			$wait->then( null, null, false );
+			$visible = $events->call( 'getEventListeners', array( $signal, 'abort' ) );
+			$thrown  = null;
+			try {
+				$signal->signalAbort( 'stop' );
+			} catch ( JsError $error ) {
+				$thrown = $error->getMessage();
+			}
+			$count = Js::dynamicMethod( $emitter, 'listenerCount' );
+			return array( count( $visible->a ), $wait->result->node_code ?? null, $wait->result->cause ?? null, $count( 'ready' ), $count( 'error' ), $thrown );
+		},
+		array( 0, 'ABORT_ERR', 'stop', 0, 0, 'throw' === $scenario ? 'observer' : null ),
+	);
+}
+$deviations[] = array(
+	'events.once returns the setup rejection even if rollback throws',
+	static function () {
+		$events  = \SpacePress\Node\Module::get( 'events' );
+		$emitter = $events->member( 'EventEmitter' )->construct();
+		$signal  = new \SpacePress\JsAbortSignal();
+		$on      = Js::dynamicMethod( $emitter, 'on' );
+		$on( 'newListener', static function ( $name ) {
+			if ( 'error' === $name ) {
+				throw new JsError( 'setup' );
+			}
+		} );
+		$on( 'removeListener', static function () {
+			throw new JsError( 'rollback' );
+		} );
+		$wait = $events->call( 'once', array( $emitter, 'ready', new JsObject( array( 'signal' => $signal ) ) ) );
+		$wait->then( null, null, false );
+		return array( $wait->result->getMessage(), Js::dynamicMethod( $emitter, 'listenerCount' )( 'ready' ) );
+	},
+	array( 'setup', 0 ),
+);
+$deviations[] = array(
+	'calling a stale events.once listener cannot detach a newer wait on the same signal',
+	static function () {
+		$events  = \SpacePress\Node\Module::get( 'events' );
+		$emitter = $events->member( 'EventEmitter' )->construct();
+		$signal  = new \SpacePress\JsAbortSignal();
+		$args    = array( $emitter, 'ready', new JsObject( array( 'signal' => $signal ) ) );
+		$first   = $events->call( 'once', $args );
+		$stale   = Js::dynamicMethod( $emitter, 'listeners' )( 'ready' )->a[0];
+		Js::dynamicMethod( $emitter, 'emit' )( 'ready', 'first' );
+		$next = $events->call( 'once', $args );
+		$next->then( null, null, false );
+		$stale();
+		$signal->signalAbort( 'stop' );
+		return array( $first->result->a, $next->result->node_code ?? null );
+	},
+	array( array( 'first' ), 'ABORT_ERR' ),
+);
 $deviations[] = array(
 	'AbortSignal runs dependent listeners before reporting the original listener error',
 	static function () {

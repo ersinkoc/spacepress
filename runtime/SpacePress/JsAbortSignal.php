@@ -13,17 +13,26 @@ final class JsAbortSignal {
 	public bool $aborted            = false;
 	public mixed $reason            = JsUndefined::Value;
 	private ?\Closure $onabort      = null;
-	/** @var list<array{0: \Closure, 1: bool}|null> listener, once */
+	/** @var array<int, array{0: \Closure, 1: bool}|\Closure> Public [listener, once] or private cancellation step, in registration order. */
 	private array $listeners = array();
 	/** Dependents of AbortSignal.any: aborted with this signal's reason. */
 	private array $dependents = array();
 	/** For a composite (AbortSignal.any) signal: the non-composite signals it follows. */
 	private ?array $sources = null;
 
+	public function add_abort_step( \Closure $step ): int {
+		$this->listeners[] = $step;
+		return array_key_last( $this->listeners );
+	}
+
+	public function remove_abort_step( int $id ): void {
+		unset( $this->listeners[ $id ] );
+	}
+
 	public function abort_listeners(): JsArray {
 		$result = new JsArray();
 		foreach ( $this->listeners as $entry ) {
-			if ( null !== $entry ) {
+			if ( is_array( $entry ) ) {
 				$result->a[] = $entry[0] === self::$handler_marker ? $this->onabort : $entry[0];
 			}
 		}
@@ -117,7 +126,7 @@ final class JsAbortSignal {
 			throw new JsError( 'addEventListener options must be an object or boolean', 'TypeError' );
 		}
 		foreach ( $this->listeners as $entry ) {
-			if ( null !== $entry && $entry[0] === $listener ) {
+			if ( is_array( $entry ) && $entry[0] === $listener ) {
 				return JsUndefined::Value; }
 		}
 		$this->listeners[] = array( $listener, $once );
@@ -128,13 +137,8 @@ final class JsAbortSignal {
 		if ( Js::str( $type ) !== 'abort' ) {
 			return JsUndefined::Value; }
 		foreach ( $this->listeners as $i => $entry ) {
-			if ( null !== $entry && $entry[0] === $listener ) {
-				// Dispatch needs stable indexes. A reusable signal must not accumulate empty slots.
-				if ( $this->aborted ) {
-					$this->listeners[ $i ] = null;
-				} else {
-					array_splice( $this->listeners, $i, 1 );
-				}
+			if ( is_array( $entry ) && $entry[0] === $listener ) {
+				unset( $this->listeners[ $i ] );
 				break;
 			}
 		}
@@ -170,32 +174,38 @@ final class JsAbortSignal {
 	}
 
 	private function dispatch(): ?\Throwable {
-		if ( array() === $this->listeners ) {
-			return null;
-		}
-		$event = new JsObject(
-			array(
-				'type'          => 'abort',
-				'target'        => $this,
-				'currentTarget' => $this,
-			)
-		);
+		$event = null;
 		$error = null;
-		// Listeners added during dispatch don't run; removed ones don't run either.
-		$count = count( $this->listeners );
-		for ( $i = 0; $i < $count; $i++ ) {
-			$entry = $this->listeners[ $i ];
+		// Snapshot keys only. A callback can remove a later entry or add a new one.
+		foreach ( array_keys( $this->listeners ) as $i ) {
+			$entry = $this->listeners[ $i ] ?? null;
 			if ( null === $entry ) {
-				continue; }
-			if ( $entry[1] ) {
-				$this->listeners[ $i ] = null; }
+				continue;
+			}
 			try {
+				if ( $entry instanceof \Closure ) {
+					unset( $this->listeners[ $i ] );
+					$entry();
+					continue;
+				}
+				if ( $entry[1] ) {
+					unset( $this->listeners[ $i ] );
+				}
+				$event ??= new JsObject(
+					array(
+						'type'          => 'abort',
+						'target'        => $this,
+						'currentTarget' => $this,
+					)
+				);
 				( $entry[0] === self::$handler_marker ? $this->onabort : $entry[0] )( $event );
 			} catch ( \Throwable $e ) {
 				$error ??= $e;
 			}
 		}
-		$event->p['currentTarget'] = null;
+		if ( null !== $event ) {
+			$event->p['currentTarget'] = null;
+		}
 		return $error;
 	}
 

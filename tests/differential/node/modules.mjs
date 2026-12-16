@@ -433,7 +433,7 @@ export async function nodeEventsAbortSignal() {
   const aborted = new EventEmitter();
   const controller = new AbortController();
   const pending = once(aborted, "ready", { signal: controller.signal });
-  const before = [aborted.listenerCount("ready"), aborted.listenerCount("error"), getEventListeners(controller.signal, "abort").length];
+  const before = [aborted.listenerCount("ready"), aborted.listenerCount("error")];
   controller.abort("stop");
   let abortError;
   try { await pending; } catch (error) { abortError = [error.name, error.code, Object.hasOwn(error, "cause"), "cause" in error, error.cause]; }
@@ -460,7 +460,26 @@ export async function nodeEventsAbortSignal() {
   try { await once(new EventEmitter(), "ready", { signal: 0 }); }
   catch (error) { invalid = [error.name, error.code]; }
 
-  return [before, abortError, aborted.eventNames(), await value, resolved.eventNames(), remaining, order, preAborted, invalid];
+  const early = new AbortController();
+  const racing = new EventEmitter();
+  early.signal.addEventListener("abort", () => racing.emit("ready", "early"));
+  const winner = once(racing, "ready", { signal: early.signal });
+  early.abort();
+
+  const interrupted = [];
+  for (const event of ["ready", "error"]) {
+    const emitter = new EventEmitter();
+    const source = new AbortController();
+    const wait = once(emitter, "ready", { signal: source.signal });
+    emitter.on("removeListener", name => {
+      if (name !== event) throw new Error("cleanup");
+    });
+    try { emitter.emit(event, "value"); } catch (error) { interrupted.push(error.message); }
+    source.abort("after cleanup");
+    try { await wait; } catch (error) { interrupted.push([error.code, error.cause]); }
+  }
+
+  return [before, abortError, aborted.eventNames(), await value, resolved.eventNames(), remaining, order, preAborted, invalid, await winner, interrupted];
 }
 
 class ThrowingEventOptions {

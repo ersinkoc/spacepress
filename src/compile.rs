@@ -5816,7 +5816,10 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 Ok(Out::atom(format!("\\SpacePressApp\\{name}()"), ty))
             }
             Value::Symbol(symbol) => {
-                self.require_javascript_symbols(span)?;
+                // Node exports remain dynamic values in authored TypeScript too.
+                if !matches!(**symbol, SymbolVal::NodeExport(..)) {
+                    self.require_javascript_symbols(span)?;
+                }
                 let php = self.symbol_php(symbol);
                 Ok(Out::atom(php, Ty::Dynamic))
             }
@@ -6067,6 +6070,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
         match &**symbol {
             SymbolVal::Registered(key) => format!("\\SpacePress\\JsSymbol::for({})", php_str(key)),
             SymbolVal::WellKnown(name) => format!("\\SpacePress\\JsSymbol::wellKnown({})", php_str(name)),
+            SymbolVal::NodeExport(module, name) => self.node_value(*module, Some(name)).php,
             SymbolVal::Unique(description) => {
                 let key = (self.owner(), 5, Rc::as_ptr(symbol) as usize);
                 let name = match self.data_helpers.get(&key) {

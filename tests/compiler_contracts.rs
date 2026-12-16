@@ -2838,6 +2838,11 @@ fn symbols_and_weak_collections_match_node_in_imported_javascript() {
     // The files-sdk patterns: a registered brand defined nonenumerable on an object, a
     // symbol-keyed spread wrapper, and module-level WeakMap state per instance.
     let helper = r#"
+import EventEmitter, { errorMonitor } from "node:events";
+const MONITOR = EventEmitter.errorMonitor;
+const monitorType = typeof errorMonitor;
+const monitorName = MONITOR.description;
+const monitorAlias = MONITOR === errorMonitor;
 const BRAND = Symbol.for("files-sdk.FilesError");
 const LOCAL = Symbol("local");
 const BARE = Symbol();
@@ -2861,7 +2866,7 @@ class Holder {
   [BRAND] = null;
 }
 const class_instance = () => new Holder();
-export function probe() {
+export function probe(importedMonitor) {
   const branded = brand({ code: "NotFound" });
   const plain = { code: "x" };
   const wrapped = { ...plain, [LOCAL]: 3, extra: 1, ["__proto__"]: 4 };
@@ -2897,6 +2902,7 @@ export function probe() {
     close: [attempt(() => new WeakMap(source)), attempt(() => Object.fromEntries(source)), events],
     entries: [new Map([entry]).get(1), object[1], object[LOCAL], object[fresh], Object.keys(object)],
     callbacks,
+    monitor: [monitorType, monitorName, monitorAlias, typeof MONITOR, importedMonitor === MONITOR, MONITOR === EventEmitter.errorMonitor, MONITOR === Symbol.for("events.errorMonitor"), Symbol.keyFor(MONITOR) === undefined],
     typeofs: [typeof BRAND, typeof Symbol.iterator, typeof Symbol, typeof WeakMap, typeof globalThis.Symbol, typeof globalThis.window, typeof globalThis.Bun, typeof internals],
     identity: [BRAND === Symbol.for("files-sdk.FilesError"), LOCAL === fresh, LOCAL === local(), Symbol.keyFor(BRAND), Symbol.keyFor(LOCAL) === undefined, Symbol.iterator === Symbol.iterator, BRAND == Symbol.for("files-sdk.FilesError")],
     strings: [String(BRAND), LOCAL.toString(), LOCAL.description, BARE.description === undefined, String(BARE), String(Symbol.asyncIterator), Symbol.hasInstance.description, Symbol.toStringTag.toString(), String(Symbol(42))],
@@ -2918,7 +2924,7 @@ export function probe() {
         .args([
             "--input-type=module",
             "-e",
-            "import {probe} from './sp/helpers.mjs'; process.stdout.write(JSON.stringify(probe()));",
+            "import {errorMonitor} from 'node:events'; import {probe} from './sp/helpers.mjs'; process.stdout.write(JSON.stringify(probe(errorMonitor)));",
         ])
         .output()
         .unwrap();
@@ -2926,7 +2932,7 @@ export function probe() {
     let expected: Value = serde_json::from_slice(&node.stdout).unwrap();
     std::fs::write(
         tmp.path().join("spacepress.config.ts"),
-        "import { defineConfig, mutation } from 'spacepress'; import { probe, unmodeled } from './sp/helpers.mjs'; const __probe = mutation({}, () => probe()); export { __probe as probe }; const __unmodeled = mutation({}, () => unmodeled()); export { __unmodeled as unmodeled }; export default defineConfig({ name: 'symbols' });",
+        "import { defineConfig, mutation } from 'spacepress'; import { errorMonitor } from 'node:events'; import { probe, unmodeled } from './sp/helpers.mjs'; const __probe = mutation({}, () => probe(errorMonitor)); export { __probe as probe }; const __unmodeled = mutation({}, () => unmodeled()); export { __unmodeled as unmodeled }; export default defineConfig({ name: 'symbols' });",
     )
     .unwrap();
     let content = build_wp(tmp.path());

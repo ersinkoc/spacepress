@@ -659,7 +659,7 @@ final class Fetch {
 		$transfer->close           = null;
 		$transfer->error           = null;
 		$transfer->signal          = $signal;
-		$transfer->abort_listener  = null;
+		$transfer->abort_step      = null;
 		$transfer->progress        = false;
 
 		curl_setopt(
@@ -728,11 +728,14 @@ final class Fetch {
 		);
 
 		if ( null !== $signal ) {
-			$listener                 = static function () use ( $transfer, $signal ): void {
-				self::abort_transfer( $transfer, $signal->reason );
-			};
-			$transfer->abort_listener = $listener;
-			$signal->addEventListener( 'abort', $listener );
+			if ( $signal->aborted ) {
+				return JsPromise::rejected( $signal->reason );
+			}
+			$transfer->abort_step = $signal->add_abort_step(
+				static function () use ( $transfer, $signal ): void {
+					self::abort_transfer( $transfer, $signal->reason );
+				}
+			);
 		}
 
 		self::$multi ??= curl_multi_init();
@@ -929,9 +932,9 @@ final class Fetch {
 	}
 
 	private static function detach_signal( \stdClass $transfer ): void {
-		if ( null !== $transfer->signal && null !== $transfer->abort_listener ) {
-			$transfer->signal->removeEventListener( 'abort', $transfer->abort_listener );
-			$transfer->abort_listener = null;
+		if ( null !== $transfer->signal && null !== $transfer->abort_step ) {
+			$transfer->signal->remove_abort_step( $transfer->abort_step );
+			$transfer->abort_step = null;
 		}
 	}
 

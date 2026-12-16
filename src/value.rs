@@ -213,11 +213,12 @@ pub struct CollVal {
     pub entries: Vec<(Value, Value)>,
 }
 
-/// Registered and well-known symbols are identified by name; others by allocation.
+/// Registered, well-known and module symbols are identified by name; others by allocation.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SymbolVal {
     Registered(Rc<str>),
     WellKnown(&'static str),
+    NodeExport(crate::builtins::BuiltinModule, &'static str),
     Unique(Option<Rc<str>>),
 }
 
@@ -229,6 +230,7 @@ impl SymbolVal {
         match self {
             SymbolVal::Registered(key) => Some(key.to_string()),
             SymbolVal::WellKnown(name) => Some(format!("Symbol.{name}")),
+            SymbolVal::NodeExport(module, name) => Some(format!("{}.{name}", module.name())),
             SymbolVal::Unique(description) => description.as_ref().map(|d| d.to_string()),
         }
     }

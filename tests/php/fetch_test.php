@@ -28,6 +28,7 @@ use SpacePress\JsWritableStream;
 use SpacePress\Media;
 use SpacePress\Media\RemoteDownload;
 use SpacePress\Media\VerifiedDownload;
+use SpacePress\Node\Module;
 use SpacePress\Schema;
 use SpacePress\Source;
 use SpacePress\Store;
@@ -754,8 +755,15 @@ try {
 				}
 				// In-flight AbortController triggered via timer.
 				$controller = new JsAbortController();
+				$listener   = static function (): void {};
+				$controller->signal->addEventListener( 'abort', $listener );
 				Timers::set(
-					static function () use ( $controller ): void {
+					static function () use ( $controller, $listener ): void {
+						eq(
+							'listener inspection exposes the user callback but keeps in-flight fetch cancellation private',
+							Module::get( 'events' )->call( 'getEventListeners', array( $controller->signal, 'abort' ) )->a,
+							array( $listener )
+						);
 						$controller->abort();
 					},
 					50,

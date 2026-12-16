@@ -177,13 +177,17 @@ final class Events {
 		return $value;
 	}
 
-	private static function add( mixed $receiver, mixed $name, mixed $listener, bool $once, bool $prepend ): JsObject {
+	private static function add( mixed $receiver, mixed $name, mixed $listener, bool $once, bool $prepend, ?JsPromise $wait = null ): JsObject {
 		$listener = self::listener( $listener );
 		$state    = self::state( $receiver );
 		if ( $state->listeners->has( 'newListener' ) ) {
 			self::emit( $receiver, 'newListener', $name, $listener );
 		}
-		$key   = self::key( $name );
+		$key = self::key( $name );
+		// Both newListener and key coercion can synchronously settle an abortable wait.
+		if ( null !== $wait && JsPromise::PENDING !== $wait->state ) {
+			return $receiver;
+		}
 		$list  = $state->for_event( $key );
 		$entry = array(
 			'listener' => $listener,
@@ -367,39 +371,53 @@ final class Events {
 				throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 			}
 			$listener = null;
-			$on_abort = null;
-			$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, $signal, &$listener, &$on_abort ): void {
+			$abort_id = null;
+			$on_error = static function ( mixed $error = JsUndefined::Value ) use ( $receiver, $name, $promise, $signal, &$listener, &$abort_id ): void {
 				self::remove( $receiver, $name, $listener );
-				if ( $signal instanceof JsAbortSignal ) {
-					$signal->removeEventListener( 'abort', $on_abort );
+				if ( null !== $abort_id ) {
+					$signal->remove_abort_step( $abort_id );
 				}
 				$promise->reject( $error );
 			};
-			$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $signal, $on_error, &$on_abort ): void {
+			$listener = static function ( mixed ...$args ) use ( $receiver, $name, $promise, $signal, $on_error, &$abort_id ): void {
 				if ( 'error' !== $name ) {
 					self::remove( $receiver, 'error', $on_error );
 				}
-				if ( $signal instanceof JsAbortSignal ) {
-					$signal->removeEventListener( 'abort', $on_abort );
+				if ( null !== $abort_id ) {
+					$signal->remove_abort_step( $abort_id );
 				}
 				$promise->resolve( new JsArray( $args ) );
 			};
-			self::add( $receiver, $name, $listener, true, false );
-			if ( 'error' !== $name ) {
-				self::add( $receiver, 'error', $on_error, true, false );
-			}
 			if ( $signal instanceof JsAbortSignal ) {
-				$on_abort = static function () use ( $receiver, $name, $promise, $signal, $on_error, $listener ): void {
-					self::remove( $receiver, $name, $listener );
-					if ( 'error' !== $name ) {
-						self::remove( $receiver, 'error', $on_error );
+				$abort_id = $signal->add_abort_step(
+					static function () use ( $receiver, $name, $promise, $signal, $on_error, $listener ): void {
+						// removeListener observers may throw or emit another event.
+						$promise->reject( self::abort_error( $signal ) );
+						try {
+							self::remove( $receiver, $name, $listener );
+						} finally {
+							if ( 'error' !== $name ) {
+								self::remove( $receiver, 'error', $on_error );
+							}
+						}
 					}
-					$promise->reject( self::abort_error( $signal ) );
-				};
-				$signal->addEventListener( 'abort', $on_abort, new JsObject( array( 'once' => true ) ) );
+				);
+			}
+			$wait = null === $abort_id ? null : $promise;
+			self::add( $receiver, $name, $listener, true, false, $wait );
+			if ( 'error' !== $name && JsPromise::PENDING === $promise->state ) {
+				self::add( $receiver, 'error', $on_error, true, false, $wait );
 			}
 		} catch ( JsError $error ) {
 			$promise->reject( Js::thrownValue( $error ) );
+			if ( isset( $abort_id ) ) {
+				$signal->remove_abort_step( $abort_id );
+				try {
+					self::remove( $receiver, $name, $listener );
+				} catch ( JsError ) {
+					// The setup error already rejected the promise. Keep that first failure.
+				}
+			}
 		}
 		return $promise;
 	}

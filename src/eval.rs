@@ -5611,6 +5611,9 @@ fn node_default(module: crate::builtins::BuiltinModule) -> Value {
 
 fn node_export(module: crate::builtins::BuiltinModule, name: &str, span: Span) -> R<Value> {
     let f = module.export(name, span).map_err(Ctl::Err)?;
+    if module == crate::builtins::BuiltinModule::Events && f == "errorMonitor" {
+        return Ok(Value::Symbol(Rc::new(SymbolVal::NodeExport(module, f))));
+    }
     if module == crate::builtins::BuiltinModule::Path {
         match f {
             "sep" => return Ok(Value::str("/")),

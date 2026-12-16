@@ -21,7 +21,7 @@ final class JsTransformStream {
 
 		$method = static function ( string $name ) use ( $transformer ): ?\Closure {
 			$value = Js::dynamicGet( $transformer, $name );
-			if ( Js::isNullish( $value ) ) {
+			if ( 'start' === $name ? JsUndefined::Value === $value : ! Js::truthy( $value ) ) {
 				return null;
 			}
 			if ( ! $value instanceof \Closure ) {

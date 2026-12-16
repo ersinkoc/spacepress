@@ -1565,7 +1565,7 @@ trait JsDynamic {
 		if ( 'WritableStream' === $constructor ) {
 			return new JsWritableStream( ...$a ); }
 		if ( 'TransformStream' === $constructor ) {
-			return new JsTransformStream( $a[0] ?? JsUndefined::Value ); }
+			return new JsTransformStream( array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value ); }
 		if ( in_array( $constructor, Builtins::ERROR_CONSTRUCTORS, true ) ) {
 			$message = array_key_exists( 0, $a ) ? $a[0] : JsUndefined::Value;
 			$text    = JsUndefined::Value === $message ? '' : self::str( $message );

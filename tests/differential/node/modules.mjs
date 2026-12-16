@@ -2,7 +2,7 @@ import path, { posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, once } from "node:events";
+import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, once } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -297,6 +297,13 @@ export function nodeGetEventListeners() {
     snapshot.length, snapshot[0] === first, getEventListeners(emitter, "tick")[1] === second,
     emitter.listenerCount("tick"), caught(() => getEventListeners({}, "tick")),
   ];
+}
+
+export function nodeGetMaxListeners() {
+  const emitter = new EventEmitter();
+  const initial = getMaxListeners(emitter);
+  emitter.setMaxListeners(3);
+  return [initial, getMaxListeners(emitter), caught(() => getMaxListeners({}))];
 }
 
 export function nodeEventRegistrationName() {

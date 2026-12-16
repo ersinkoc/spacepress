@@ -34,6 +34,7 @@ final class Events {
 			'getEventListeners' => static fn ( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
 				array_column( self::emitter_state( $emitter )->for_event( self::key( $name ) ), 'listener' )
 			),
+			'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => self::emitter_state( $emitter )->limit(),
 		);
 	}
 

@@ -983,6 +983,10 @@ $cases = array(
 		'["2020-01-01T12:34:56Z junk", "Jan 1 2000 GMT+0100foo", "2020-01-01T12:34:56Z", "Jan 1 2000 GMT+0100"].map(Date.parse)',
 		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100' ) ),
 	),
+	array(
+		'["Jan 1 2000 UT", "Jan 1 2000 CET", "Jan 1 2000 EET", "Jan 1 2000 EST", "Jan 1 2000 PST"].map(Date.parse)',
+		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( 'Jan 1 2000 UT', 'Jan 1 2000 CET', 'Jan 1 2000 EET', 'Jan 1 2000 EST', 'Jan 1 2000 PST' ) ),
+	),
 );
 
 $deviations = array(

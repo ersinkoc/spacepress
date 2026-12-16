@@ -172,6 +172,10 @@ final class JsDate {
 		}
 		// Strip trailing JS timezone parenthetical like `(Coordinated Universal Time)` that PHP dislikes.
 		$candidate = preg_replace( '/\s*\([^)]*\)\s*$/', '', $trimmed ) ?? $trimmed;
+		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
+			return NAN;
+		}
+		$candidate = preg_replace( '/\sUT$/i', ' GMT', $candidate ) ?? $candidate;
 		try {
 			$dt = new \DateTimeImmutable( $candidate, self::local_tz() );
 		} catch ( \Throwable ) {

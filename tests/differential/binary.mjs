@@ -496,3 +496,126 @@ export async function transformStartupRejection() {
   reject("startup");
   return [await read, await write];
 }
+
+export function nullBinaryArguments() {
+  const b = new ArrayBuffer(8);
+  const view = new DataView(b);
+  view.setFloat64(0, null);
+  return [new DataView(b, 0, null).byteLength, b.slice(0, null).byteLength, view.getFloat64(0), b.slice(1).byteLength].join(",");
+}
+
+export function nullTypedArrayArguments() {
+  const b = new ArrayBuffer(3);
+  return [new Uint8Array(b, 1, null).length, new Uint16Array(b, 0, null).length, caught(() => Uint8Array.from([1], null))].join(",");
+}
+
+export function typedSearchBounds() {
+  const values = Uint16Array.of(7, 7);
+  const empty = new Uint16Array();
+  const from = { valueOf() { throw new TypeError("unexpected conversion"); } };
+  return [values.lastIndexOf(7), values.lastIndexOf(7, undefined), values.lastIndexOf(7, -Infinity),
+    values.includes(7, Infinity), values.indexOf(7, Infinity), empty.indexOf(7, from),
+    values.lastIndexOf(7, null), values.indexOf(7, 1, from)].join(",");
+}
+
+export function typedSetArrayLikeBounds() {
+  const values = Uint8Array.of(3, 5);
+  const empty = { length: -5, 0: 99 };
+  return [caught(() => values.set(empty, 2)), caught(() => values.set(empty, 3)), values.join()].join("|");
+}
+
+export function liveTypedArrayIterators() {
+  const values = Uint8Array.of(7, 8);
+  const view = values.subarray(1);
+  const iterator = view.values();
+  const entries = view.entries();
+  const keys = view.keys();
+  const remaining = values.values();
+  remaining.next();
+  values[1] = 9;
+  return [iterator.next().value, iterator.next().done, [...iterator].length,
+    entries.next().value.join(":"), entries.next().done, keys.next().value, keys.next().done,
+    new Uint8Array(remaining).join(), remaining.next().done, Uint8Array.from(values.keys()).join()].join(",");
+}
+
+export function typedReversePreservesFloatBits() {
+  const values = new Uint32Array([0x12345678, 0x7f800123, 0x7fc00100, 0xabcdef00]);
+  const view = new Float32Array(values.buffer, 4, 2);
+  const copy = Float32Array.from(view);
+  return [view.reverse() === view, [...values], [...new Uint32Array(copy.buffer)]];
+}
+
+export function typedReverseAcrossChunks() {
+  const values = new Uint16Array(16387);
+  values.set([1, 2, 3]);
+  values.set([4, 5], 16385);
+  values.subarray(1, 16386).reverse();
+  return [...values.slice(0, 3), ...values.slice(-3)];
+}
+
+export function typedPrimitiveLengths() {
+  return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
+}
+
+export function typedFromMapsArrayLikeValuesAsTheyAreRead() {
+  const source = { length: 2, 0: 5, 1: 9 };
+  const values = Uint8Array.from(source, (value, index) => {
+    if (index === 0) source[1] = 7;
+    return value;
+  });
+  const array = [5, 9];
+  const snapshot = Uint8Array.from(array, (value, index) => {
+    if (index === 0) array[1] = 7;
+    return value;
+  });
+  const typed = Uint8Array.of(5, 9);
+  const mapped = Uint8Array.from(typed, (value, index) => {
+    if (index === 0) typed[1] = 7;
+    return value;
+  });
+  return [[...values], [...snapshot], [...mapped]];
+}
+
+export function typedArraysConsumeCustomIterables() {
+  const source = {
+    length: 0,
+    *[Symbol.iterator]() { yield 7; yield 8; },
+  };
+  function* generate() { yield 7; yield 8; }
+  return [[...new Uint8Array(source)], [...Uint8Array.from(source, (value) => value * 2)],
+    [...new Uint8Array(generate())], [...Uint8Array.from(generate())]];
+}
+
+export function typedArrayCallbacksHonorThisArg() {
+  const receiver = { limit: 2 };
+  const values = Uint8Array.of(1, 2, 3);
+  function above(value) { return value > this.limit; }
+  function add(value) { return value + this.limit; }
+  let visits = 0;
+  values.forEach(function () { if (this === receiver) visits++; }, receiver);
+  return [
+    [...values.map(add, receiver)], [...values.filter(above, receiver)], values.some(above, receiver),
+    values.every(above, receiver), values.find(above, receiver), values.findIndex(above, receiver),
+    values.findLast(above, receiver), values.findLastIndex(above, receiver), visits,
+  ];
+}
+
+export function typedArrayFromHonorsThisArg() {
+  const receiver = { scale: 3 };
+  return [caught(() => Uint8Array.from([7], null, receiver)), ...Uint8Array.from([2, 4], function (value, index) {
+    return value * this.scale + index;
+  }, receiver)];
+}
+
+export function typedArrayNegativeIndicesStayOutOfBounds() {
+  const values = Uint8Array.of(10, 20);
+  const before = values["-1"];
+  values["-1"] = 99;
+  return [before, values[-1], [...values], Object.hasOwn(values, "-1")];
+}
+
+export function typedArrayConstructorConvertsArrayLikeInOrder() {
+  const source = { length: 2, 1: 9 };
+  source[0] = { valueOf: () => { source[1] = 7; return 5; } };
+  return [...new Uint8Array(source)];
+}

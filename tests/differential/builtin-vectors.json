@@ -1121,5 +1121,19 @@
     "declarations": "function namedScopeProbe():string{return typeof namedScopeProbe;}",
     "expression": "[namedScopeProbe(),(function(){return 'anonymous';})()]",
     "fold": true
+  },
+  {
+    "name": "arrayFromMapperReceiver",
+    "expression": "(() => {const receiver={add:4};return Array.from([1,2],function(this:{add:number},value:number,index:number){return value+index+this.add;},receiver);})()",
+    "fold": true
+  },
+  {
+    "name": "collectionForEachReceiver",
+    "expression": "(() => {const result:number[]=[]; const s=new Set<number>(); s.add(3); s.forEach(function(this:{add:number}, v){ result.push(this.add + v); }, {add:4}); return result;})()"
+  },
+  {
+    "name": "arrayFromRangeReceiver",
+    "expression": "Array.from({ length: 2 }, function shift(this:{add:number}, _, i){return i + this.add;}, {add: 4})",
+    "fold": true
   }
 ]

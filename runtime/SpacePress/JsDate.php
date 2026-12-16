@@ -186,6 +186,12 @@ final class JsDate {
 				return NAN;
 			}
 		}
+		if ( preg_match( '/\d{1,2}:\d{2}:60(?:\D|$)/', $candidate ) === 1 ) {
+			if ( preg_match( '/\b(?:' . $months . ')\b/i', $candidate ) !== 1 ) {
+				return NAN;
+			}
+			$candidate = preg_replace( '/(:\d{2}):60(?=\D|$)/', '$1:00', $candidate ) ?? $candidate;
+		}
 		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
 			return NAN;
 		}

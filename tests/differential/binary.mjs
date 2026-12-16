@@ -549,3 +549,10 @@ export function typedArrayFromHonorsThisArg() {
     return value * this.scale + index;
   }, receiver)];
 }
+
+export function typedArrayNegativeIndicesStayOutOfBounds() {
+  const values = Uint8Array.of(10, 20);
+  const before = values[-1];
+  values[-1] = 99;
+  return [before, [...values], Object.hasOwn(values, "-1")];
+}

@@ -255,7 +255,7 @@ final class JsTypedArray {
 	public function get( string $key ): mixed {
 		$index = self::numericIndex( $key );
 		if ( null !== $index ) {
-			return is_int( $index ) && $index < $this->length ? $this->at( $index ) : JsUndefined::Value;
+			return is_int( $index ) && $index >= 0 && $index < $this->length ? $this->at( $index ) : JsUndefined::Value;
 		}
 		return match ( $key ) {
 			'length' => $this->length, 'byteLength' => $this->byteLength(), 'byteOffset' => $this->offset,
@@ -269,7 +269,7 @@ final class JsTypedArray {
 		if ( null === $index ) {
 			return false; }
 		$number = Js::toNumber( $value );
-		if ( is_int( $index ) && $index < $this->length ) {
+		if ( is_int( $index ) && $index >= 0 && $index < $this->length ) {
 			$this->put( $index, $number ); }
 		return true;
 	}

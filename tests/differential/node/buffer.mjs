@@ -140,6 +140,14 @@ export function bufferReadDouble() {
   ];
 }
 
+export function bufferWriteDouble() {
+  const buffer = Buffer.alloc(24);
+  const offsets = [buffer.writeDoubleLE(Math.PI, 0), buffer.writeDoubleBE(-0, 8), buffer.writeDoubleLE("1.5", 16)];
+  const nan = Buffer.alloc(8);
+  nan.writeDoubleLE(undefined);
+  return [offsets, buffer.toString("hex"), Number.isNaN(nan.readDoubleLE()), caught(() => Buffer.alloc(7).writeDoubleBE(1))];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

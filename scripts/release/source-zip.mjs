@@ -6,6 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
+import { shouldSkip } from './runtime-archive.mjs';
 import { releaseVersion, root } from './version.mjs';
 
 const REPOSITORY = 'spacefast/spacepress';
@@ -83,21 +84,7 @@ export function includeSourcePath(name) {
   if (!name.startsWith('runtime/')) return false;
   const parts = name.slice(8).split('/');
   if (parts[0] === 'client' && name.endsWith('.test.ts')) return false;
-  return !parts.some(
-    (part) =>
-      (part.startsWith('.') && part !== '.manifest.json') ||
-      [
-        'vendor',
-        'node_modules',
-        'apps',
-        'composer.json',
-        'composer.lock',
-        'vendor.sh',
-        'vendor-metadata.php',
-      ].includes(part) ||
-      (parts.includes('vendor-prefixed') &&
-        (['tests', 'docs'].includes(part.toLowerCase()) || part.endsWith('.md'))),
-  );
+  return !parts.some((part) => shouldSkip(name, part));
 }
 
 /** Remove the root `[workspace]` section so the crate can join a downstream Cargo workspace. */
@@ -228,7 +215,6 @@ export async function packageSourceZip({
   if (!output || !/^[a-f0-9]{40}$/.test(revision ?? '')) {
     throw new Error('Usage: source-zip.mjs <output-directory> <source-revision>');
   }
-  const resolvedVersion = version ?? (await releaseVersion());
   const rawTree = execFileSync('git', ['-C', checkout, 'ls-tree', '-rz', revision], {
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
@@ -252,6 +238,9 @@ export async function packageSourceZip({
     throw new Error(`Revision ${revision} has no src/host.rs host entry.`);
   }
 
+  const resolvedVersion = version ?? await releaseVersion(undefined, (file) => (
+    execFileSync('git', ['-C', checkout, 'show', `${revision}:${file}`], { encoding: 'utf8' })
+  ));
   const blobs = readGitBlobs(checkout, selected);
   const entries = selected.map((entry, index) => {
     const data =

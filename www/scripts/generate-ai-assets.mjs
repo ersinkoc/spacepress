@@ -7,6 +7,8 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { releases } from "../sp/data/changelog.ts";
+import { handbookSections } from "../sp/data/handbook-sections.ts";
+import { quickStart } from "../sp/data/quick-start.ts";
 import { releaseVersion } from "../../scripts/release/version.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,23 +60,6 @@ function writeOut(relPath, content) {
   writeFileSync(target, content, "utf8");
 }
 
-const HANDBOOK_SECTIONS = [
-  { id: "mental-model", num: "01", title: "Project files", desc: "Find the config, content, routes and generated files in an editorial app." },
-  { id: "compiler", num: "02", title: "Compiler output", desc: "Compile a collection and a table. Inspect the PHP, SQL and types." },
-  { id: "data-modeling", num: "03", title: "Storage and migrations", desc: "Add a field and a compound index to an existing table." },
-  { id: "queries-access", num: "04", title: "Queries and access", desc: "Filter drafts by role and restrict a field to editors." },
-  { id: "hooks", num: "05", title: "Hooks and transactions", desc: "Run code when a record changes or WordPress calls a hook." },
-  { id: "actions-jobs-routes", num: "06", title: "Mutations, jobs, files, and routes", desc: "Handle a write, queue work and accept HTTP requests." },
-  { id: "pages-islands", num: "07", title: "Pages and interactive components", desc: "Render TSX in PHP and attach client behavior to a component." },
-  { id: "clients-astro", num: "08", title: "Typed clients and Astro", desc: "Read WordPress data from a separate frontend." },
-  { id: "woocommerce", num: "09", title: "WooCommerce stores", desc: "Connect products and checkout to WooCommerce." },
-  { id: "react-email", num: "10", title: "Email templates", desc: "Render and send email from server code." },
-  { id: "admin-plugins", num: "11", title: "Admin screens and plugins", desc: "Extend the WordPress dashboard and install plugins." },
-  { id: "markdown-sync", num: "12", title: "Markdown sync", desc: "Track edits made in WordPress and in Git." },
-  { id: "mcp-agents", num: "13", title: "Agents and WordPress Abilities", desc: "Inspect a project with MCP and control which operations agents can discover." },
-  { id: "deploy-cli", num: "14", title: "Build and deployment", desc: "Check the project, build plugins and choose a host." },
-];
-
 export async function generateAiAssets() {
   const scaffold = `npm create spacepress@${await releaseVersion()}`;
   const starterMutation = readFileSync(join(site, "../packages/create-spacepress/template/sp/server.ts"), "utf8").trim();
@@ -125,8 +110,6 @@ export async function generateAiAssets() {
   mkdirSync(sourceDir, { recursive: true });
   writeFileSync(join(sourceDir, "scaffold.ts"),
     `export const scaffoldCommand = ${JSON.stringify(scaffoldCommand)};\nexport const starterMutation = ${JSON.stringify(starterMutation)};\n`);
-  writeFileSync(join(sourceDir, "handbook.ts"),
-    `export const sections = ${JSON.stringify(HANDBOOK_SECTIONS.map(({ id, num, title }) => ({ id, num, title })), null, 2)};\n`);
   writeFileSync(join(sourceDir, "doc-sources.ts"), `export const docSources: Record<string, string> = ${JSON.stringify(docSources, null, 2)};\n`);
 
   const sections = new Map(docEntries.filter((d) => d.docPath === d.section).map((d) => [d.section, d]));
@@ -156,16 +139,15 @@ export async function generateAiAssets() {
   }
 
   const quickStartMd = [
-    "# SpacePress Quick Start",
+    `# ${quickStart.mdTitle}`,
     "",
     `Source: ${SITE_URL}/quick-start/`,
     "",
-    "Use Node.js 22 or later and npm. Stay online for the first run while WordPress Studio sets up PHP and WordPress.",
+    quickStart.requirements,
     "",
     "```sh",
     scaffoldCommand,
-    "cd my-app",
-    "npm run dev",
+    ...quickStart.devCommands,
     "```",
     "",
     "Open the Website URL, enter your name and select **Say hello**. The form in `sp/app/page.tsx` calls this mutation in `sp/server.ts`.",
@@ -175,7 +157,7 @@ export async function generateAiAssets() {
     "```",
     "",
     "Replace `Hello` with `Welcome`, save and submit the form again after the rebuild.",
-    "In another terminal, run `npm run check` from `my-app`. Run `npm run stop` when you finish.",
+    `In another terminal, run \`${quickStart.checkCommand}\` from \`my-app\`. Run \`${quickStart.stopCommand}\` when you finish.`,
     "",
   ].join("\n");
   writeOut("md/quick-start.md", quickStartMd);
@@ -185,7 +167,7 @@ export async function generateAiAssets() {
     "",
     `[Open the interactive examples](${SITE_URL}/handbook/)`,
     "",
-    ...HANDBOOK_SECTIONS.map((s) => `- [${s.num}. ${s.title}](${SITE_URL}/handbook/#${s.id}) ${s.desc}`),
+    ...handbookSections.map((s) => `- [${s.num}. ${s.title}](${SITE_URL}/handbook/#${s.id}) ${s.desc}`),
     "",
     `[Read the full reference](${SITE_URL}/llms-full.txt)`,
     "",
@@ -436,7 +418,7 @@ export async function generateAiAssets() {
 
   // Build /search-index.json
   const searchIndex = [
-    { title: "Quick Start", description: "Start local WordPress and change a form handler.", href: "/quick-start/", group: "Start" },
+    { title: quickStart.title, description: "Start local WordPress and change a form handler.", href: "/quick-start/", group: "Start" },
     { title: "The SpacePress Handbook", description: "Follow a magazine app from schema to deployment.", href: "/handbook/", group: "Handbook" },
     { title: "Browser Playground", description: "Edit TypeScript apps, compile in WASM, and run in WordPress Playground.", href: "/play/", group: "Tools" },
     { title: "SpacePress Examples", description: "Explore a task board, store, docs site and blog.", href: "/examples/", group: "Examples" },
@@ -445,7 +427,7 @@ export async function generateAiAssets() {
     { title: "Changelog", description: "Release notes for SpacePress.", href: "/changelog/", group: "Project" },
     { title: "Agent Start Playbook (start.md)", description: "Set up and verify a local app.", href: "/start.md", group: "AI Agents" },
     { title: "Coding Agent Rules (rules.md)", description: "TS-to-PHP compiler rules, import boundaries, access control, and safe migrations.", href: "/rules.md", group: "AI Agents" },
-    ...HANDBOOK_SECTIONS.map((s) => ({
+    ...handbookSections.map((s) => ({
       title: `${s.num}. ${s.title}`,
       description: s.desc,
       href: `/handbook/#${s.id}`,

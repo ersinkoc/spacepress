@@ -26,10 +26,10 @@ test('release archives reject uncommitted inputs and retain payloads in drive-st
   await git(['add', '.']);
   await git(['-c', 'user.name=SpacePress test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Initial release fixture']);
   const { stdout } = await git(['rev-parse', 'HEAD']);
-  const run = (options = {}) => exec(process.execPath, ['--input-type=module', '--eval', `import { archive } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/release/archive.mjs')).href)}; console.log(JSON.stringify(await archive(${JSON.stringify({
+  const run = (options = {}, env = process.env) => exec(process.execPath, ['--input-type=module', '--eval', `import { archive } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/release/archive.mjs')).href)}; console.log(JSON.stringify(await archive(${JSON.stringify({
     binary: '/unused-compiler', target: 'x86_64-unknown-linux-gnu', output: join(root, 'release'), revision: stdout.trim(),
     ...options,
-  })})));`], { cwd: root });
+  })})));`], { cwd: root, env });
   await writeFile(helper, '<?php echo "modified";\n');
   await assert.rejects(run(), (error) => error.code === 1 && /Compiler\/runtime sources differ from HEAD/.test(error.stderr));
   await git(['restore', 'scripts/deploy/local.php']);
@@ -54,7 +54,11 @@ test('release archives reject uncommitted inputs and retain payloads in drive-st
   await git(['-c', 'user.name=SpacePress test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Archive payload fixture']);
   const revision = (await git(['rev-parse', 'HEAD'])).stdout.trim();
   const output = process.platform === 'win32' ? join(root, 'release output') : 'D: release output';
-  const receipt = JSON.parse((await run({ binary, target: 'x86_64-pc-windows-msvc', output, revision })).stdout);
+  const archiveOptions = { binary, target: 'x86_64-pc-windows-msvc', output, revision };
+  const missingTemp = join(root, 'missing-temp-dir');
+  await assert.rejects(run(archiveOptions, { ...process.env, TMPDIR: missingTemp, TMP: missingTemp, TEMP: missingTemp }),
+    (error) => error.code === 1 && /ENOENT.*mkdtemp/.test(error.stderr));
+  const receipt = JSON.parse((await run(archiveOptions)).stdout);
   const directory = resolve(root, output);
   const extracted = join(root, 'extracted');
   await mkdir(extracted);

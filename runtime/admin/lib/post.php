@@ -148,7 +148,6 @@ function sp_admin_register_default_view_arg_for_post_type( $args, $post_type ) {
 			),
 			'fields' => array(
 				'date',
-				'author',
 				'filename',
 				'mime_type',
 				'filesize',
@@ -374,14 +373,33 @@ function sp_admin_add_duplicate_post_support() {
 }
 add_action( 'init', 'sp_admin_add_duplicate_post_support' );
 
-// WordPress 7.2 registers the editor's entity actions on the server. The attachment editor offers
-// neither duplicating nor trashing an attachment; on 7.1 its route unregisters them in the browser.
+// The media list maps attached_to to parent. Our attachments controller also accepts mime_type.
+add_action(
+	'wp_entity_fields_api_init',
+	static function () {
+		wp_update_entity_fields(
+			'spacepress-admin',
+			'postType',
+			'attachment',
+			array(
+				array(
+					'id'            => 'attached_to',
+					'enableSorting' => true,
+				),
+				array(
+					'id'            => 'mime_type',
+					'enableSorting' => true,
+				),
+			)
+		);
+	}
+);
+
+// The attachment editor offers neither duplicating nor trashing an attachment.
 add_action(
 	'wp_entity_actions_api_init',
 	static function () {
-		if ( function_exists( 'wp_unregister_entity_actions' ) ) {
-			wp_unregister_entity_actions( 'postType', 'attachment', array( 'duplicate-post', 'move-to-trash' ) );
-		}
+		wp_unregister_entity_actions( 'postType', 'attachment', array( 'duplicate-post', 'move-to-trash' ) );
 	},
 	20
 );

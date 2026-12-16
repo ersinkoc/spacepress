@@ -153,11 +153,6 @@ export async function runtimeArchive({ output, revision, workingTree = false }) 
   }
 
   const name = runtimeAssetName({ version });
-  await mkdir(output, { recursive: true });
-  const destination = join(output, name);
-  const reserve = await open(destination, 'wx');
-  await reserve.close();
-
   let tracked = null;
   if (!workingTree) {
     const { stdout } = await exec(
@@ -179,7 +174,11 @@ export async function runtimeArchive({ output, revision, workingTree = false }) 
     tracked = { files, dirs };
   }
 
+  await mkdir(output, { recursive: true });
+  const destination = join(output, name);
+  const reserve = await open(destination, 'wx');
   try {
+    await reserve.close();
     const entries = [];
     for (const dir of RUNTIME_DIRS) {
       await collectFiles(join(repoDir, 'runtime', dir), dir, entries, tracked);

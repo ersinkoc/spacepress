@@ -23,7 +23,7 @@ function run(args, env = {}) {
 
 test('artifact preflight binds bytes, redacts env, detects history changes and refuses unqualified publish without executing PHP', async () => {
   // The adapter intentionally refuses symlinked parents; macOS aliases its default temp directory.
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-framework-lifecycle-artifact-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-lifecycle-artifact-')));
   try {
     const artifact = join(root, 'candidate');
     const app = join(artifact, 'plugins/spacepress-app-test/sp/app');
@@ -68,7 +68,7 @@ test('artifact preflight binds bytes, redacts env, detects history changes and r
 });
 
 test('restore validates the entire archive before reserving a fresh destination', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-framework-lifecycle-archive-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-lifecycle-archive-')));
   try {
     const archive = join(root, 'unsafe.zip');
     const target = join(root, 'restored');

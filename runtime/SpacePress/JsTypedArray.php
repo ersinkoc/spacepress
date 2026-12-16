@@ -91,13 +91,36 @@ final class JsTypedArray {
 
 	/** Values of an iterable or array-like object, read before any conversion (§23.2.5.1). */
 	private static function list_of( mixed $source ): array {
-		if ( $source instanceof JsArray || $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsArguments || is_string( $source ) ) {
-			return Js::dynamicIterable( $source )->a;
+		$iterable = self::iterable_values( $source );
+		if ( null !== $iterable ) {
+			return $iterable;
 		}
 		$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );
 		$values = array();
 		for ( $i = 0; $i < $length; $i++ ) {
 			$values[] = Js::dynamicGet( $source, (string) $i ); }
+		return $values;
+	}
+
+	/** Consume a native or custom iterable once, or return null for an array-like object. */
+	private static function iterable_values( mixed $source ): ?array {
+		if ( $source instanceof JsArray || $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsArguments || $source instanceof JsIterator || $source instanceof JsUrlSearchParams || $source instanceof JsFormData || is_string( $source ) ) {
+			return Js::dynamicIterable( $source )->a;
+		}
+		if ( ! $source instanceof JsObject ) {
+			return null;
+		}
+		$iterator = JsIter::try_open_custom( $source );
+		if ( null === $iterator ) {
+			return null;
+		}
+		$values = array();
+		try {
+			while ( $iterator->step() ) {
+				$values[] = $iterator->value; }
+		} finally {
+			$iterator->close();
+		}
 		return $values;
 	}
 
@@ -108,7 +131,8 @@ final class JsTypedArray {
 			throw new JsError( $kind . '.from thisArg is not supported', 'TypeError' ); }
 		if ( JsUndefined::Value !== $mapper && ! $mapper instanceof \Closure ) {
 			throw new JsError( 'Callback is not a function', 'TypeError' ); }
-		if ( ! $source instanceof self && ! $source instanceof JsArray && ! $source instanceof JsSet && ! $source instanceof JsMap && ! $source instanceof JsArguments && ! is_string( $source ) ) {
+		$values = $source instanceof self ? $source->values() : self::iterable_values( $source );
+		if ( null === $values ) {
 			$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );
 			$out    = self::allocate( $kind, $length );
 			for ( $i = 0; $i < $length; $i++ ) {
@@ -116,7 +140,6 @@ final class JsTypedArray {
 				$out->put( $i, Js::toNumber( JsUndefined::Value === $mapper ? $value : $mapper( $value, $i ) ) ); }
 			return $out;
 		}
-		$values = $source instanceof self ? $source->values() : self::list_of( $source );
 		$out    = self::allocate( $kind, count( $values ) );
 		foreach ( $values as $i => $value ) {
 			$out->put( $i, Js::toNumber( JsUndefined::Value === $mapper ? $value : $mapper( $value, $i ) ) ); }

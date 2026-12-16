@@ -520,3 +520,11 @@ export function typedFromMapsArrayLikeValuesAsTheyAreRead() {
   });
   return [[...values], trace];
 }
+
+export function typedArraysConsumeCustomIterables() {
+  const source = {
+    length: 0,
+    *[Symbol.iterator]() { yield 7; yield 8; },
+  };
+  return [[...new Uint8Array(source)], [...Uint8Array.from(source, (value) => value * 2)]];
+}

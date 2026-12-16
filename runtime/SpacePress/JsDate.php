@@ -148,6 +148,14 @@ final class JsDate {
 			$year = $value < 50 ? 2000 + $value : ( $value < 100 ? 1900 + $value : $value );
 			return self::make_local_ms( $year, 0, 1, 0, 0, 0, 0 );
 		}
+		if ( preg_match( '/^(\d{4})\s+(\d{1,2})(?:\s+(\d{1,2}))?$/D', $trimmed, $legacy_numeric ) === 1 ) {
+			$month = (int) $legacy_numeric[2];
+			$day   = isset( $legacy_numeric[3] ) ? (int) $legacy_numeric[3] : 1;
+			if ( $month < 1 || $month > 12 || $day < 1 || $day > 31 ) {
+				return NAN;
+			}
+			return self::make_local_ms( (int) $legacy_numeric[1], $month - 1, $day, 0, 0, 0, 0 );
+		}
 
 		// Reject PHP-only relative keywords and `@timestamp` syntax that JS Date.parse never accepts.
 		if ( ! preg_match( '/\d/', $trimmed ) || str_starts_with( $trimmed, '@' )

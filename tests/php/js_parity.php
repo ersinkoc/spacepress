@@ -883,7 +883,7 @@ $cases = array(
 		},
 	),
 	array(
-		'(() => { let node; try { Buffer.from(1); } catch (e) { node = e; } return [node, new AggregateError([], "m"), new Error()].map(e => [Reflect.ownKeys(e), Object.hasOwn(e, "code"), "code" in e, Object.hasOwn(e, "errors"), "errors" in e]); })()',
+		'(() => { let node; try { Buffer.from(1); } catch (e) { node = e; } const abort = new Error("cancel"); abort.code = "ABORT_ERR"; abort.name = "AbortError"; return [node, new AggregateError([], "m"), new Error(), abort].map(e => [Reflect.ownKeys(e), Object.keys(e), Object.hasOwn(e, "name"), Object.hasOwn(e, "code"), "code" in e, Object.hasOwn(e, "errors"), "errors" in e]); })()',
 		static function () {
 			try {
 				\SpacePress\Node\Buffer::from( 1 );
@@ -893,12 +893,14 @@ $cases = array(
 				return array_map(
 					static fn ( $error ) => array(
 						Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ),
+						Js::dynamicKeys( $error ),
+						Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $error, 'name' ) ) ),
 						Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $error, 'code' ) ) ),
 						Js::hasProperty( 'code', $error ),
 						Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $error, 'errors' ) ) ),
 						Js::hasProperty( 'errors', $error ),
 					),
-					array( $node, $aggregate->result, new JsError( '', 'Error', false ) )
+					array( $node, $aggregate->result, new JsError( '', 'Error', false ), JsError::node( 'cancel', 'AbortError', 'ABORT_ERR' ) )
 				);
 			}
 			return null;

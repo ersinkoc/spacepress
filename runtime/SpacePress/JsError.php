@@ -25,6 +25,31 @@ class JsError extends \Exception {
 		return $error;
 	}
 
+	/** Node's AbortError assigns code and name after constructing the error with its cause. */
+	public function own_keys( bool $enumerable ): JsArray {
+		$keys  = $enumerable ? array() : array( 'stack' );
+		$abort = 'ABORT_ERR' === $this->node_code;
+		if ( null !== $this->node_code && ! $abort ) {
+			$keys[] = 'code';
+		}
+		if ( ! $enumerable ) {
+			if ( $this->hasMessage ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Keep the existing PHP property name.
+				$keys[] = 'message';
+			}
+			if ( $abort && Js::hasProperty( 'cause', $this ) ) {
+				$keys[] = 'cause';
+			}
+			if ( null !== $this->errors ) {
+				$keys[] = 'errors';
+			}
+		}
+		if ( $abort ) {
+			$keys[] = 'code';
+			$keys[] = 'name';
+		}
+		return new JsArray( $keys );
+	}
+
 	/** Host error that behaves as a catchable JS error and preserves its HTTP problem code if uncaught. */
 	public static function host( int $status, string $code, string $message, string $name = 'TypeError' ): self {
 		$error             = new self( $message, $name );

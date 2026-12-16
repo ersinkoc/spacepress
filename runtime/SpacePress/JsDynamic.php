@@ -564,7 +564,10 @@ trait JsDynamic {
 		}
 		if ( $value instanceof JsConstructor || $value instanceof Node\Dispatch ) {
 			return new JsArray(); }
-		if ( $value instanceof RegExp || $value instanceof JsSet || $value instanceof JsMap || $value instanceof JsIterator || $value instanceof JsAbortSignal || $value instanceof JsAbortController || $value instanceof JsTimeout || $value instanceof JsUrl || $value instanceof JsUrlSearchParams || $value instanceof JsFormData || $value instanceof FetchResponse || $value instanceof FetchHeaders || $value instanceof JsWeakMap || $value instanceof JsWeakSet || $value instanceof JsSymbol || $value instanceof JsBigInt || $value instanceof JsDate || $value instanceof JsIntl || $value instanceof JsNamespace || $value instanceof JsError || is_scalar( $value ) || $value instanceof \Closure ) {
+		if ( $value instanceof JsError ) {
+			return $value->own_keys( true );
+		}
+		if ( $value instanceof RegExp || $value instanceof JsSet || $value instanceof JsMap || $value instanceof JsIterator || $value instanceof JsAbortSignal || $value instanceof JsAbortController || $value instanceof JsTimeout || $value instanceof JsUrl || $value instanceof JsUrlSearchParams || $value instanceof JsFormData || $value instanceof FetchResponse || $value instanceof FetchHeaders || $value instanceof JsWeakMap || $value instanceof JsWeakSet || $value instanceof JsSymbol || $value instanceof JsBigInt || $value instanceof JsDate || $value instanceof JsIntl || $value instanceof JsNamespace || is_scalar( $value ) || $value instanceof \Closure ) {
 			return new JsArray(); }
 		throw new JsError( 'Unsupported object enumeration', 'TypeError' );
 	}
@@ -1381,17 +1384,7 @@ trait JsDynamic {
 				return new JsArray( $keys );
 			}
 			if ( $target instanceof JsError ) {
-				$keys = array( 'stack' );
-				if ( null !== $target->node_code ) {
-					$keys[] = 'code';
-				}
-				if ( $target->hasMessage ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the existing PHP property.
-					$keys[] = 'message';
-				}
-				if ( null !== $target->errors ) {
-					$keys[] = 'errors';
-				}
-				return new JsArray( $keys );
+				return $target->own_keys( false );
 			}
 			if ( $target instanceof JsArray ) {
 				$keys   = array_map( 'strval', array_keys( $target->a ) );
@@ -1476,6 +1469,9 @@ trait JsDynamic {
 					if ( in_array( $key, array( 'toString', 'valueOf' ), true ) ) {
 						return false; }
 					throw new JsError( 'Unsupported ' . $source->name . ' property ' . $key, 'TypeError' );
+				}
+				if ( $source instanceof JsError && 'name' === $key ) {
+					return 'ABORT_ERR' === $source->node_code;
 				}
 				if ( $source instanceof JsError && ( 'code' === $key || 'errors' === $key ) ) {
 					return 'code' === $key ? null !== $source->node_code : null !== $source->errors;

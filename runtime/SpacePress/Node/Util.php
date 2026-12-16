@@ -34,6 +34,7 @@ final class Util {
 			'deprecate'         => self::deprecate( ... ),
 			'types'             => new JsObject(
 				array(
+					'isTypedArray'  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
 					'isUint8Array'  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
 					'isArrayBuffer' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
 					'isDate'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,

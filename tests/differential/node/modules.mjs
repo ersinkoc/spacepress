@@ -189,6 +189,13 @@ export function nodeUtil() {
   ];
 }
 
+export function utilTypesIsTypedArray() {
+  return [
+    types.isTypedArray(new Uint8Array(1)), types.isTypedArray(new Float64Array(1)),
+    types.isTypedArray(new DataView(new ArrayBuffer(1))), types.isTypedArray(new ArrayBuffer(1)),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

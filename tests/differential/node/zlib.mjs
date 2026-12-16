@@ -140,5 +140,6 @@ export function zlibPublicSurface() {
     zlib.constants.Z_OK, zlib.constants.Z_STREAM_END, zlib.constants.Z_NEED_DICT,
     zlib.constants.Z_ERRNO, zlib.constants.Z_STREAM_ERROR, zlib.constants.Z_DATA_ERROR,
     zlib.constants.Z_MEM_ERROR, zlib.constants.Z_BUF_ERROR, zlib.constants.Z_VERSION_ERROR,
+    zlib.constants.Z_MIN_WINDOWBITS, zlib.constants.Z_MAX_WINDOWBITS, zlib.constants.Z_DEFAULT_WINDOWBITS,
   ];
 }

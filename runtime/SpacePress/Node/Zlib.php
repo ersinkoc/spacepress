@@ -48,6 +48,9 @@ final class Zlib {
 					'Z_HUFFMAN_ONLY'        => 2,
 					'Z_RLE'                 => 3,
 					'Z_FIXED'               => 4,
+					'Z_MIN_WINDOWBITS'      => 8,
+					'Z_MAX_WINDOWBITS'      => 15,
+					'Z_DEFAULT_WINDOWBITS'  => 15,
 				)
 			),
 		);

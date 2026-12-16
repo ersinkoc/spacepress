@@ -17,12 +17,14 @@ final class JsWeakMap {
 	public function set( mixed $key, mixed $value ): self {
 		if ( ! self::canBeHeldWeakly( $key ) ) {
 			throw new JsError( 'Invalid value used as weak map key', 'TypeError' ); }
-		$this->entries[ $key ] = $value;
+		// PHP WeakMap::offsetExists follows isset semantics, so wrap null values to keep
+		// presence independent from the stored JavaScript value.
+		$this->entries[ $key ] = array( $value );
 		return $this;
 	}
 
 	public function get( mixed $key ): mixed {
-		return self::canBeHeldWeakly( $key ) && isset( $this->entries[ $key ] ) ? $this->entries[ $key ] : JsUndefined::Value;
+		return self::canBeHeldWeakly( $key ) && $this->entries->offsetExists( $key ) ? $this->entries[ $key ][0] : JsUndefined::Value;
 	}
 
 	public function has( mixed $key ): bool {

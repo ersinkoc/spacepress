@@ -228,6 +228,14 @@ $cases = array(
 			return array( $map->get( $b ), $set->size(), $map->delete( $b ), $map->size() );
 		},
 	),
+	array(
+		'(() => { const key = {}; const map = new WeakMap([[key, null]]); return [map.get(key), map.has(key), map.delete(key), map.has(key)]; })()',
+		static function () {
+			$key = new JsObject();
+			$map = ( new \SpacePress\JsWeakMap() )->set( $key, null );
+			return array( $map->get( $key ), $map->has( $key ), $map->delete( $key ), $map->has( $key ) );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',

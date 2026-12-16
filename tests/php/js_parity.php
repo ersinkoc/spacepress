@@ -1302,6 +1302,10 @@ $deviations = array_merge(
 		}, array( 'fr' ) ),
 		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects an invalid unit display with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'unitDisplay' => null ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat min2 grouping applies to numbers and BigInts', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'useGrouping' => 'min2' ) ) );
+			return array( $formatter->resolvedOptions()->p['useGrouping'], $formatter->format( 1234 ), $formatter->format( \SpacePress\JsBigInt::of( '12345' ) ) );
+		}, array( 'min2', '1234', '12,345' ) ),
 		array( 'Intl rejects duplicate region subtags in locale tags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-US-GB' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl rejects incomplete Unicode extension subtags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-u' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat.formatToParts, calendar, numberingSystem override, PluralRules digits, Collator search, unit/compact, NumberFormat.formatToParts, call_method null, and BigInt precision work', function () {

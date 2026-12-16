@@ -82,7 +82,7 @@ final class JsIntl {
 	private string $sign_display                = 'auto';
 	private string $notation                    = 'standard';
 	private string $compact_display             = 'short';
-	private bool $use_grouping                  = true;
+	private string|false $use_grouping          = 'auto';
 	private int $min_int                        = 1;
 	private int $min_frac                       = 0;
 	private int $max_frac                       = 3;
@@ -789,13 +789,22 @@ final class JsIntl {
 			$nf->setTextAttribute( \NumberFormatter::CURRENCY_CODE, $currency );
 		}
 
-		$use_grouping = true;
-		if ( array_key_exists( 'useGrouping', $opts ) && JsUndefined::Value !== $opts['useGrouping'] ) {
-			$ug = $opts['useGrouping'];
-			if ( false === $ug || 'never' === $ug ) {
-				$use_grouping = false;
-				$nf->setAttribute( \NumberFormatter::GROUPING_USED, 0 );
-			}
+		$default_grouping = 'compact' === $notation ? 'min2' : 'auto';
+		$grouping_option  = array_key_exists( 'useGrouping', $opts ) ? $opts['useGrouping'] : JsUndefined::Value;
+		$use_grouping     = match ( true ) {
+			JsUndefined::Value === $grouping_option => $default_grouping,
+			true === $grouping_option => 'always',
+			! Js::truthy( $grouping_option ) => false,
+			default => Js::str( $grouping_option ),
+		};
+		if ( in_array( $use_grouping, array( 'true', 'false' ), true ) ) {
+			$use_grouping = $default_grouping;
+		}
+		if ( ! in_array( $use_grouping, array( false, 'auto', 'always', 'min2' ), true ) ) {
+			throw new JsError( "Invalid useGrouping option: $use_grouping", 'RangeError' );
+		}
+		if ( false === $use_grouping ) {
+			$nf->setAttribute( \NumberFormatter::GROUPING_USED, 0 );
 		}
 
 		$min_int = 1;
@@ -965,9 +974,12 @@ final class JsIntl {
 			}
 		}
 
-		if ( ! $this->use_grouping ) {
-			$tokens[] = 'group-off';
-		}
+		$tokens[] = match ( $this->use_grouping ) {
+			false    => 'group-off',
+			'always' => 'group-on-aligned',
+			'min2'   => 'group-min2',
+			default  => 'group-auto',
+		};
 		if ( $this->min_int > 1 ) {
 			$tokens[] = 'integer-width/+' . str_repeat( '0', $this->min_int );
 		}
@@ -1200,7 +1212,8 @@ final class JsIntl {
 			if ( $secondary <= 0 ) {
 				$secondary = $primary;
 			}
-			if ( strlen( $int_digits ) > $primary ) {
+			$minimum_grouping = 'min2' === $this->use_grouping ? 2 : 1;
+			if ( strlen( $int_digits ) >= $primary + $minimum_grouping ) {
 				$chunks = array();
 				$end    = strlen( $int_digits );
 				$size   = $primary;

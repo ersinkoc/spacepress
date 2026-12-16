@@ -77,7 +77,7 @@ final class Zlib {
 
 	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int, finish: int, dictionary?: string} */
 	private static function options( string $mode, mixed $options ): array {
-		$value  = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
+		$value = static fn ( string $name ): mixed => $options instanceof JsObject ? Js::dynamicGet( $options, $name ) : JsUndefined::Value;
 		// Validate Node's output chunk size independently of the PHP input chunk bound.
 		self::number_option( 'chunkSize', $value( 'chunkSize' ), 64, PHP_INT_MAX, 16384 );
 		$window = $value( 'windowBits' );
@@ -98,6 +98,7 @@ final class Zlib {
 			'finish'   => self::number_option( 'finishFlush', $value( 'finishFlush' ), 0, 5, 4 ),
 			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $value( 'maxOutputLength' ), 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
 		);
+
 		$dictionary = $value( 'dictionary' );
 		if ( JsUndefined::Value !== $dictionary ) {
 			if ( ! $dictionary instanceof JsArrayBuffer && ! Buffer::isView( $dictionary ) ) {
@@ -180,6 +181,7 @@ final class Zlib {
 				'dictionary' => true,
 			)
 		);
+
 		$result  = '';
 		$offset  = 0;
 		$length  = \strlen( $bytes );

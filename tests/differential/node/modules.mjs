@@ -6,7 +6,7 @@ import EventEmitter, { EventEmitter as NamedEmitter, once } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
-const pathConstants = [path.sep, path.delimiter, sep, delimiter, path.posix === posix];
+const pathConstants = [path.sep, path.delimiter, sep, delimiter, path.posix === posix, _makeLong === path.toNamespacedPath];
 
 const caught = (run) => {
   try {
@@ -143,6 +143,8 @@ export function nodeQueryStringSeparatorCoercion() {
 export function nodeQueryStringUnescapeFallback() {
   return [
     ["%A+%zz%2b+😀ĥ41", "hello+world", "%FF", "%4%41"].map(value => unescapeBuffer(value, true).toString("hex")),
+    [{ length: 0 }, { length: 2 }, [1, 2]].map(value => unescapeBuffer(value).toString("hex")),
+    caught(() => unescapeBuffer({ length: -1 })),
     caught(() => unescapeBuffer()), caught(() => unescapeBuffer(12)),
     [unescapeBuffer("a+%FF", true).toString("hex"), unescapeBuffer("a+%FF", false).toString("hex")],
     ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true)),

@@ -335,13 +335,17 @@ final class Buffer {
 	}
 
 	private static function allocate( mixed $size ): JsTypedArray {
+		return self::wrap( str_repeat( "\0", self::checked_size( $size ) ) );
+	}
+
+	public static function checked_size( mixed $size ): int {
 		if ( ! is_int( $size ) && ! is_float( $size ) ) {
 			throw self::type( 'size', 'number', $size );
 		}
 		if ( is_nan( (float) $size ) || $size < 0 || $size > self::MAX_LENGTH ) {
 			throw self::range( 'size', '>= 0 && <= ' . self::MAX_LENGTH, $size );
 		}
-		return self::wrap( str_repeat( "\0", self::allocation_size( $size ) ) );
+		return self::allocation_size( $size );
 	}
 
 	private static function concat( mixed $items = JsUndefined::Value, mixed $total = JsUndefined::Value ): JsTypedArray {

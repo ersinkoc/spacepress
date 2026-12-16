@@ -271,11 +271,12 @@ final class QueryString {
 			if ( Js::isNullish( $value ) ) {
 				throw new JsError( 'Cannot read length of null or undefined', 'TypeError' );
 			}
-			$length = Js::dynamicGet( $value, 'length' );
-			if ( ! is_int( $length ) && ! is_float( $length ) ) {
-				throw JsError::node( 'The "size" argument must be of type number', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+			$length = Buffer::checked_size( Js::dynamicGet( $value, 'length' ) );
+			if ( 0 === $length ) {
+				return Buffer::wrap( '' );
 			}
-			$value = Js::str( $value );
+			$value  = Js::slice( Js::str( $value ), 0, $length );
+			$value .= str_repeat( "\0", $length - Js::length( $value ) );
 		}
 		return Buffer::wrap( self::unescape_bytes( $value, $decode_spaces ) );
 	}

@@ -230,3 +230,13 @@ export function utilInspectHiddenSymbolKeys() {
     inspect({ x: hidden }, { depth: 0, showHidden: true }),
   ];
 }
+
+export function utilInspectArrayBufferContents() {
+  const bytes = new Uint8Array([0, 31, 255]).buffer;
+  return [
+    inspect(bytes),
+    inspect(new ArrayBuffer(0)),
+    inspect({ bytes }, { depth: 0 }),
+    inspect(new ArrayBuffer(101)),
+  ];
+}

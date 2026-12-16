@@ -219,6 +219,17 @@ final class Util {
 			if ( ! $typed ) {
 				$parts = array_merge( $parts, self::object_fields( $value->p, array(), $render ) );
 			}
+		} elseif ( $value instanceof JsArrayBuffer ) {
+			if ( $depth < 0 ) {
+				return '[ArrayBuffer]';
+			}
+			$length  = $value->byteLength();
+			$opening = 'ArrayBuffer {';
+			$hex     = implode( ' ', str_split( bin2hex( substr( $value->bytes, 0, 100 ) ), 2 ) );
+			if ( $length > 100 ) {
+				$hex .= ' ... ' . ( $length - 100 ) . ' more byte' . ( 101 === $length ? '' : 's' );
+			}
+			$parts = array( '[Uint8Contents]: <' . $hex . '>', '[byteLength]: ' . $length );
 		} elseif ( $value instanceof JsMap || $value instanceof JsSet ) {
 			$map  = $value instanceof JsMap;
 			$name = $map ? 'Map' : 'Set';

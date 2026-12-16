@@ -178,7 +178,7 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 			: new FetchHeaders( JsUndefined::Value === $raw_headers ? null : $raw_headers );
 
 		$status = JsUndefined::Value === $status ? 200 : Js::toInteger( Js::toNumber( $status ) );
-		$status = is_finite( $status ) ? ( (int) fmod( $status, 65536 ) & 0xFFFF ) : 0;
+		$status = is_finite( $status ) ? (int) fmod( $status, 65536 ) : 0;
 		if ( $status < 200 || $status > 599 ) {
 			throw new JsError( 'Response status must be between 200 and 599', 'RangeError' );
 		}

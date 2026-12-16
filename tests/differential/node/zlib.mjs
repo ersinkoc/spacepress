@@ -150,6 +150,7 @@ export function zlibPublicSurface() {
     zlib.crc32("hello"), zlib.crc32("hello", 1), zlib.crc32(Uint8Array.of(1, 2)),
     zlib.crc32(new DataView(Uint8Array.of(3, 4, 5, 6).buffer, 1, 2), 0x80000000),
     zlib.crc32("world", zlib.crc32("hello")), zlib.crc32("helloworld"),
+    zlib.crc32(new Uint8Array(0), 42), zlib.crc32(new DataView(new ArrayBuffer(4), 1, 0), 42),
     zlib.crc32("", 0xffffffff), zlib.crc32("☃", 0xffffffff),
     errorOf(() => zlib.crc32("", NaN)), errorOf(() => zlib.crc32("", 0x100000000)),
     errorOf(() => zlib.crc32("x", -1)), errorOf(() => zlib.crc32("x", 1.5)),

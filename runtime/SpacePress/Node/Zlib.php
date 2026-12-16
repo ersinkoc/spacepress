@@ -96,6 +96,10 @@ final class Zlib {
 		if ( $value < 0 || $value > 0xFFFFFFFF || ( is_float( $value ) && floor( $value ) !== $value ) ) {
 			throw JsError::node( 'The value of "value" is out of range', 'RangeError', 'ERR_OUT_OF_RANGE' );
 		}
+		if ( '' === $bytes ) {
+			// Node passes a null pointer to zlib only for an empty backing store.
+			return is_string( $input ) || '' !== $input->buffer->bytes ? (int) $value : 0;
+		}
 		// PHP has no seed argument. Reverse 32 reflected CRC steps to find four bytes
 		// whose CRC equals the seed, then stream the payload without making a copy.
 		$prefix = (int) $value ^ 0xFFFFFFFF;

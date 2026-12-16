@@ -169,7 +169,9 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 		$status      = $init instanceof JsObject
 			? Js::dynamicGet( $init, 'status' )
 			: ( array_key_exists( 'status', $options ) ? $options['status'] : JsUndefined::Value );
-		$status_text = $options['statusText'] ?? '';
+		$status_text = $init instanceof JsObject
+			? Js::dynamicGet( $init, 'statusText' )
+			: ( array_key_exists( 'statusText', $options ) ? $options['statusText'] : JsUndefined::Value );
 		$raw_headers = $options['headers'] ?? null;
 		$headers     = $raw_headers instanceof FetchHeaders
 			? new FetchHeaders( $raw_headers->sorted() )
@@ -181,9 +183,14 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 			throw new JsError( 'Response status must be between 200 and 599', 'RangeError' );
 		}
 
+		$status_text = JsUndefined::Value === $status_text ? '' : Js::str( $status_text );
+		if ( 0 !== preg_match( '/[\x00-\x08\x0A-\x1F\x7F]|[^\x00-\x{00FF}]/u', $status_text ) ) {
+			throw new JsError( 'Response statusText contains an invalid reason-phrase character', 'TypeError' );
+		}
+
 		return new self(
 			$status,
-			JsUndefined::Value === $status_text ? '' : (string) $status_text,
+			$status_text,
 			'',
 			false,
 			$headers,

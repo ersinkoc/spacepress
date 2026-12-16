@@ -1260,15 +1260,23 @@ trait JsDynamic {
 		if ( $search instanceof RegExp ) {
 			throw new JsError( 'Search argument must not be a regular expression', 'TypeError' ); }
 		$search = is_string( $search ) ? $search : self::str( $search );
-		if ( JsUndefined::Value !== $position ) {
-			$position = max( 0, self::toNumber( $position ) );
-			$source   = 'endsWith' === $method ? self::slice( $source, 0, $position ) : self::slice( $source, $position );
+		if ( JsUndefined::Value === $position ) {
+			return match ( $method ) {
+				'includes'   => str_contains( $source, $search ),
+				'startsWith' => str_starts_with( $source, $search ),
+				'endsWith'   => str_ends_with( $source, $search ),
+			};
 		}
-		return match ( $method ) {
-			'includes' => str_contains( $source, $search ),
-			'startsWith' => str_starts_with( $source, $search ),
-			'endsWith' => str_ends_with( $source, $search ),
-		};
+		$position = self::toNumber( $position );
+		if ( 'includes' === $method ) {
+			return self::indexOf( $source, $search, $position ) >= 0;
+		}
+		$source_units = self::units( $source );
+		$search_units = self::units( $search );
+		$position     = 2 * self::clampIndex( $position, intdiv( strlen( $source_units ), 2 ) );
+		$width        = strlen( $search_units );
+		$offset       = 'endsWith' === $method ? $position - $width : $position;
+		return $offset >= 0 && substr( $source_units, $offset, $width ) === $search_units;
 	}
 
 	private static function dynamicSplit( string $source, mixed $separator, mixed $limit ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.

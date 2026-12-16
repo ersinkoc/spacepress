@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'["😀x".includes("x", 1), "😀x".startsWith("x", 1), "a😀".endsWith("a", 2), "a😀".endsWith("", 2)]',
+		fn () => array_map( static fn ( $args ) => Js::dynamicCallMethod( $args[0], $args[1], new JsArray( array( $args[2], $args[3] ) ) ), array( array( '😀x', 'includes', 'x', 1 ), array( '😀x', 'startsWith', 'x', 1 ), array( 'a😀', 'endsWith', 'a', 2 ), array( 'a😀', 'endsWith', '', 2 ) ) ),
+	),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),

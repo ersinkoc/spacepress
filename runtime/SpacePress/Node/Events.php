@@ -102,7 +102,10 @@ final class Events {
 	}
 
 	private static function checked_limit( mixed $limit, string $name ): int|float {
-		if ( ( ! is_int( $limit ) && ! is_float( $limit ) ) || is_nan( (float) $limit ) || $limit < 0 ) {
+		if ( ! is_int( $limit ) && ! is_float( $limit ) ) {
+			throw JsError::node( 'The "' . $name . '" argument must be of type number', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		if ( is_nan( (float) $limit ) || $limit < 0 ) {
 			throw JsError::node( 'The value of "' . $name . '" must be a non-negative number', 'RangeError', 'ERR_OUT_OF_RANGE' );
 		}
 		return $limit;

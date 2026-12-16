@@ -163,6 +163,7 @@ export function nodeEvents() {
   return [
     EventEmitter === NamedEmitter, EventEmitter.EventEmitter === NamedEmitter, EventEmitter.once === once, eventClassIdentity(),
     EventEmitter.defaultMaxListeners, counter.getMaxListeners(), chain === counter,
+    caught(() => counter.setMaxListeners("4")), caught(() => counter.setMaxListeners(-1)),
     counter.on === counter.addListener, counter.off === counter.removeListener,
     counter instanceof EventEmitter, counter instanceof Counter, new DefaultCounter().value, before, result, empty,
     events, leftover, counter.eventNames(), propagated, caught(() => counter.emit("error", "bad")),

@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[Object.fromEntries([new Uint8Array([1, 7])]), "undefined" in Object.fromEntries([new Date(0)])]',
+		fn () => array( Js::fromEntries( new JsArray( array( \SpacePress\JsTypedArray::of( 'Uint8Array', array( 1, 7 ) ) ) ) ), Js::hasOwn( Js::fromEntries( new JsArray( array( new \SpacePress\JsDate( 0 ) ) ) ), 'undefined' ) ),
+	),
+	array(
 		'[Object.keys(3n), Object.values(3n), Object.entries(3n), Object.hasOwn(3n, "toString")]',
 		function () {
 			$args = new JsArray( array( \SpacePress\JsBigInt::of( '3' ) ) );

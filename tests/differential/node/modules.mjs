@@ -214,6 +214,10 @@ export function utilTypesIsMap() {
   return [types.isMap(new Map()), types.isMap(new Set()), types.isMap(new WeakMap()), types.isMap({})];
 }
 
+export function utilTypesIsSet() {
+  return [types.isSet(new Set()), types.isSet(new Map()), types.isSet(new WeakSet()), types.isSet({})];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

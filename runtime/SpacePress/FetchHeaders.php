@@ -87,14 +87,14 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 	}
 
 	/** `forEach((value, name, headers) => ...)`, sorted by name. */
-	public function forEach( \Closure $f ): void {
+	public function forEach( \Closure $f, mixed $receiver = JsUndefined::Value ): void {
 		for ( $i = 0; ; ++$i ) {
 			$this->ordered_names ??= array_keys( $this->sorted() );
 			if ( ! isset( $this->ordered_names[ $i ] ) ) {
 				return;
 			}
 			$name = $this->ordered_names[ $i ];
-			$f( $this->values[ $name ], (string) $name, $this );
+			Js::invokeWithReceiver( $f, $receiver, array( $this->values[ $name ], (string) $name, $this ) );
 		}
 	}
 

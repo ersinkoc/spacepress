@@ -29,6 +29,21 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const headers = new Headers({ a: "1" }); const ctx = {}; let seen; headers.forEach(function (value, name, owner) { seen = [this === ctx, value, name, owner === headers]; }, ctx); return seen; })()',
+		function () {
+			$headers = new \SpacePress\FetchHeaders( array( 'a' => '1' ) );
+			$ctx     = new JsObject();
+			$seen    = null;
+			$visit   = Js::receiverFunction(
+				static function ( $receiver, $value, $name, $owner ) use ( &$seen, $ctx, $headers ): void {
+					$seen = array( $receiver === $ctx, $value, $name, $owner === $headers );
+				}
+			);
+			Js::dynamicCallMethod( $headers, 'forEach', new JsArray( array( $visit, $ctx ) ) );
+			return $seen;
+		},
+	),
+	array(
 		'[null, undefined, {x: "v"}].map(init => { try { return new Headers(init).get("x"); } catch (e) { return e.name; } })',
 		fn () => array_map(
 			static function ( $init ) {

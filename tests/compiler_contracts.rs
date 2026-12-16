@@ -1279,6 +1279,15 @@ fn binary_data_matches_node_through_generated_php() {
             try { $buffer->invoke($method, $args); $results[] = 'accepted'; }
             catch (\SpacePress\JsError $error) { $results[] = $error->node_code; }
         }
+        $source = new \SpacePress\JsObject(['length' => 40 * 1024 * 1024]);
+        foreach ([
+            fn () => \SpacePress\JsArrayBuffer::allocate(40 * 1024 * 1024),
+            fn () => \SpacePress\JsTypedArray::from('Uint8Array', [$source]),
+            fn () => \SpacePress\JsTypedArray::construct('Uint16Array', [20 * 1024 * 1024]),
+        ] as $allocate) {
+            try { $allocate(); $results[] = 'accepted'; }
+            catch (\SpacePress\JsError $error) { $results[] = $error->jsName; }
+        }
         echo json_encode($results);
         "#,
         &[&content.join("plugins/spacepress-runtime/sp/bootstrap.php")],
@@ -1290,7 +1299,10 @@ fn binary_data_matches_node_through_generated_php() {
             "ERR_BUFFER_TOO_LARGE",
             "ERR_BUFFER_TOO_LARGE",
             "ERR_BUFFER_TOO_LARGE",
-            "ERR_BUFFER_TOO_LARGE"
+            "ERR_BUFFER_TOO_LARGE",
+            "RangeError",
+            "RangeError",
+            "RangeError"
         ])
     );
     // JSON has no byte type: an action result holding bytes is refused, with the text fix.

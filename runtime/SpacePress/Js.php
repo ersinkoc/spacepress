@@ -1755,7 +1755,7 @@ final class Js {
 		return $out;
 	}
 
-	private static function toLength( mixed $value ): int { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
+	public static function toLength( mixed $value ): int { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		$n = self::toInteger( self::toNumber( $value ) );
 		return $n <= 0 ? 0 : (int) min( $n, 9007199254740991 );
 	}

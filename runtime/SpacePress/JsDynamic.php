@@ -624,6 +624,12 @@ trait JsDynamic {
 		return $out;
 	}
 
+	public static function has_native_iterator( mixed $source ): bool {
+		return $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
+			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
+			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray;
+	}
+
 	public static function dynamicIterator( mixed $value ): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( $value instanceof JsArray ) {
 			for ( $i = 0; $i < count( $value->a ); $i++ ) {
@@ -1130,9 +1136,14 @@ trait JsDynamic {
 	 * array at run time, and PHP would call the PHP function it names. Typed code wraps every
 	 * function value it did not build itself in this check (src/compile.rs, `checked_function`).
 	 */
-	public static function callback( mixed $callback ): \Closure {
+	public static function callback( mixed $callback, mixed $receiver = JsUndefined::Value ): \Closure {
 		if ( ! $callback instanceof \Closure ) {
 			throw new JsError( 'Callback is not a function', 'TypeError' ); }
+		if ( JsUndefined::Value !== $receiver ) {
+			$invoke = self::$dynamicMethodReceivers[ $callback ] ?? null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing receiver registry.
+			if ( null !== $invoke ) {
+				return static fn ( ...$args ) => $invoke( $receiver, new JsArray( $args ) ); }
+		}
 		return $callback;
 	}
 
@@ -1227,9 +1238,7 @@ trait JsDynamic {
 		if ( $source instanceof JsArray && null === $callback ) {
 			return new JsArray( $source->a ); }
 		$result = new JsArray();
-		if ( $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
-			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
-			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {
+		if ( self::has_native_iterator( $source ) ) {
 			$i = 0;
 			foreach ( self::dynamicIterator( $source ) as $value ) {
 				$result->a[] = null === $callback ? $value : $callback( $value, $i );

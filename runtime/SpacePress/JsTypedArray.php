@@ -41,7 +41,7 @@ final class JsTypedArray {
 
 	public static function allocate( string $kind, int $length ): self {
 		$size = self::KINDS[ $kind ][0];
-		if ( $length * $size > JsArrayBuffer::MAX ) {
+		if ( ! JsArrayBuffer::can_allocate( $length * $size ) ) {
 			throw new JsError( 'Array buffer allocation failed', 'RangeError' ); }
 		return new self( $kind, new JsArrayBuffer( str_repeat( "\0", $length * $size ) ), 0, $length );
 	}
@@ -68,77 +68,56 @@ final class JsTypedArray {
 				throw new JsError( 'Invalid typed array length: ' . $length, 'RangeError' ); }
 			return new self( $kind, $first, $offset, $length );
 		}
-		if ( ! is_object( $first ) || $first instanceof JsUndefined || $first instanceof JsBigInt || $first instanceof JsSymbol ) {
+		if ( ! Js::is_object_value( $first ) ) {
 			return self::allocate( $kind, JsArrayBuffer::byteCount( $first ) );
-		}
-		if ( $first instanceof self ) {
-			$out = self::allocate( $kind, $first->length );
-			if ( $out->kind === $first->kind ) {
-				$out->buffer->bytes = $first->bytes(); } else {
-				foreach ( $first->values() as $i => $value ) {
-					$out->put( $i, $value ); }
-				}
-				return $out;
 		}
 		if ( $first instanceof \Closure || $first instanceof JsDataView || $first instanceof JsBlob ) {
 			return self::allocate( $kind, 0 );
 		}
-		$values = self::iterable_values( $first );
-		if ( null === $values ) {
-			$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $first, 'length' ) ) ) ) );
-			$out    = self::allocate( $kind, $length );
-			for ( $i = 0; $i < $length; $i++ ) {
-				$out->put( $i, Js::toNumber( Js::dynamicGet( $first, (string) $i ) ) ); }
-			return $out;
-		}
-		$out    = self::allocate( $kind, count( $values ) );
-		foreach ( $values as $i => $value ) {
-			$out->put( $i, Js::toNumber( $value ) ); }
-		return $out;
-	}
-
-	/** Consume a native or custom iterable once, or return null for an array-like object. */
-	private static function iterable_values( mixed $source ): ?array {
-		if ( $source instanceof JsArray || $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsArguments || $source instanceof JsIterator || $source instanceof JsUrlSearchParams || $source instanceof JsFormData || is_string( $source ) ) {
-			return Js::dynamicIterable( $source )->a;
-		}
-		if ( ! $source instanceof JsObject ) {
-			return null;
-		}
-		$iterator = JsIter::try_open_custom( $source );
-		if ( null === $iterator ) {
-			return null;
-		}
-		$values = array();
-		try {
-			while ( $iterator->step() ) {
-				$values[] = $iterator->value; }
-		} finally {
-			$iterator->close();
-		}
-		return $values;
+		return self::from_source( $kind, $first );
 	}
 
 	public static function from( string $kind, array $a ): self {
-		$source   = Js::requirePresent( $a[0] ?? JsUndefined::Value );
-		$mapper   = array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value;
-		$this_arg = array_key_exists( 2, $a ) ? $a[2] : JsUndefined::Value;
-		if ( JsUndefined::Value !== $mapper && ! $mapper instanceof \Closure ) {
-			throw new JsError( 'Callback is not a function', 'TypeError' ); }
-		$values = $source instanceof self ? $source->values() : self::iterable_values( $source );
-		if ( null === $values ) {
-			$length = (int) min( JsArrayBuffer::MAX, max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) ) );
-			$out    = self::allocate( $kind, $length );
-			for ( $i = 0; $i < $length; $i++ ) {
-				$value = Js::dynamicGet( $source, (string) $i );
-				$mapped = JsUndefined::Value === $mapper ? $value : Js::invokeWithReceiver( $mapper, $this_arg, array( $value, $i ) );
-				$out->put( $i, Js::toNumber( $mapped ) ); }
+		$mapper = array_key_exists( 1, $a ) ? $a[1] : JsUndefined::Value;
+		$map    = JsUndefined::Value === $mapper ? null : Js::callback( $mapper, array_key_exists( 2, $a ) ? $a[2] : JsUndefined::Value );
+		return self::from_source( $kind, Js::requirePresent( $a[0] ?? JsUndefined::Value ), $map );
+	}
+
+	/** Iterables are exhausted before mapping. Array-like reads interleave with conversion. */
+	private static function from_source( string $kind, mixed $source, ?\Closure $map = null ): self {
+		if ( $source instanceof JsArray ) {
+			$values = $source->a;
+		} elseif ( $source instanceof self ) {
+			// Snapshot bytes only when copying directly or when a mapper could mutate the source.
+			if ( null !== $map || $kind === $source->kind ) {
+				$source = new self( $source->kind, new JsArrayBuffer( $source->bytes() ), 0, $source->length );
+				if ( null === $map ) {
+					return $source; }
+			}
+			$out = self::allocate( $kind, $source->length );
+			for ( $i = 0; $i < $source->length; $i++ ) {
+				$value = $source->at( $i );
+				$out->put( $i, null === $map ? $value : Js::toNumber( $map( $value, $i ) ) ); }
 			return $out;
+		} elseif ( Js::has_native_iterator( $source ) ) {
+			$values = iterator_to_array( Js::dynamicIterator( $source ), false );
+		} else {
+			$iter = JsIter::try_open_custom( $source );
+			if ( null === $iter ) {
+				$length = Js::toLength( Js::dynamicGet( $source, 'length' ) );
+				$out    = self::allocate( $kind, $length );
+				for ( $i = 0; $i < $length; $i++ ) {
+					$value = Js::dynamicGet( $source, (string) $i );
+					$out->put( $i, Js::toNumber( null === $map ? $value : $map( $value, $i ) ) ); }
+				return $out;
+			}
+			$values = array();
+			while ( $iter->step() ) {
+				$values[] = $iter->value; }
 		}
-		$out    = self::allocate( $kind, count( $values ) );
+		$out = self::allocate( $kind, count( $values ) );
 		foreach ( $values as $i => $value ) {
-			$mapped = JsUndefined::Value === $mapper ? $value : Js::invokeWithReceiver( $mapper, $this_arg, array( $value, $i ) );
-			$out->put( $i, Js::toNumber( $mapped ) ); }
+			$out->put( $i, Js::toNumber( null === $map ? $value : $map( $value, $i ) ) ); }
 		return $out;
 	}
 
@@ -165,8 +144,11 @@ final class JsTypedArray {
 		$bytes = self::encode( $this->kind, $value );
 		$at    = $this->offset + $index * $this->size;
 		if ( 1 === $this->size ) {
-			$this->buffer->bytes[ $at ] = $bytes; } else {
-			$this->buffer->bytes = substr_replace( $this->buffer->bytes, $bytes, $at, $this->size ); }
+			$this->buffer->bytes[ $at ] = $bytes;
+			return;
+		}
+		for ( $i = 0; $i < $this->size; $i++ ) {
+			$this->buffer->bytes[ $at + $i ] = $bytes[ $i ]; }
 	}
 
 	public static function decode( string $kind, string $bytes ): int|float {
@@ -304,7 +286,7 @@ final class JsTypedArray {
 			return;
 		}
 		$length = is_string( $source ) ? Js::length( $source )
-			: max( 0, Js::toInteger( Js::toNumber( Js::dynamicGet( $source, 'length' ) ) ) );
+			: Js::toLength( Js::dynamicGet( $source, 'length' ) );
 		if ( $length + $target > $this->length ) {
 			throw new JsError( 'offset is out of bounds', 'RangeError' ); }
 		for ( $i = 0; $i < $length; $i++ ) {
@@ -371,13 +353,7 @@ final class JsTypedArray {
 	public function call( string $name, array $a ): mixed {
 		if ( 'valueOf' === $name ) {
 			return $this; }
-		$get      = static fn ( int $i ): mixed => array_key_exists( $i, $a ) ? $a[ $i ] : JsUndefined::Value;
-		$callback = static function ( mixed $f ): \Closure {
-			if ( ! $f instanceof \Closure ) {
-				throw new JsError( 'Callback is not a function', 'TypeError' ); }
-			return $f;
-		};
-		$invoke = static fn ( \Closure $function, mixed $receiver, array $args ): mixed => Js::invokeWithReceiver( $function, $receiver, $args );
+		$get = static fn ( int $i ): mixed => array_key_exists( $i, $a ) ? $a[ $i ] : JsUndefined::Value;
 		switch ( $name ) {
 			case 'subarray':
 				return $this->subarray( $get( 0 ), $get( 1 ) );
@@ -408,37 +384,47 @@ final class JsTypedArray {
 			case 'entries':
 				return new JsIterator( $this->iterate( $name ), 'Array Iterator' );
 			case 'reverse':
-				if ( $this->length > 1 ) {
-					$bytes = $this->bytes();
-					$reversed = 1 === $this->size ? strrev( $bytes ) : implode( '', array_reverse( str_split( $bytes, $this->size ) ) );
-					$this->buffer->bytes = substr_replace( $this->buffer->bytes, $reversed, $this->offset, $this->byteLength() );
+				if ( $this->length < 2 ) {
+					return $this; }
+				$length = $this->byteLength();
+				if ( 1 === $this->size ) {
+					$reversed = strrev( $this->bytes() );
+				} else {
+					// Bound temporary arrays and keep each element's bytes (including NaN payloads) intact.
+					$reversed = '';
+					for ( $end = $length; $end > 0; $end -= 32768 ) {
+						$chunk     = substr( $this->buffer->bytes, $this->offset + max( 0, $end - 32768 ), min( $end, 32768 ) );
+						$reversed .= implode( '', array_reverse( str_split( $chunk, $this->size ) ) );
+					}
 				}
+				$this->buffer->bytes = strlen( $this->buffer->bytes ) === $length
+					? $reversed : substr_replace( $this->buffer->bytes, $reversed, $this->offset, $length );
 				return $this;
 			case 'forEach':
-				$f = $callback( $get( 0 ) );
+				$f = Js::callback( $a[0] ?? null, $get( 1 ) );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ); }
+					$f( $this->at( $i ), $i, $this ); }
 				return JsUndefined::Value;
 			case 'map':
-				$f   = $callback( $get( 0 ) );
+				$f   = Js::callback( $a[0] ?? null, $get( 1 ) );
 				$out = self::allocate( $this->kind, $this->length );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$out->put( $i, Js::toNumber( $invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ) ) ); }
+					$out->put( $i, Js::toNumber( $f( $this->at( $i ), $i, $this ) ) ); }
 				return $out;
 			case 'filter':
-				$f    = $callback( $get( 0 ) );
+				$f    = Js::callback( $a[0] ?? null, $get( 1 ) );
 				$kept = array();
 				for ( $i = 0; $i < $this->length; $i++ ) {
 					$v = $this->at( $i );
-					if ( Js::truthy( $invoke( $f, $get( 1 ), array( $v, $i, $this ) ) ) ) {
+					if ( Js::truthy( $f( $v, $i, $this ) ) ) {
 						$kept[] = $v; }
 				}
 				return self::of( $this->kind, $kept );
 			case 'some':
 			case 'every':
-				$f = $callback( $get( 0 ) );
+				$f = Js::callback( $a[0] ?? null, $get( 1 ) );
 				for ( $i = 0; $i < $this->length; $i++ ) {
-					$hit = Js::truthy( $invoke( $f, $get( 1 ), array( $this->at( $i ), $i, $this ) ) );
+					$hit = Js::truthy( $f( $this->at( $i ), $i, $this ) );
 					if ( 'some' === $name && $hit ) {
 						return true; }
 					if ( 'every' === $name && ! $hit ) {
@@ -449,17 +435,17 @@ final class JsTypedArray {
 			case 'findIndex':
 			case 'findLast':
 			case 'findLastIndex':
-						$f    = $callback( $get( 0 ) );
-						$last = str_starts_with( $name, 'findLast' );
+				$f    = Js::callback( $a[0] ?? null, $get( 1 ) );
+				$last = str_starts_with( $name, 'findLast' );
 				for ( $n = 0; $n < $this->length; $n++ ) {
 					$i = $last ? $this->length - 1 - $n : $n;
 					$v = $this->at( $i );
-					if ( Js::truthy( $invoke( $f, $get( 1 ), array( $v, $i, $this ) ) ) ) {
+					if ( Js::truthy( $f( $v, $i, $this ) ) ) {
 						return str_ends_with( $name, 'Index' ) ? $i : $v; }
 				}
 				return str_ends_with( $name, 'Index' ) ? -1 : JsUndefined::Value;
 			case 'reduce':
-				$f = $callback( $get( 0 ) );
+				$f = Js::callback( $a[0] ?? null );
 				$i = 0;
 				if ( count( $a ) < 2 ) {
 					if ( 0 === $this->length ) {

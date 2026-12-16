@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -424,6 +424,7 @@ final class Buffer {
 		}
 		return match ( $name ) {
 			'toString', 'toLocaleString' => self::to_text( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ) ),
+			'swap16' => self::swap( $buffer, 2 ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),
@@ -441,6 +442,19 @@ final class Buffer {
 			'readBigUInt64BE', 'readBigUint64BE' => self::read_big( $buffer, $arg( 0 ), true ),
 			'readBigUInt64LE', 'readBigUint64LE' => self::read_big( $buffer, $arg( 0 ), false ),
 		};
+	}
+
+	/** Reverse every fixed-width byte group in place. */
+	private static function swap( JsTypedArray $buffer, int $width ): JsTypedArray {
+		if ( 0 !== $buffer->length % $width ) {
+			throw JsError::node( 'Buffer size must be a multiple of ' . ( 8 * $width ) . '-bits', 'RangeError', 'ERR_INVALID_BUFFER_SIZE' );
+		}
+		$bytes = '';
+		for ( $offset = 0; $offset < $buffer->length; $offset += $width ) {
+			$bytes .= strrev( substr( $buffer->bytes(), $offset, $width ) );
+		}
+		self::put( $buffer, 0, $bytes );
+		return $buffer;
 	}
 
 	/** `JSON.stringify(buf)`: Node's `toJSON` shape. */

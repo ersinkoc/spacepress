@@ -95,6 +95,13 @@ export function bufferJson() {
   ];
 }
 
+export function bufferSwap16() {
+  const buffer = Buffer.from([1, 2, 3, 4]);
+  const same = buffer.swap16() === buffer;
+  const empty = Buffer.alloc(0);
+  return [[...buffer], same, empty.swap16() === empty, caught(() => Buffer.alloc(3).swap16())];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

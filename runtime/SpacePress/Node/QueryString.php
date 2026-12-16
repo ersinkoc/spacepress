@@ -55,15 +55,18 @@ final class QueryString {
 			}
 		}
 
-		// Native byte splits suffice for single ASCII delimiters without escapes.
-		if ( null === $decoder && 1 === strlen( $sep ) && 1 === strlen( $eq ) && strcspn( $query, '%+' ) === strlen( $query ) ) {
+		// With standard delimiters and complete escapes, native splits preserve Node's field boundaries.
+		if ( null === $decoder && '&' === $sep && '=' === $eq && ! preg_match( '/%(?![0-9a-f]{2})/i', $query ) ) {
+			$query = str_replace( '+', ' ', $query );
 			$start = 0;
 			do {
 				$end  = strpos( $query, $sep, $start );
 				$pair = false === $end ? substr( $query, $start ) : substr( $query, $start, $end - $start );
 				if ( '' !== $pair ) {
 					$fields = explode( $eq, $pair, 2 );
-					self::put_pair( $pairs, $fields[0], $fields[1] ?? '' );
+					$key    = $fields[0];
+					$value  = $fields[1] ?? '';
+					self::put_pair( $pairs, str_contains( $key, '%' ) ? self::unescape( $key ) : $key, str_contains( $value, '%' ) ? self::unescape( $value ) : $value );
 				}
 				if ( false === $end || 0.0 === (float) --$remaining ) {
 					return $pairs;
@@ -135,14 +138,19 @@ final class QueryString {
 			if ( "+\0" === $unit ) {
 				$fields[ $field ] .= substr( $query, $start, $i - $start ) . $space;
 				$start             = $i + 2;
+				if ( 1 === $field || $encoded[0] ) {
+					continue;
+				}
 			}
-			if ( ! $encoded[ $field ] ) {
+			// Node starts looking for value escapes as soon as the key is known to need decoding.
+			$target = $encoded[0] ? 1 : $field;
+			if ( ! $encoded[ $target ] ) {
 				$percent_run = match ( true ) {
 					"%\0" === $unit => 1,
 					$percent_run > 0 && "\0" === $unit[1] && ctype_xdigit( $unit[0] ) => $percent_run + 1,
 					default => 0,
 				};
-				$encoded[ $field ] = 3 === $percent_run;
+				$encoded[ $target ] = 3 === $percent_run;
 			}
 		}
 		if ( $start < $length ) {

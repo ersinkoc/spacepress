@@ -25,8 +25,7 @@ class FormatInput {
 
 class FormatName {
   constructor(history) { this.history = history; }
-  toString() { this.history.push("name"); return "file"; }
-  get name() { return this; }
+  get name() { return { toString: () => { this.history.push("name"); return "file"; } }; }
   get ext() { this.history.push("ext"); return [".php"]; }
 }
 
@@ -99,6 +98,7 @@ export function nodeQueryStringCustomDecode() {
   return [
     result, calls,
     parse("a=+%zz", "&", "=", { decodeURIComponent: unescape }),
+    parse("%41%41=é%zz"),
     caught(() => parse("a=3&a=4", "&", "=", { decodeURIComponent: v => v === "3" ? null : v })),
   ];
 }

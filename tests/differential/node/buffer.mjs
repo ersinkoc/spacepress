@@ -123,6 +123,14 @@ export function bufferReadFloat() {
   ];
 }
 
+export function bufferWriteFloat() {
+  const buffer = Buffer.alloc(12);
+  const offsets = [buffer.writeFloatLE(1.5, 0), buffer.writeFloatBE(-2.25, 4), buffer.writeFloatLE("1.5", 8)];
+  const nan = Buffer.alloc(4);
+  nan.writeFloatLE(undefined);
+  return [offsets, [...buffer], Number.isNaN(nan.readFloatLE()), caught(() => Buffer.alloc(3).writeFloatLE(1))];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

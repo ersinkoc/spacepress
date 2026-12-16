@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'writeFloatLE', 'writeFloatBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -429,6 +429,8 @@ final class Buffer {
 			'swap64' => self::swap( $buffer, 8 ),
 			'readFloatLE' => self::read_float( $buffer, $arg( 0 ), 4, false ),
 			'readFloatBE' => self::read_float( $buffer, $arg( 0 ), 4, true ),
+			'writeFloatLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, false ),
+			'writeFloatBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, true ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),
@@ -750,6 +752,13 @@ final class Buffer {
 		$bytes  = self::slot( $buffer, $offset, $size );
 		$format = 4 === $size ? ( $big ? 'G' : 'g' ) : ( $big ? 'E' : 'e' );
 		return unpack( $format, $bytes )[1];
+	}
+
+	private static function write_float( JsTypedArray $buffer, mixed $value, mixed $offset, int $size, bool $big ): int {
+		$at     = self::at( $buffer, $offset, $size );
+		$format = 4 === $size ? ( $big ? 'G' : 'g' ) : ( $big ? 'E' : 'e' );
+		self::put( $buffer, $at, pack( $format, (float) Js::toNumber( $value ) ) );
+		return $at + $size;
 	}
 
 	private static function write_int( JsTypedArray $buffer, int $size, bool $signed, bool $big, mixed $value, mixed $offset ): int {

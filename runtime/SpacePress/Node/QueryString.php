@@ -220,11 +220,11 @@ final class QueryString {
 			return '';
 		}
 		$sep   = self::delimiter( $sep, '&' );
-		$eq    = self::delimiter( $eq, '=' );
 		$pairs = array();
 		foreach ( $keys as $key ) {
-			$item   = Js::dynamicGet( $value, $key );
-			$prefix = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $eq;
+			$item       = Js::dynamicGet( $value, $key );
+			$assignment = self::delimiter( $eq, '=' );
+			$prefix     = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $assignment;
 			$array  = $item instanceof JsArray;
 			$length = $array ? count( $item->a ) : 1;
 			for ( $i = 0; $i < $length; ++$i ) {

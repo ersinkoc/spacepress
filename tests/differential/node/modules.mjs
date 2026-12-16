@@ -120,10 +120,16 @@ export function nodeQueryStringCustomEncode() {
 }
 
 export function nodeQueryStringSeparatorCoercion() {
-  const trace = [];
-  const separator = { toString() { trace.push("sep"); return "&"; } };
-  const assignment = { toString() { trace.push("eq"); return "="; } };
-  return [stringify({}, separator, assignment), trace];
+  const emptyTrace = [];
+  const separator = { toString() { emptyTrace.push("sep"); return "&"; } };
+  const unusedAssignment = { toString() { emptyTrace.push("eq"); return "="; } };
+  const assignmentTrace = [];
+  let assignmentIndex = 0;
+  const assignment = { toString() { assignmentTrace.push(`eq${assignmentIndex}`); return `=${++assignmentIndex}`; } };
+  return [
+    stringify({}, separator, unusedAssignment), emptyTrace,
+    stringify({ a: 1, b: 2, c: 3 }, "&", assignment), assignmentTrace,
+  ];
 }
 
 export function nodeQueryStringUnescapeFallback() {

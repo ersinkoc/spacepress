@@ -958,6 +958,21 @@ $cases = array(
 			return ( new \SpacePress\FetchHeaders( new JsArray( array( $pair ) ) ) )->get( 'x' );
 		},
 	),
+	array(
+		'(() => { const pair = ["x", { toString() { pair.push("extra"); return "v"; } }]; try { return new Headers([pair]).get("x"); } catch (e) { return e.name; } })()',
+		static function () {
+			$pair      = new JsArray( array( 'x' ) );
+			$pair->a[] = new JsObject( array( 'toString' => static function () use ( $pair ) {
+				$pair->a[] = 'extra';
+				return 'v';
+			} ) );
+			try {
+				return ( new \SpacePress\FetchHeaders( new JsArray( array( $pair ) ) ) )->get( 'x' );
+			} catch ( JsError $error ) {
+				return $error->jsName;
+			}
+		},
+	),
 	// ---- AbortSignal
 	array(
 		'AbortSignal.any("").aborted',

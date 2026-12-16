@@ -44,11 +44,12 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 					$pair = Js::dynamicIterable( $pair );
 				}
 				// Key conversion can change the second element before it is read.
-				$name = $pair instanceof JsArray && $pair->a ? Js::str( $pair->a[0] ) : null;
-				if ( null === $name || count( $pair->a ) !== 2 ) {
+				$name  = $pair instanceof JsArray && $pair->a ? Js::str( $pair->a[0] ) : null;
+				$value = null !== $name && array_key_exists( 1, $pair->a ) ? Js::str( $pair->a[1] ) : null;
+				if ( null === $value || count( $pair->a ) > 2 ) {
 					throw new JsError( 'Headers constructor: expected name/value pair to be length 2', 'TypeError' );
 				}
-				$this->append( $name, $pair->a[1] );
+				$this->append( $name, $value );
 			}
 			return;
 		}
@@ -154,7 +155,7 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 
 	/** Leading and trailing HTTP whitespace is removed; CR, LF and NUL are refused. */
 	private static function value( mixed $value ): string {
-		$value = Js::str( $value );
+		$value = is_string( $value ) ? $value : Js::str( $value );
 		if ( 0 !== preg_match( '/[^\x00-\x{00FF}]/u', $value ) ) {
 			throw new JsError( 'Headers: value must be a ByteString', 'TypeError' );
 		}

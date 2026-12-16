@@ -62,6 +62,10 @@ final class JsDate {
 		if ( '' === $trimmed ) {
 			return NAN;
 		}
+		// A sign around a lone legacy numeric token is a separator, not relative-date syntax.
+		if ( preg_match( '/^[+-](\d{1,4})$/D', $trimmed, $signed ) ) {
+			$trimmed = $signed[1];
+		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
 			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
 		if ( preg_match( $re, $s, $m ) === 1 ) {

@@ -131,6 +131,15 @@ export function bufferWriteFloat() {
   return [offsets, [...buffer], Number.isNaN(nan.readFloatLE()), caught(() => Buffer.alloc(3).writeFloatLE(1))];
 }
 
+export function bufferReadDouble() {
+  const buffer = Buffer.from("182d4454fb2109408000000000000000000000000000f07f7ff8000000000000", "hex");
+  return [
+    buffer.readDoubleLE(0), 1 / buffer.readDoubleBE(8) === -Infinity,
+    buffer.readDoubleLE(16) === Infinity, Number.isNaN(buffer.readDoubleBE(24)),
+    caught(() => Buffer.alloc(7).readDoubleBE()),
+  ];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

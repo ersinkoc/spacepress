@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'writeFloatLE', 'writeFloatBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readFloatLE', 'readFloatBE', 'writeFloatLE', 'writeFloatBE', 'readDoubleLE', 'readDoubleBE', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -431,6 +431,8 @@ final class Buffer {
 			'readFloatBE' => self::read_float( $buffer, $arg( 0 ), 4, true ),
 			'writeFloatLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, false ),
 			'writeFloatBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, true ),
+			'readDoubleLE' => self::read_float( $buffer, $arg( 0 ), 8, false ),
+			'readDoubleBE' => self::read_float( $buffer, $arg( 0 ), 8, true ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),

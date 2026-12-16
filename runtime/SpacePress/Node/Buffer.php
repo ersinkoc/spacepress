@@ -516,23 +516,12 @@ final class Buffer {
 	/** `buf.fill(value, offset?, end?, encoding?)`: the value's bytes repeated over the range. */
 	private static function fill( JsTypedArray $buffer, mixed $value, mixed $offset, mixed $end, mixed $encoding ): JsTypedArray {
 		if ( is_string( $value ) ) {
-			if ( is_string( $offset ) ) {
-				[$encoding, $offset, $end] = array( $offset, JsUndefined::Value, JsUndefined::Value );
+			if ( JsUndefined::Value === $offset || is_string( $offset ) ) {
+				[$encoding, $offset, $end] = array( $offset, 0, $buffer->length );
 			} elseif ( is_string( $end ) ) {
-				[$encoding, $end] = array( $end, JsUndefined::Value );
+				[$encoding, $end] = array( $end, $buffer->length );
 			}
-			$known   = JsUndefined::Value === $encoding || null === $encoding ? 'utf8' : self::knownEncoding( $encoding );
-			$pattern = '' === $value ? "\0" : self::decode( $value, $known );
-			if ( '' === $pattern ) {
-				throw JsError::node( "The argument 'value' is invalid. Received '$value'", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
-			}
-		} elseif ( self::isView( $value ) ) {
-			$pattern = $value->bytes();
-			if ( '' === $pattern ) {
-				throw JsError::node( "The argument 'value' is invalid.", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
-			}
-		} else {
-			$pattern = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $value ) );
+			$known = null === $encoding || '' === $encoding ? 'utf8' : self::knownEncoding( $encoding );
 		}
 		if ( JsUndefined::Value === $offset ) {
 			[$from, $to] = array( 0, $buffer->length );
@@ -542,6 +531,22 @@ final class Buffer {
 			if ( $from >= $to ) {
 				return $buffer;
 			}
+		}
+				if ( is_string( $value ) ) {
+			$pattern = '' === $value ? "\0" : self::decode( $value, $known );
+			if ( '' === $pattern ) {
+				throw JsError::node( "The argument 'value' is invalid. Received '$value'", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+		} elseif ( self::isView( $value ) ) {
+			if ( $from === $to ) {
+				return $buffer;
+			}
+			$pattern = $value->bytes();
+			if ( '' === $pattern ) {
+				throw JsError::node( "The argument 'value' is invalid.", 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+		} else {
+			$pattern = JsTypedArray::encode( 'Uint8Array', Js::toNumber( $value ) );
 		}
 		$count = $to - $from;
 		if ( 0 === $count ) {

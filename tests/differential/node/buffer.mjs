@@ -162,3 +162,17 @@ export function bufferCopyDataView() {
   const copied = Buffer.from("abcd").copy(target, 1, 1);
   return [copied, Buffer.from(backing).toString("hex")];
 }
+
+export function bufferFillUnusedPattern() {
+  const pattern = { valueOf() { throw new Error("coerced"); } };
+  return [
+    Buffer.alloc(2).fill("zz", 1, 1, "hex").toString("hex"),
+    Buffer.alloc(0).fill("zz", "hex").length,
+    Buffer.alloc(2).fill(pattern, 0, 0).toString("hex"),
+    Buffer.alloc(2).fill(Buffer.alloc(0), 2, 2).toString("hex"),
+    Buffer.alloc(1).fill("zz", undefined, undefined, "hex").toString("hex"),
+    caught(() => Buffer.alloc(1).fill("zz", 0, 2, "hex")),
+    caught(() => Buffer.alloc(1).fill("zz", 0, 1, "hex")),
+    caught(() => Buffer.alloc(0).fill(pattern)),
+  ];
+}

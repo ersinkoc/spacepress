@@ -1300,6 +1300,7 @@ final class WpPostStore implements Store {
 
 		return array(
 			'id'              => $rid,
+			'staged'          => metadata_exists( 'post', $rid, Staged::META ),
 			'version'         => isset( $meta['version'] ) && is_int( $meta['version'] ) ? $meta['version'] : 0,
 			'op'              => isset( $meta['op'] ) && is_string( $meta['op'] ) ? $meta['op'] : 'update',
 			'at'              => str_replace( ' ', 'T', (string) $at ) . '.000Z',
@@ -1503,7 +1504,13 @@ final class WpPostStore implements Store {
 		}
 		$last = end( $now[3] );
 
-		return false === $last ? null : (int) $last['ID'];
+		if ( false === $last ) {
+			return null;
+		}
+		// A request may have cached the revision's fields and schedule before the row lock.
+		wp_cache_delete( (int) $last['ID'], 'post_meta' );
+
+		return (int) $last['ID'];
 	}
 
 	/**
@@ -1556,7 +1563,7 @@ final class WpPostStore implements Store {
 	}
 
 	/**
-	 * A staged revision that was promoted or discarded becomes an ordinary revision of the item, with
+	 * A promoted, discarded or superseded staged revision becomes an ordinary revision of the item, with
 	 * core's name and status: it stays in the item's history and no longer answers as its staged version.
 	 */
 	public function stagedRetire( int $pk, int $rid ): void {

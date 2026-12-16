@@ -57,6 +57,9 @@ final class Events {
 				'removeAllListeners' => self::remove_all( ... ),
 				'emit'               => self::emit( ... ),
 				'listeners'          => static fn ( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray => new JsArray( array_column( self::state( $receiver )->for_event( self::key( $name ) ), 'listener' ) ),
+				'rawListeners'        => static fn ( mixed $receiver, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
+					array_map( static fn ( array $entry ): \Closure => $entry['once']->wrapper ?? $entry['listener'], self::state( $receiver )->for_event( self::key( $name ) ) )
+				),
 				'listenerCount'      => self::count( ... ),
 				'eventNames'         => self::names( ... ),
 				'setMaxListeners'    => self::set_max( ... ),
@@ -146,9 +149,21 @@ final class Events {
 		}
 		$key   = self::key( $name );
 		$list  = $state->for_event( $key );
+		$marker = null;
+		if ( $once ) {
+			$marker          = (object) array( 'name' => $name );
+			$marker->wrapper = static function ( mixed ...$args ) use ( $receiver, $listener, $marker ): mixed {
+				if ( isset( $marker->fired ) ) {
+					return JsUndefined::Value;
+				}
+				$marker->fired = true;
+				self::remove( $receiver, $marker->name, $marker );
+				return Js::invokeWithReceiver( $listener, $receiver, $args );
+			};
+		}
 		$entry = array(
 			'listener' => $listener,
-			'once'     => $once ? (object) array( 'name' => $name ) : null,
+			'once'     => $marker,
 		);
 		if ( $prepend ) {
 			array_unshift( $list, $entry );
@@ -180,7 +195,7 @@ final class Events {
 		$list  = $state->for_event( $key );
 		for ( $i = count( $list ) - 1; $i >= 0; --$i ) {
 			$entry = $list[ $i ];
-			if ( $entry['listener'] !== $listener && $entry['once'] !== $listener ) {
+			if ( $entry['listener'] !== $listener && $entry['once'] !== $listener && ( $entry['once']->wrapper ?? null ) !== $listener ) {
 				continue;
 			}
 			array_splice( $list, $i, 1 );
@@ -242,12 +257,8 @@ final class Events {
 		}
 		foreach ( $list as $entry ) {
 			if ( $entry['once'] ) {
-				// More than one emit can have this snapshot. A once entry fires only once, even reentrantly.
-				if ( isset( $entry['once']->fired ) ) {
-					continue;
-				}
-				$entry['once']->fired = true;
-				self::remove( $receiver, $entry['once']->name, $entry['once'] );
+				( $entry['once']->wrapper )( ...$args );
+				continue;
 			}
 			Js::invokeWithReceiver( $entry['listener'], $receiver, $args );
 		}

@@ -266,6 +266,26 @@ export function nodePrependOnceListener() {
   ];
 }
 
+export function nodeRawEventListeners() {
+  const emitter = new EventEmitter();
+  const calls = [];
+  const onceListener = value => calls.push(`once:${value}`);
+  const regular = value => calls.push(`regular:${value}`);
+  emitter.once("tick", onceListener).on("tick", regular);
+  const first = emitter.rawListeners("tick");
+  const stable = emitter.rawListeners("tick");
+  first[0]("manual");
+  emitter.emit("tick", "emit");
+  const removable = new EventEmitter();
+  removable.once("tick", onceListener);
+  const wrapper = removable.rawListeners("tick")[0];
+  removable.off("tick", wrapper);
+  return [
+    first.length, first[0] !== onceListener, first[1] === regular, first[0] === stable[0],
+    calls, emitter.listenerCount("tick"), removable.listenerCount("tick"),
+  ];
+}
+
 export function nodeEventRegistrationName() {
   const emitter = new EventEmitter();
   const names = [];

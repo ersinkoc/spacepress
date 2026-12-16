@@ -315,7 +315,7 @@ final class Js {
 		return $f;
 	}
 
-	private const MAX_EXACT = 9007199254740992.0; // 2^53
+	private const MAX_EXACT = 9007199254740992; // 2^53
 
 	/**
 	 * An integer arithmetic result as a JS number: PHP ints are exact to 2^63, JS numbers are doubles,
@@ -323,7 +323,7 @@ final class Js {
 	 * wraps `+ - * **` and `++`/`--` in this.
 	 */
 	public static function n( int|float $r ): int|float {
-		return is_int( $r ) && ( $r > 9007199254740992 || $r < -9007199254740992 ) ? (float) $r : $r;
+		return is_int( $r ) && ( $r > self::MAX_EXACT || $r < -self::MAX_EXACT ) ? (float) $r : $r;
 	}
 
 	/**
@@ -2194,7 +2194,7 @@ final class Js {
 	public static function max( int|float ...$n ): int|float {
 		$best = -INF;
 		foreach ( $n as $x ) {
-			if ( is_float( $x ) && is_nan( $x ) ) {
+			if ( $x !== $x ) { // Only NaN differs from itself.
 				return NAN;
 			}
 			if ( $x > $best || ( 0.0 === (float) $x && 0.0 === (float) $best && ! self::isNegZero( $x ) ) ) {
@@ -2202,13 +2202,13 @@ final class Js {
 			}
 		}
 
-		return self::n( $best );
+		return $best > self::MAX_EXACT || $best < -self::MAX_EXACT ? (float) $best : $best;
 	}
 
 	public static function min( int|float ...$n ): int|float {
 		$best = INF;
 		foreach ( $n as $x ) {
-			if ( is_float( $x ) && is_nan( $x ) ) {
+			if ( $x !== $x ) { // Only NaN differs from itself.
 				return NAN;
 			}
 			if ( $x < $best || ( 0.0 === (float) $x && 0.0 === (float) $best && self::isNegZero( $x ) ) ) {
@@ -2216,7 +2216,7 @@ final class Js {
 			}
 		}
 
-		return self::n( $best );
+		return $best > self::MAX_EXACT || $best < -self::MAX_EXACT ? (float) $best : $best;
 	}
 
 	private static function isNegZero( int|float $x ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.

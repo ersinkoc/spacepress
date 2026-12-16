@@ -249,9 +249,6 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 }
 
 pub fn hypot(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        return 0.0;
-    }
     let mut max = 0.0_f64;
     let mut has_nan = false;
     for &v in values {
@@ -270,7 +267,16 @@ pub fn hypot(values: &[f64]) -> f64 {
     if max == 0.0 {
         return 0.0;
     }
-    let sum: f64 = values.iter().map(|&v| (v.abs() / max).powi(2)).sum();
+    // Keep small terms when folding the same scaled sum of squares as the runtime.
+    let mut sum = 0.0;
+    let mut compensation = 0.0;
+    for &v in values {
+        let ratio = v / max;
+        let term = ratio * ratio - compensation;
+        let next = sum + term;
+        compensation = (next - sum) - term;
+        sum = next;
+    }
     max * sum.sqrt()
 }
 

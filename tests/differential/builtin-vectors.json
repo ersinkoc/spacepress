@@ -142,6 +142,11 @@
     "fold": true
   },
   {
+    "name": "hypotPrecision",
+    "expression": "String(Math.hypot(1, 1e-8, 1e-8, 1e-8, 1e-8))",
+    "fold": true
+  },
+  {
     "name": "powerSpecialCases",
     "expression": "[String(Math.pow(1, Infinity)), String(Math.pow(-1, -Infinity)), String(Math.pow(NaN, 0)), String(1 ** Infinity), String((-1) ** Infinity), String(NaN ** 0)]",
     "fold": true

@@ -29,6 +29,15 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const array = [1, 2]; array.extra = 3; array["4294967295"] = 4; return [Reflect.ownKeys(array), Object.keys(array)]; })()',
+		function () {
+			$array = new JsArray( array( 1, 2 ) );
+			Js::dynamicSet( $array, 'extra', 3 );
+			Js::dynamicSet( $array, '4294967295', 4 );
+			return array( Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $array ) ) ), Js::dynamicKeys( $array ) );
+		},
+	),
+	array(
 		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; return [Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
 		function () {
 			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm', new JsObject( array( 'cause' => 1 ) ) );

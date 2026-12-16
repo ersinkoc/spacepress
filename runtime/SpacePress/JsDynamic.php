@@ -1358,8 +1358,8 @@ trait JsDynamic {
 				return new JsArray( $keys );
 			}
 			if ( $target instanceof JsArray ) {
-				$keys   = self::dynamicKeys( $target )->a;
-				$keys[] = 'length';
+				$keys = self::dynamicKeys( $target )->a;
+				array_splice( $keys, count( $target->a ), 0, array( 'length' ) );
 				return new JsArray( $keys );
 			}
 			throw new JsError( 'Reflect.ownKeys needs an object', 'TypeError' );

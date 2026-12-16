@@ -148,21 +148,17 @@ final class JsWritableStream {
 		if ( null !== $this->writer ) {
 			throw new JsError( 'WritableStream is locked to a writer', 'TypeError' ); }
 		$released     = false;
-		$guard        = static function () use ( &$released ): void {
-			if ( $released ) {
-				throw new JsError( 'This writer has been released', 'TypeError' ); }
+		$guard        = static function () use ( &$released ): ?JsPromise {
+			return $released ? JsPromise::rejected( new JsError( 'This writer has been released', 'TypeError' ) ) : null;
 		};
 		$writer       = new JsObject();
 		$writer->p    = array(
 			'write'       => function ( mixed $chunk = JsUndefined::Value ) use ( $guard ) {
-				$guard();
-				return $this->write( $chunk ); },
+				return $guard() ?? $this->write( $chunk ); },
 			'close'       => function () use ( $guard ) {
-				$guard();
-				return $this->close(); },
+				return $guard() ?? $this->close(); },
 			'abort'       => function ( mixed $reason = JsUndefined::Value ) use ( $guard ) {
-				$guard();
-				return $this->abort( $reason ); },
+				return $guard() ?? $this->abort( $reason ); },
 			'releaseLock' => function () use ( &$released, $writer ) {
 				$released = true;
 				if ( $this->writer === $writer ) {

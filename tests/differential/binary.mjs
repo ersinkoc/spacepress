@@ -221,3 +221,20 @@ export async function pipeThroughValidatesPairBeforePiping() {
   writer.releaseLock();
   return [errors, sourceLocked, source.pipeThrough({ readable: output, writable: destination }) === output];
 }
+
+export async function releasedStreamHandleMethodsReject() {
+  const reader = new ReadableStream().getReader();
+  const writer = new WritableStream().getWriter();
+  reader.releaseLock();
+  writer.releaseLock();
+  const results = [];
+  for (const call of [() => reader.read(), () => reader.cancel(), () => writer.write("x"), () => writer.close(), () => writer.abort()]) {
+    try {
+      const result = call();
+      try { await result; results.push("fulfilled"); } catch (error) { results.push("rejected " + error.name); }
+    } catch (error) {
+      results.push("threw " + error.name);
+    }
+  }
+  return results;
+}

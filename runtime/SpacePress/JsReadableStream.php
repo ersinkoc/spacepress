@@ -280,19 +280,16 @@ final class JsReadableStream {
 			$this->closed->reject( $this->storedError ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			$this->closed->then( null, null, false ); }
 		$released     = false;
-		$guard        = static function () use ( &$released ): void {
-			if ( $released ) {
-				throw new JsError( 'This reader has been released', 'TypeError' ); }
+		$guard        = static function () use ( &$released ): ?JsPromise {
+			return $released ? JsPromise::rejected( new JsError( 'This reader has been released', 'TypeError' ) ) : null;
 		};
 		$closed       = $this->closed;
 		$reader       = new JsObject();
 		$reader->p    = array(
 			'read'        => function () use ( $guard ) {
-				$guard();
-				return $this->read(); },
+				return $guard() ?? $this->read(); },
 			'cancel'      => function ( mixed $reason = JsUndefined::Value ) use ( $guard ) {
-				$guard();
-				return $this->cancel( $reason ); },
+				return $guard() ?? $this->cancel( $reason ); },
 			'releaseLock' => function () use ( &$released, $reader, $closed ) {
 				if ( $released ) {
 					return JsUndefined::Value; }

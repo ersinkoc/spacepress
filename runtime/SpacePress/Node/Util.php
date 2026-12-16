@@ -44,6 +44,7 @@ final class Util {
 					'isPromise'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
 					'isMap'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
 					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
+					'isNativeError'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsError,
 					'isKeyObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
 					'isCryptoKey'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
 				)

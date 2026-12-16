@@ -218,6 +218,13 @@ export function utilTypesIsSet() {
   return [types.isSet(new Set()), types.isSet(new Map()), types.isSet(new WeakSet()), types.isSet({})];
 }
 
+export function utilTypesIsNativeError() {
+  return [
+    types.isNativeError(new Error("x")), types.isNativeError(new TypeError("x")),
+    types.isNativeError({ name: "Error", message: "x" }), types.isNativeError(null),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

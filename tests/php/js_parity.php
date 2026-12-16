@@ -991,6 +991,10 @@ $cases = array(
 		'["Fri Jan 01 1970", "Mon, 01 Jan 2000 00:00:00 GMT", "Thu Jan 01 1970"].map(Date.parse)',
 		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( 'Fri Jan 01 1970', 'Mon, 01 Jan 2000 00:00:00 GMT', 'Thu Jan 01 1970' ) ),
 	),
+	array(
+		'["01 Jan 49", "01 Jan 50", "01 Jan 60", "01 Jan 99", "Jan 01, 50"].map(Date.parse)',
+		fn () => array_map( \SpacePress\JsDate::parse( ... ), array( '01 Jan 49', '01 Jan 50', '01 Jan 60', '01 Jan 99', 'Jan 01, 50' ) ),
+	),
 );
 
 $deviations = array(

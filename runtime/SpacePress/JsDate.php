@@ -175,6 +175,10 @@ final class JsDate {
 		// JavaScript treats a leading weekday as commentary; PHP instead moves a
 		// mismatched numeric date forward to that weekday.
 		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),?\s+/i', '', $candidate ) ?? $candidate;
+		$months   = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
+		$expand   = static fn ( array $match ): string => $match[1] . ( (int) $match[2] < 50 ? '20' : '19' ) . $match[2];
+		$candidate = preg_replace_callback( '/\b(\d{1,2}\s+(?:' . $months . ')\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
+		$candidate = preg_replace_callback( '/\b((?:' . $months . ')\s+\d{1,2},?\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
 		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
 			return NAN;
 		}

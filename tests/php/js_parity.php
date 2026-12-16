@@ -195,6 +195,16 @@ $cases = array(
 			$m = Js::dynamicConstruct( 'Map', new JsArray( array( new JsArray( array( new JsArray( array( 'a', 1 ) ), new JsArray( array( 'a', 2 ) ), new JsArray( array( null, 3 ) ) ) ) ) ) );
 			return array( Js::dynamicIterable( $s ), Js::dynamicIterable( $m ), Js::dynamicGet( $s, 'size' ), Js::dynamicCallMethod( $m, 'get', new JsArray( array( null ) ) ), Js::dynamicCallMethod( $m, 'has', new JsArray( array( 'x' ) ) ), Js::dynamicObjectTag( $s ), Js::dynamicObjectTag( $m ), Js::dynamicCallMethod( Js::dynamicConstruct( 'Date', new JsArray( array( 0 ) ) ), 'toISOString', new JsArray() ) ); },
 	),
+	array(
+		'(() => { const a = BigInt("9007199254740993"); const b = BigInt("9007199254740993"); const map = new Map([[a, 1]]); const set = new Set([a, b]); return [map.get(b), set.size, map.delete(b), map.size]; })()',
+		static function () {
+			$a   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$b   = \SpacePress\JsBigInt::of( '9007199254740993' );
+			$map = ( new \SpacePress\JsMap() )->set( $a, 1 );
+			$set = ( new \SpacePress\JsSet() )->add( $a )->add( $b );
+			return array( $map->get( $b ), $set->size(), $map->delete( $b ), $map->size() );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',
@@ -634,6 +644,34 @@ $cases = array(
 			$c = jsValue( array( 1, 2 ) );
 			Js::reverse( $c );
 			return array( $a, $b, $c ); },
+	),
+	array(
+		'((a) => [a.fill(9, 2, 2) === a, a.fill(9, 1, 0) === a, [...a]])`a${0}b`',
+		static function () {
+			$a = Js::templateStrings( 'parity-frozen-fill', array( 'a', 'b' ), array( 'a', 'b' ) );
+			return array( Js::fill( $a, 9, 2, 2 ) === $a, Js::dynamicMethod( $a, 'fill' )( 9, 1, 0 ) === $a, $a->a );
+		},
+	),
+	array(
+		'((a) => { const trace = []; try { a.splice({valueOf() { trace.push("start"); return 1; }}, {valueOf() { trace.push("count"); return 0; }}); } catch (e) { return [trace, e.name, [...a]]; } })`a${0}b`',
+		static function () {
+			$a     = Js::templateStrings( 'parity-frozen-splice', array( 'a', 'b' ), array( 'a', 'b' ) );
+			$trace = array();
+			$start = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'start';
+				return 1;
+			} ) );
+			$count = new JsObject( array( 'valueOf' => static function () use ( &$trace ) {
+				$trace[] = 'count';
+				return 0;
+			} ) );
+			try {
+				Js::dynamicMethod( $a, 'splice' )( $start, $count );
+			} catch ( JsError $error ) {
+				return array( $trace, $error->jsName, $a->a );
+			}
+			throw new LogicException( 'Expected a frozen array error.' );
+		},
 	),
 	array(
 		'[[NaN].includes(NaN), [NaN].indexOf(NaN), [1, 2, 1].lastIndexOf(1), [0].includes(-0), [1, "1"].indexOf("1"), [1, 2, 3].indexOf(1, -2)]',

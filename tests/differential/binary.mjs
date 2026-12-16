@@ -251,20 +251,24 @@ export function streamHighWaterMarkBounds() {
   return checks;
 }
 
+class PipeToOptionsFixture {
+  reads = 0;
+  prevent = false;
+  get preventClose() { this.reads++; return this.prevent; }
+}
+
 export async function pipeToCapturesOptionsAtCallTime() {
   let finish;
   let closed = 0;
-  let reads = 0;
-  let prevent = false;
   const source = new ReadableStream({
     start(controller) { return new Promise((resolve) => { finish = () => { controller.close(); resolve(); }; }); },
   });
   const destination = new WritableStream({ close() { closed++; } });
-  const options = { get preventClose() { reads++; return prevent; } };
+  const options = new PipeToOptionsFixture();
   const pending = source.pipeTo(destination, options);
-  const initialReads = reads;
-  prevent = true;
+  const initialReads = options.reads;
+  options.prevent = true;
   finish();
   await pending;
-  return [initialReads, reads, closed];
+  return [initialReads, options.reads, closed];
 }

@@ -1,6 +1,6 @@
 import {
   createHash, createHmac, createSecretKey, getHashes, hash, hkdf, hkdfSync,
-  pbkdf2, pbkdf2Sync, randomBytes, randomFillSync, randomInt, timingSafeEqual,
+  pbkdf2, pbkdf2Sync, randomBytes, randomFillSync, randomInt, randomUUID, timingSafeEqual,
 } from "node:crypto";
 
 export function cryptoHashes() {
@@ -81,11 +81,13 @@ export function cryptoErrors() {
     () => pbkdf2Sync("password", "salt", 0, 1, "sha256"),
     () => randomInt(4, 4),
     () => randomBytes(-1),
+    () => randomUUID({ disableEntropyCache: "no" }),
   ];
   for (const run of checks) {
     try { run(); } catch (error) { out.push([error.name, error.code]); }
   }
-  return out;
+	out.push(randomUUID({ ignored: true }).length === 36);
+	return out;
 }
 
 export function phpOnlyPbkdf2WorkCap() {

@@ -161,6 +161,12 @@ final class Crypto {
 		if ( JsUndefined::Value !== $options && ! $options instanceof JsObject ) {
 			throw self::argument_type( 'options', 'object' );
 		}
+		if ( $options instanceof JsObject ) {
+			$cache = Js::dynamicGet( $options, 'disableEntropyCache' );
+			if ( JsUndefined::Value !== $cache && ! is_bool( $cache ) ) {
+				throw self::argument_type( 'options.disableEntropyCache', 'boolean' );
+			}
+		}
 		return Limits::randomUUID();
 	}
 

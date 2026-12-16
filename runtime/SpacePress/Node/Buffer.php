@@ -427,14 +427,14 @@ final class Buffer {
 			'swap16' => self::swap( $buffer, 2 ),
 			'swap32' => self::swap( $buffer, 4 ),
 			'swap64' => self::swap( $buffer, 8 ),
-			'readFloatLE' => self::read_float( $buffer, $arg( 0 ), 4, false ),
-			'readFloatBE' => self::read_float( $buffer, $arg( 0 ), 4, true ),
-			'writeFloatLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, false ),
-			'writeFloatBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, true ),
-			'readDoubleLE' => self::read_float( $buffer, $arg( 0 ), 8, false ),
-			'readDoubleBE' => self::read_float( $buffer, $arg( 0 ), 8, true ),
-			'writeDoubleLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 8, false ),
-			'writeDoubleBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 8, true ),
+			'readFloatLE' => self::read_float( $buffer, $arg( 0 ), 4, 'g' ),
+			'readFloatBE' => self::read_float( $buffer, $arg( 0 ), 4, 'G' ),
+			'writeFloatLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, 'g' ),
+			'writeFloatBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 4, 'G' ),
+			'readDoubleLE' => self::read_float( $buffer, $arg( 0 ), 8, 'e' ),
+			'readDoubleBE' => self::read_float( $buffer, $arg( 0 ), 8, 'E' ),
+			'writeDoubleLE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 8, 'e' ),
+			'writeDoubleBE' => self::write_float( $buffer, $arg( 0 ), $arg( 1 ), 8, 'E' ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),
@@ -461,9 +461,12 @@ final class Buffer {
 		if ( 0 !== $buffer->length % $width ) {
 			throw JsError::node( 'Buffer size must be a multiple of ' . ( 8 * $width ) . '-bits', 'RangeError', 'ERR_INVALID_BUFFER_SIZE' );
 		}
-		$bytes = '';
-		for ( $offset = 0; $offset < $buffer->length; $offset += $width ) {
-			$bytes .= strrev( substr( $buffer->bytes(), $offset, $width ) );
+		self::allocation_size( $buffer->length );
+		$source = $buffer->buffer->bytes;
+		$end    = $buffer->offset + $buffer->length;
+		$bytes  = '';
+		for ( $offset = $buffer->offset; $offset < $end; $offset += $width ) {
+			$bytes .= strrev( substr( $source, $offset, $width ) );
 		}
 		self::put( $buffer, 0, $bytes );
 		return $buffer;
@@ -754,16 +757,14 @@ final class Buffer {
 		return $signed && $n >= 2 ** ( 8 * $size - 1 ) ? $n - 2 ** ( 8 * $size ) : $n;
 	}
 
-	private static function read_float( JsTypedArray $buffer, mixed $offset, int $size, bool $big ): float {
-		$bytes  = self::slot( $buffer, $offset, $size );
-		$format = 4 === $size ? ( $big ? 'G' : 'g' ) : ( $big ? 'E' : 'e' );
-		return unpack( $format, $bytes )[1];
+	private static function read_float( JsTypedArray $buffer, mixed $offset, int $size, string $format ): float {
+		return unpack( $format, $buffer->buffer->bytes, $buffer->offset + self::at( $buffer, $offset, $size ) )[1];
 	}
 
-	private static function write_float( JsTypedArray $buffer, mixed $value, mixed $offset, int $size, bool $big ): int {
-		$at     = self::at( $buffer, $offset, $size );
-		$format = 4 === $size ? ( $big ? 'G' : 'g' ) : ( $big ? 'E' : 'e' );
-		self::put( $buffer, $at, pack( $format, (float) Js::toNumber( $value ) ) );
+	private static function write_float( JsTypedArray $buffer, mixed $value, mixed $offset, int $size, string $format ): int {
+		$value = Js::toNumber( $value );
+		$at    = self::at( $buffer, $offset, $size );
+		self::put( $buffer, $at, pack( $format, $value ) );
 		return $at + $size;
 	}
 
@@ -787,10 +788,10 @@ final class Buffer {
 	}
 
 	private static function read_big( JsTypedArray $buffer, mixed $offset, bool $big, bool $signed = false ): JsBigInt {
-		$bytes        = self::slot( $buffer, $offset, 8 );
-		[$high, $low] = array_values( unpack( 'N2', $big ? $bytes : strrev( $bytes ) ) );
-		$value        = JsBigInt::fromInt( $high )->mul( JsBigInt::fromInt( 4294967296 ) )->add( JsBigInt::fromInt( $low ) );
-		return $signed && 0 !== ( $high & 0x80000000 ) ? $value->sub( JsBigInt::fromDecimal( '18446744073709551616' ) ) : $value;
+		// PHP exposes the 64 bits as a signed integer, even for the unsigned J/P formats.
+		$n     = unpack( $big ? 'J' : 'P', $buffer->buffer->bytes, $buffer->offset + self::at( $buffer, $offset, 8 ) )[1];
+		$value = JsBigInt::fromInt( $n );
+		return $signed || $n >= 0 ? $value : $value->add( JsBigInt::literal( '18446744073709551616' ) );
 	}
 
 	private static function slot( JsTypedArray $buffer, mixed $offset, int $size ): string {
@@ -819,9 +820,18 @@ final class Buffer {
 	}
 
 	private static function put( JsTypedArray|JsDataView $buffer, int $at, string $bytes ): void {
-		if ( '' !== $bytes ) {
+		$length = strlen( $bytes );
+		if ( $length === $buffer->buffer->byteLength() ) {
+			$buffer->buffer->bytes = $bytes;
+		} elseif ( $length <= 8 ) {
+			// A numeric write must not copy the entire backing store.
+			$at += $buffer->offset;
+			for ( $i = 0; $i < $length; ++$i ) {
+				$buffer->buffer->bytes[ $at + $i ] = $bytes[ $i ];
+			}
+		} else {
 			self::allocation_size( $buffer->buffer->byteLength() );
-			$buffer->buffer->bytes = substr_replace( $buffer->buffer->bytes, $bytes, $buffer->offset + $at, strlen( $bytes ) );
+			$buffer->buffer->bytes = substr_replace( $buffer->buffer->bytes, $bytes, $buffer->offset + $at, $length );
 		}
 	}
 

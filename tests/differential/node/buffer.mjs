@@ -103,9 +103,10 @@ export function bufferSwap16() {
 }
 
 export function bufferSwap32() {
-  const buffer = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
+  const backing = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const buffer = backing.subarray(1, 9);
   const same = buffer.swap32() === buffer;
-  return [[...buffer], same, [...Buffer.alloc(0).swap32()], caught(() => Buffer.alloc(6).swap32())];
+  return [[...backing], same, [...Buffer.alloc(0).swap32()], caught(() => Buffer.alloc(6).swap32())];
 }
 
 export function bufferSwap64() {
@@ -128,7 +129,7 @@ export function bufferWriteFloat() {
   const offsets = [buffer.writeFloatLE(1.5, 0), buffer.writeFloatBE(-2.25, 4), buffer.writeFloatLE("1.5", 8)];
   const nan = Buffer.alloc(4);
   nan.writeFloatLE(undefined);
-  return [offsets, [...buffer], Number.isNaN(nan.readFloatLE()), caught(() => Buffer.alloc(3).writeFloatLE(1))];
+  return [offsets, [...buffer], Number.isNaN(nan.readFloatLE()), caught(() => Buffer.alloc(3).writeFloatLE(1)), caught(() => buffer.writeFloatLE(1n, -1))];
 }
 
 export function bufferReadDouble() {
@@ -141,11 +142,12 @@ export function bufferReadDouble() {
 }
 
 export function bufferWriteDouble() {
-  const buffer = Buffer.alloc(24);
+  const backing = Buffer.alloc(26, 255);
+  const buffer = backing.subarray(1, 25);
   const offsets = [buffer.writeDoubleLE(Math.PI, 0), buffer.writeDoubleBE(-0, 8), buffer.writeDoubleLE("1.5", 16)];
   const nan = Buffer.alloc(8);
   nan.writeDoubleLE(undefined);
-  return [offsets, buffer.toString("hex"), Number.isNaN(nan.readDoubleLE()), caught(() => Buffer.alloc(7).writeDoubleBE(1))];
+  return [offsets, backing.toString("hex"), Number.isNaN(nan.readDoubleLE()), caught(() => Buffer.alloc(7).writeDoubleBE(1))];
 }
 
 export function bufferReadBigInt64() {
@@ -154,7 +156,7 @@ export function bufferReadBigInt64() {
   return [
     [0, 8, 16].map(offset => be.readBigInt64BE(offset).toString()),
     [0, 8, 16].map(offset => le.readBigInt64LE(offset).toString()),
-    be.readBigUInt64BE(16).toString(), caught(() => Buffer.alloc(7).readBigInt64LE()),
+    be.readBigUInt64BE(0).toString(), be.readBigUInt64BE(16).toString(), caught(() => Buffer.alloc(7).readBigInt64LE()),
   ];
 }
 

@@ -371,9 +371,11 @@ final class JsTypedArray {
 			case 'entries':
 				return new JsArray( array_map( static fn ( $i, $v ) => new JsArray( array( $i, $v ) ), array_keys( $this->values() ), $this->values() ) );
 			case 'reverse':
-				$values = array_reverse( $this->values() );
-				foreach ( $values as $i => $v ) {
-					$this->put( $i, $v ); }
+				if ( $this->length > 1 ) {
+					$bytes = $this->bytes();
+					$reversed = 1 === $this->size ? strrev( $bytes ) : implode( '', array_reverse( str_split( $bytes, $this->size ) ) );
+					$this->buffer->bytes = substr_replace( $this->buffer->bytes, $reversed, $this->offset, $this->byteLength() );
+				}
 				return $this;
 			case 'forEach':
 				$f = $callback( $get( 0 ) );

@@ -496,3 +496,9 @@ export async function transformStartupRejection() {
   reject("startup");
   return [await read, await write];
 }
+
+export function typedReversePreservesFloatBits() {
+  const values = new Uint32Array([0x12345678, 0x7f800123, 0x7fc00100, 0xabcdef00]);
+  const view = new Float32Array(values.buffer, 4, 2);
+  return [view.reverse() === view, [...values]];
+}

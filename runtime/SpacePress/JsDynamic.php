@@ -1625,7 +1625,11 @@ trait JsDynamic {
 		if ( 'URLSearchParams' === $constructor ) {
 			return JsUrlSearchParams::construct( ...$a ); }
 		if ( 'FormData' === $constructor ) {
-			return new JsFormData(); }
+			if ( array_key_exists( 0, $a ) && JsUndefined::Value !== $a[0] ) {
+				throw new JsError( 'FormData requires a supported form or no constructor argument', 'TypeError' );
+			}
+			return new JsFormData();
+		}
 		if ( 'Headers' === $constructor ) {
 			return new FetchHeaders( $a[0] ?? null ); }
 		// `Boolean` reached through a stored reference (`const o = { B: Boolean }; new o.B(x)`)

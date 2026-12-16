@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[null, {}, 0, undefined].map(form => { try { return new FormData(form) instanceof FormData; } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $form ) {
+				try {
+					return Js::dynamicConstruct( 'FormData', new JsArray( array( $form ) ) ) instanceof \SpacePress\JsFormData;
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( null, new JsObject(), 0, Js::undefined() )
+		),
+	),
+	array(
 		'(() => { const f = new FormData(); f.append(undefined, "kept"); const errors = ["get", "delete", "append", "set"].map(m => { try { f[m](); } catch (e) { return e.name; } }); return [errors, f.get(undefined)]; })()',
 		function () {
 			$form   = new \SpacePress\JsFormData();

@@ -25,12 +25,9 @@ final class SpacePressAbility extends \WP_Ability {
 	}
 
 	/**
-	 * WordPress 7.2 types an ability's input by its schema here, inside execute(), where 7.1 typed
-	 * it as a REST argument. SpacePress's pipeline is the one validator of its abilities
-	 * (Register::validate), so JSON input is read as it was sent. A query string (core's GET and
-	 * DELETE runs) carries only strings, so core types it, and only when all of it validates: typing
-	 * part of an invalid filter would read "false" as true. Why it was left untyped is kept for
-	 * Invoke::requireTyped.
+	 * Keep JSON values intact for the app's validation. Only a query string needs core's
+	 * type conversion, and only if every value validates. Otherwise a filter could read
+	 * the string "false" as true. Invoke::require_typed reports the failing field.
 	 */
 	protected function sanitize_input( $input ) {
 		// No input at all has nothing to type: SpacePress's own validation names what is missing.

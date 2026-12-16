@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, write
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { setupSite, studioJson, studioPassword, ownedState, publishPlugins, pluginPrints, sourceDigest, watchSources, lock, siteAddress, listenAddress, addressPhp, withAddressLine, settingsOffset, forward, wordpressVersion, detachedReport, migrationHistory, DEV_PLUGIN } from './studio.mjs';
+import { setupSite, studioJson, studioPassword, ownedState, publishPlugins, pluginPrints, sourceDigest, watchSources, lock, siteAddress, listenAddress, addressPhp, withAddressLine, settingsOffset, forward, wordpressVersion, requireWordPress, detachedReport, migrationHistory, DEV_PLUGIN } from './studio.mjs';
 import { liveUpdates } from './live.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { viteAddress, launcherMap, FRONTEND_PLUGIN } from './frontend.mjs';
@@ -46,12 +46,18 @@ test('both setup inputs are inside the site and are removed after WP-CLI exits',
 test('native WordPress creation selects the stable update offered from the floor, never a pre-release', async () => {
   const offered = async (offers) => ({ ok: true, json: async () => ({ offers }) });
   assert.equal(await wordpressVersion(async (url) => {
-    // The stable channel: the beta channel would offer 7.2's release candidates from 7.1.
-    assert.match(url, /\?version=7\.1$/);
-    return offered([{ response: 'upgrade', version: '7.1.4' }, { response: 'autoupdate', version: '7.1.4' }]);
-  }), '7.1.4');
-  assert.equal(await wordpressVersion(() => offered([{ response: 'latest', version: '7.1' }])), '7.1');
-  assert.equal(await wordpressVersion(async () => { throw new Error('offline'); }), '7.1');
+    assert.match(url, /\?version=7\.2$/);
+    return offered([{ response: 'upgrade', version: '7.2.1' }, { response: 'autoupdate', version: '7.2.1' }]);
+  }), '7.2.1');
+  assert.equal(await wordpressVersion(() => offered([{ response: 'latest', version: '7.2' }])), '7.2');
+  assert.equal(await wordpressVersion(async () => { throw new Error('offline'); }), '7.2');
+});
+
+test('Studio must run supported core before dev replaces installed plugins', () => {
+  for (const version of ['7.1.5', '7.2-RC1', '-', undefined]) {
+    assert.throws(() => requireWordPress(version, '/local'), /requires WordPress 7\.2.*Update WordPress in \/local/);
+  }
+  for (const version of ['7.2', '7.2.1', '7.3-alpha', '7.10', '8.0']) requireWordPress(version, '/local');
 });
 
 test('the CLI runs through a symlink with and without Node path preservation', async (t) => {
@@ -102,7 +108,7 @@ test('lifecycle commands use the site list for missing registrations and leave W
     if (running) {
       if (mode === 'start') writeFileSync(running, 'online');
       if (mode === 'stop') rmSync(running);
-      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), siteUrl: process.env.SP_TEST_URL ?? 'invalid-url' }));
+      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), wpVersion: process.env.SP_TEST_WP ?? '7.2', siteUrl: process.env.SP_TEST_URL ?? 'invalid-url' }));
       if (mode === 'wp' && process.argv.includes('list')) console.log('[{"name":"spacepress-runtime"},{"name":"spacepress-app-test"}]');
       if (mode === 'wp' && process.argv.includes('migrate')) {
         console.error('schema refused');
@@ -154,11 +160,14 @@ test('lifecycle commands use the site list for missing registrations and leave W
   await writeFile(join(output, 'spacepress-manifest.json'), '{"app":"test"}');
   await writeFile(join(output, 'spacepress-deployment.json'), '{}');
   await writeFile(join(output, 'plugins/spacepress-app-test.zip'), '');
-  const start = (url) => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running, SP_TEST_URL: url });
+  const start = (url, version) => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running, SP_TEST_URL: url, SP_TEST_WP: version });
   assert.match(start().stderr, /Invalid URL/);
   await assert.rejects(readFile(running), { code: 'ENOENT' });
   await writeFile(running, 'online');
   const url = 'http://localhost:8787';
+  assert.match(start(url, '7.1.5').stderr, /requires WordPress 7\.2/);
+  assert.equal(await readFile(running, 'utf8'), 'online');
+  await assert.rejects(readFile(join(owner.site, 'wp-content/mu-plugins/spacepress-dev-runtime.php')), { code: 'ENOENT' });
   const state = join(project, '.sp/dev/state.json');
   await writeFile(state, JSON.stringify({ version: 1, url, port: 8787, pid: null, error: null }));
   assert.match(start().stderr, /Invalid URL/);

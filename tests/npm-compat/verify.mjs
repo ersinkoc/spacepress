@@ -14,7 +14,7 @@ const { values: options } = parseArgs({ options: {
   isolated: { type: "boolean", default: false },
   only: { type: "string", multiple: true },
 } });
-const work = options.isolated ? await mkdtemp(path.join(tmpdir(), "spacepress-framework-compiler-npm-")) : path.join(root, ".work");
+const work = options.isolated ? await mkdtemp(path.join(tmpdir(), "spacepress-compiler-npm-")) : path.join(root, ".work");
 const modules = path.resolve(process.env.NPM_COMPAT_NODE_MODULES ?? path.join(root, "node_modules"));
 const compiler = path.resolve(process.env.SP_BIN ?? path.resolve(root, "../../target/debug/spacepress"));
 const first = path.join(work, process.platform === "win32" ? "spacepress.exe" : "first");

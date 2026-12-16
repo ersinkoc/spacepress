@@ -58,7 +58,7 @@ async function wp(workspace, ...args) {
 }
 
 test('real offline WordPress backup restores code, native content, schema, media, private files and working identity into a fresh isolated site', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-framework-lifecycle-wordpress-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'spacepress-lifecycle-wordpress-')));
   await chmod(root, 0o700);
   const original = join(root, 'original');
   const restored = join(root, 'restored');

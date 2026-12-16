@@ -145,13 +145,13 @@ final class Crypto {
 			$max      = $min;
 			$min      = 0;
 		}
+		if ( JsUndefined::Value !== $callback ) {
+			self::require_callback( $callback );
+		}
 		$min = self::integer( $min, 'min', -self::MAX_SAFE_INTEGER, self::MAX_SAFE_INTEGER );
 		$max = self::integer( $max, 'max', -self::MAX_SAFE_INTEGER, self::MAX_SAFE_INTEGER );
 		if ( $max <= $min || $max - $min > 281474976710655 ) {
 			throw self::out_of_range( 'max', 'greater than min by at most 2^48 - 1' );
-		}
-		if ( JsUndefined::Value !== $callback ) {
-			self::require_callback( $callback );
 		}
 		$value = random_int( $min, $max - 1 );
 		return JsUndefined::Value === $callback ? $value : self::callback( $callback, $value );

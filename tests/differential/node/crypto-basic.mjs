@@ -80,6 +80,7 @@ export function cryptoErrors() {
     () => timingSafeEqual(Buffer.alloc(1), Buffer.alloc(2)),
     () => pbkdf2Sync("password", "salt", 0, 1, "sha256"),
     () => randomInt(4, 4),
+		() => randomInt(4, 4, 0),
     () => randomBytes(-1),
     () => randomUUID({ disableEntropyCache: "no" }),
 		() => pbkdf2Sync("password", "salt", 1, 0, "sha256"),

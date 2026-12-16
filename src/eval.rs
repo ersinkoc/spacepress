@@ -4472,6 +4472,7 @@ impl<'p> Evaluator<'p> {
             ("Array", "isArray") => Value::Bool(matches!(arg(0), Value::Array(_))),
             ("Array", "from") => {
                 let f = arg(1);
+                let this_arg = arg(2);
                 if !matches!(f, Value::Undef) {
                     require_callable(&f, span)?;
                 }
@@ -4507,6 +4508,8 @@ impl<'p> Evaluator<'p> {
                     };
                     out.push(if matches!(f, Value::Undef) {
                         value
+                    } else if let Value::Closure(closure) = &f {
+                        self.call_with_this(closure, this_arg.clone(), vec![value, Value::Num(i as f64)], span)?
                     } else {
                         self.callback(&f, vec![value, Value::Num(i as f64)], span)?
                     });

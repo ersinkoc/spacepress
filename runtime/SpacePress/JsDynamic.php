@@ -1220,7 +1220,7 @@ trait JsDynamic {
 		return $matched;
 	}
 
-	private static function dynamicArrayFrom( mixed $source, mixed $mapper = JsUndefined::Value ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
+	private static function dynamicArrayFrom( mixed $source, mixed $mapper = JsUndefined::Value, mixed $thisArg = JsUndefined::Value ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the existing PHP method and JavaScript argument names.
 		self::requirePresent( $source );
 		$callback = JsUndefined::Value === $mapper ? null : self::callback( $mapper );
 		if ( $source instanceof JsArray && null === $callback ) {
@@ -1231,13 +1231,13 @@ trait JsDynamic {
 			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray ) {
 			$i = 0;
 			foreach ( self::dynamicIterator( $source ) as $value ) {
-				$result->a[] = null === $callback ? $value : $callback( $value, $i );
+				$result->a[] = null === $callback ? $value : self::invokeWithReceiver( $callback, $thisArg, array( $value, $i ) );
 				++$i;
 			}
 		} elseif ( null !== ( $iter = JsIter::try_open_custom( $source ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Read the iterator method once.
 			try {
 				for ( $i = 0; $iter->step(); $i++ ) {
-					$result->a[] = null === $callback ? $iter->value : $callback( $iter->value, $i ); }
+					$result->a[] = null === $callback ? $iter->value : self::invokeWithReceiver( $callback, $thisArg, array( $iter->value, $i ) ); }
 			} catch ( \Throwable $error ) {
 				$iter->abrupt();
 				throw $error;
@@ -1246,7 +1246,7 @@ trait JsDynamic {
 			$length = min( 9007199254740991, max( 0, self::toInteger( self::toNumber( self::dynamicGet( $source, 'length' ) ) ) ) );
 			for ( $i = 0; $i < $length; $i++ ) {
 				$value       = self::dynamicGet( $source, (string) $i );
-				$result->a[] = null === $callback ? $value : $callback( $value, $i ); }
+				$result->a[] = null === $callback ? $value : self::invokeWithReceiver( $callback, $thisArg, array( $value, $i ) ); }
 		}
 		return $result;
 	}
@@ -1355,9 +1355,7 @@ trait JsDynamic {
 			if ( 'isArray' === $method ) {
 				return $get( 0 ) instanceof JsArray; }
 			if ( 'from' === $method ) {
-				if ( $get( 2 ) !== JsUndefined::Value ) {
-					throw new JsError( 'Array.from thisArg is not supported', 'TypeError' ); }
-				return self::dynamicArrayFrom( $get( 0 ), $get( 1 ) );
+				return self::dynamicArrayFrom( $get( 0 ), $get( 1 ), $get( 2 ) );
 			}
 			if ( 'of' === $method ) {
 				return new JsArray( $a ); }

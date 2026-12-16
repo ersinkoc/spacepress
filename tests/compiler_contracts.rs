@@ -3098,7 +3098,6 @@ fn unsupported_builtin_overloads_are_located_in_both_phases() {
         "'a'.trim('x')",
         "(42).toString(16)",
         "[1].map(n => n, {})",
-        "Array.from([1], n => n, {})",
         "parseFloat('1', 2)",
         "Math.abs(1, 2)",
         "parseInt('120101100002111211120012010111012200200201', 3)",

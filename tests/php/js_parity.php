@@ -330,6 +330,14 @@ $cases = array(
 			return array( Js::dynamicGet( $object, $symbol ), Js::dynamicKeys( $object ) );
 		},
 	),
+	array(
+		'(() => { const receiver = { add: 4 }; return Array.from([1, 2], function (value, index) { return value + index + this.add; }, receiver); })()',
+		static function () {
+			$receiver = new JsObject( array( 'add' => 4 ) );
+			$mapper = Js::receiverFunction( static fn ( $thisArg, $value, $index ) => $value + $index + Js::dynamicGet( $thisArg, 'add' ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Receiver mirrors JavaScript thisArg.
+			return Js::dynamicStaticCall( 'Array', 'from', new JsArray( array( new JsArray( array( 1, 2 ) ), $mapper, $receiver ) ) );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',

@@ -12027,6 +12027,13 @@ impl<'a, 'p> Compiler<'a, 'p> {
             return self.global_call(m, args, span);
         }
         if (g, m) == ("Array", "from") {
+            if args.len() >= 3 {
+                let argv = self.javascript_args(args)?;
+                return Ok(Out::atom(
+                    format!("\\SpacePress\\Js::dynamicStaticCall('Array', 'from', {argv})"),
+                    Ty::Array(Box::new(Ty::Dynamic)),
+                ));
+            }
             let src = self.arg(args, 0, span, "an argument")?;
             if let ExprKind::Object(props) = &src.kind
                 && let [Prop::KV(PropKey::Static(k), len)] = props.as_slice()

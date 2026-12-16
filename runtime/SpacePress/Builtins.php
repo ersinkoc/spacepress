@@ -165,7 +165,7 @@ final class Builtins {
 		'Object.assign'                   => array( 1, PHP_INT_MAX ),
 		'Reflect.ownKeys'                 => array( 1, 1 ),
 		'Array.isArray'                   => array( 0, 1 ),
-		'Array.from'                      => array( 1, 2 ),
+		'Array.from'                      => array( 1, 3 ),
 		'Array.of'                        => array( 0, PHP_INT_MAX ),
 		'String.raw'                      => array( 1, PHP_INT_MAX ),
 		'String.fromCharCode'             => array( 0, PHP_INT_MAX ),

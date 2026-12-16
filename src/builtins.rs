@@ -311,7 +311,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("Object", &["assign"], overload("build time only in typed code; checked JavaScript also at run time: target: object | function (build time) | object or array (run time), ...sources: object", arity(1, VARIADIC), None, arity(1, VARIADIC))),
     ("Reflect", &["ownKeys"], overload("target: object or array (checked JavaScript only)", None, None, arity(1, 1))),
     ("Array", &["isArray"], overload("value?: unknown", arity(0, 1), arity(1, 1), arity(0, 1))),
-    ("Array", &["from"], overload("source: iterable | {length: number}, mapper?: function", arity(1, 2), arity(1, 2), arity(1, 2))),
+    ("Array", &["from"], overload("source: iterable | {length: number}, mapper?: function, thisArg?: unknown", arity(1, 3), arity(1, 3), arity(1, 3))),
     ("Array", &["of"], overload("...values: unknown[]", None, None, arity(0, VARIADIC))),
     ("String", &["raw"], overload("template: { raw: string[] }, ...substitutions: unknown[]", arity(1, VARIADIC), arity(1, VARIADIC), arity(1, VARIADIC))),
     ("String", &["fromCharCode", "fromCodePoint"], overload("...codes: number[]; a result with an unpaired surrogate is refused", arity(0, VARIADIC), arity(0, VARIADIC), arity(0, VARIADIC))),

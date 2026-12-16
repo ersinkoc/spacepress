@@ -170,6 +170,15 @@ export function nodeEvents() {
   ];
 }
 
+export function nodeEventRegistrationName() {
+  const emitter = new EventEmitter();
+  const names = [];
+  emitter.on("newListener", name => names.push([typeof name, name]));
+  emitter.on(3, () => {});
+  emitter.on("label", () => {});
+  return [names, emitter.eventNames(), emitter.listenerCount("3")];
+}
+
 export async function nodeEventsAsync() {
   const emitter = new EventEmitter();
   const pending = once(emitter, "ready");

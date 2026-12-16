@@ -140,8 +140,8 @@ final class Events {
 	private static function add( mixed $receiver, mixed $name, mixed $listener, bool $once, bool $prepend ): JsObject {
 		$listener = self::listener( $listener );
 		$state    = self::state( $receiver );
-		$name     = self::key( $name );
 		self::emit( $receiver, 'newListener', $name, $listener );
+		$name  = self::key( $name );
 		$list  = $state->for_event( $name );
 		$entry = array(
 			'id'       => new \stdClass(),

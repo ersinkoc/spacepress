@@ -159,8 +159,9 @@ export function bufferCopyDataView() {
   const backing = new ArrayBuffer(6);
   new Uint8Array(backing).fill(9);
   const target = new DataView(backing, 1, 3);
-  const copied = Buffer.from("abcd").copy(target, 1, 1);
-  return [copied, Buffer.from(backing).toString("hex")];
+  const copied = Buffer.from("-abcd").subarray(1).copy(target, 1, 1);
+  const beyond = Buffer.from("xy").copy(target, 2 ** 53);
+  return [copied, beyond, Buffer.from(backing).toString("hex")];
 }
 
 export function bufferFillUnusedPattern() {
@@ -174,6 +175,7 @@ export function bufferFillUnusedPattern() {
     caught(() => Buffer.alloc(1).fill("zz", 0, 2, "hex")),
     caught(() => Buffer.alloc(1).fill("zz", 0, 1, "hex")),
     caught(() => Buffer.alloc(0).fill(pattern)),
+    caught(() => Buffer.alloc(1).fill("a", 0, 1, false)),
   ];
 }
 
@@ -187,9 +189,15 @@ export function bufferBase64ByteLength() {
 
 class BufferArrayLike {
   reads = [];
-  get length() { return 2; }
+  get length() { this.reads.push("length"); return 2; }
   get 1() { this.reads.push(1); return 5; }
   get 0() { this.reads.push(0); return 4; }
+}
+
+class BufferRecord {
+  type = "Buffer";
+  reads = 0;
+  get data() { return ++this.reads === 1 ? [1] : "7"; }
 }
 
 export function bufferArrayLikeProperties() {
@@ -197,6 +205,7 @@ export function bufferArrayLikeProperties() {
   return [
     Buffer.from(value).toString("hex"),
     value.reads,
+    Buffer.from(new BufferRecord()).toString("hex"),
     Buffer.from({ length: 2, type: "Buffer", data: [1, 2] }).toString("hex"),
     Buffer.from({ length: "2", 0: 4 }).length,
     caught(() => Buffer.from({ length: undefined })),
@@ -212,12 +221,19 @@ export function bufferFromCustomValueOf() {
   const accessor = new ValueOfAccessor();
   const changing = { length: 2, 1: 2 };
   changing[0] = { valueOf() { changing[1] = 9; return 7; } };
+  const array = [0, 2];
+  array[0] = { valueOf() { array[1] = 9; array.push(4); return 7; } };
+  const custom = [3, 4];
+  custom.valueOf = () => [5, 7];
   const preferred = { length: 1, 0: 4, valueOf() { return this.length === 1 ? "ab" : "cd"; } };
   const chain = { valueOf() { return { valueOf() { return [7, 8]; } }; } };
   return [
     Buffer.from(preferred).toString("hex"),
     Buffer.from(accessor).toString(), accessor.reads,
     Buffer.from(changing).toString("hex"),
+    Buffer.from(array).toString("hex"),
+    Buffer.from(custom).toString("hex"),
+    Buffer.from({ type: "Buffer", data: custom }).toString("hex"),
     Buffer.from({ length: 4, 2: 255 }).toString("hex"),
     Buffer.from({ valueOf() { return "ff"; } }, "hex").toString("hex"),
     Buffer.from(chain).toString("hex"),

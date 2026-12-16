@@ -1341,6 +1341,12 @@ $deviations = array_merge(
 			$whole = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'maximumFractionDigits' => null ) ) );
 			return array( $high->format( 1.25 ), $whole->format( 1.25 ) );
 		}, array( '1.25' . str_repeat( '0', 19 ), '1' ) ),
+		array( 'Intl NumberFormat derives precision from the style before applying notation', function () {
+			$decimal = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'scientific' ) ) );
+			$percent = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'engineering', 'style' => 'percent' ) ) );
+			$compact = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'notation' => 'compact' ) ) )->resolvedOptions()->p;
+			return array( $decimal->format( 12345 ), $percent->format( 12345 ), $compact['maximumFractionDigits'], $compact['maximumSignificantDigits'] ?? null );
+		}, array( '1.235E4', '1E6%', 0, 2 ) ),
 		array( 'Intl NumberFormat falls back for unsupported numbering systems', function () {
 			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US-u-nu-unknown' );
 			$resolved  = $formatter->resolvedOptions()->p;

@@ -735,12 +735,10 @@ final class JsIntl {
 		$compact_display = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
 		$sign_display    = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
 
-		$nf_style = match ( true ) {
-			'scientific' === $notation || 'engineering' === $notation => \NumberFormatter::SCIENTIFIC,
-			'currency' === $style && 'accounting' === $currency_sign  => \NumberFormatter::CURRENCY_ACCOUNTING,
-			'currency' === $style                                     => \NumberFormatter::CURRENCY,
-			'percent' === $style                                      => \NumberFormatter::PERCENT,
-			default                                                   => \NumberFormatter::DECIMAL,
+		$nf_style = match ( $style ) {
+			'currency' => 'accounting' === $currency_sign ? \NumberFormatter::CURRENCY_ACCOUNTING : \NumberFormatter::CURRENCY,
+			'percent'  => \NumberFormatter::PERCENT,
+			default    => \NumberFormatter::DECIMAL,
 		};
 
 		$nf = new \NumberFormatter( $icu_locale, $nf_style );
@@ -846,6 +844,11 @@ final class JsIntl {
 		if ( $has_sig ) {
 			$resolved['minimumSignificantDigits'] = $min_sig;
 			$resolved['maximumSignificantDigits'] = $max_sig;
+		} elseif ( 'compact' === $notation && ! $explicit_frac ) {
+			$resolved['minimumFractionDigits']    = 0;
+			$resolved['maximumFractionDigits']    = 0;
+			$resolved['minimumSignificantDigits'] = 1;
+			$resolved['maximumSignificantDigits'] = 2;
 		} else {
 			$resolved['minimumFractionDigits'] = $min_frac;
 			$resolved['maximumFractionDigits'] = $max_frac;
@@ -946,7 +949,7 @@ final class JsIntl {
 
 		if ( null !== $this->min_sig && null !== $this->max_sig ) {
 			$tokens[] = str_repeat( '@', $this->min_sig ) . str_repeat( '#', $this->max_sig - $this->min_sig );
-		} elseif ( $this->explicit_frac || 'standard' === $this->notation ) {
+		} elseif ( $this->explicit_frac || 'compact' !== $this->notation ) {
 			$tokens[] = '.' . str_repeat( '0', $this->min_frac ) . str_repeat( '#', max( 0, $this->max_frac - $this->min_frac ) );
 		}
 

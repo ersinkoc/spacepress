@@ -94,15 +94,9 @@ final class Zlib {
 		}
 		$config = array();
 		$plain  = null === $options->class && ! $options->hidden;
-		foreach ( self::OPTIONS as $name => $spec ) {
-			if ( $plain ) {
-				if ( ! array_key_exists( $name, $options->p ) ) {
-					continue;
-				}
-				$value = $options->p[ $name ];
-			} else {
-				$value = Js::dynamicGet( $options, $name );
-			}
+		$fields = $plain ? array_intersect_key( self::OPTIONS, $options->p ) : self::OPTIONS;
+		foreach ( $fields as $name => $spec ) {
+			$value = $plain ? $options->p[ $name ] : Js::dynamicGet( $options, $name );
 			if ( 'windowBits' === $name ) {
 				// DeflateRaw writes back the adjusted window before Node reads it again.
 				if ( 'deflateRaw' === $mode ) {
@@ -244,8 +238,8 @@ final class Zlib {
 				// read, a second decoder one byte ahead detects an exact boundary.
 				$probe ??= self::inflate_context( $format, $options );
 				$start   = \inflate_get_read_len( $probe );
-				$part    = @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
-				if ( false !== $part && \inflate_get_read_len( $probe ) === $offset ) {
+				$ok      = false !== @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
+				if ( $ok && \inflate_get_read_len( $probe ) === $offset ) {
 					return $result;
 				}
 			}

@@ -412,3 +412,17 @@ export async function writableAbortWaitsForStartup() {
   }
   return events;
 }
+
+export async function transformFlushFailureRejectsBothSides() {
+  let entered;
+  let rejectFlush;
+  const started = new Promise((resolve) => { entered = resolve; });
+  const flushGate = new Promise((_, reject) => { rejectFlush = reject; });
+  const reason = new Error("flush failed");
+  const stream = new TransformStream({ flush() { entered(); return flushGate; } });
+  const read = stream.readable.getReader().read().catch((error) => error === reason);
+  const close = stream.writable.getWriter().close().catch((error) => error === reason);
+  await started;
+  rejectFlush(reason);
+  return [await close, await read];
+}

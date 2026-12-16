@@ -48,17 +48,17 @@ final class JsTransformStream {
 			Js::invokeWithReceiver( $start, $transformer, array( $controller ) ); }
 		$transform      = $method( 'transform' );
 		$flush          = $method( 'flush' );
+		$fail = static function ( mixed $reason ) use ( &$readable_controller ): never {
+			Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
+			throw Js::throwable( $reason );
+		};
+
 		$this->writable = new JsWritableStream(
 			new JsObject(
 				array(
-					'write' => static function ( $chunk ) use ( $transform, $transformer, $controller, &$readable_controller ) {
+					'write' => static function ( $chunk ) use ( $transform, $transformer, $controller, $fail ) {
 						if ( null === $transform ) {
 							return Js::dynamicCallMethod( $controller, 'enqueue', new JsArray( array( $chunk ) ) ); }
-						// TransformStreamDefaultControllerPerformTransform: a failure errors the readable side too.
-						$fail = static function ( $reason ) use ( &$readable_controller ) {
-							Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
-							throw Js::throwable( $reason );
-						};
 						try {
 							$result = Js::invokeWithReceiver( $transform, $transformer, array( $chunk, $controller ) );
 						} catch ( JsError $error ) {
@@ -66,13 +66,18 @@ final class JsTransformStream {
 						}
 						return JsPromise::from( $result )->then( null, $fail );
 					},
-					'close' => static function () use ( $flush, $transformer, $controller, &$readable_controller ) {
-						$done = null === $flush ? JsUndefined::Value : Js::invokeWithReceiver( $flush, $transformer, array( $controller ) );
+					'close' => static function () use ( $flush, $transformer, $controller, &$readable_controller, $fail ) {
+						try {
+							$done = null === $flush ? JsUndefined::Value : Js::invokeWithReceiver( $flush, $transformer, array( $controller ) );
+						} catch ( JsError $error ) {
+							$fail( Js::thrownValue( $error ) );
+						}
 						return JsPromise::from( $done )->then(
 							static function () use ( &$readable_controller ) {
 								Js::dynamicCallMethod( $readable_controller, 'close', new JsArray() );
 								return JsUndefined::Value;
-							}
+							},
+							$fail
 						);
 					},
 					'abort' => static function ( $reason ) use ( &$readable_controller ) {

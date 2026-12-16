@@ -70,6 +70,11 @@ final class JsDate {
 		if ( preg_match( '/^@[+-]?(\d{1,4}(?:\/\d{1,2}(?:\/\d{1,4})?)?)$/D', $trimmed, $at ) ) {
 			$trimmed = $at[1];
 		}
+		// A four-digit year may lead directly into a clock; month and day default to January 1.
+		if ( preg_match( '/^(\d{4})(T.*)$/D', $trimmed, $compact ) ) {
+			$s       = $compact[1] . '-01-01' . $compact[2];
+			$trimmed = $s;
+		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
 			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
 		if ( preg_match( $re, $s, $m ) === 1 ) {

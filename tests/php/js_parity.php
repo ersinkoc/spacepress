@@ -996,6 +996,18 @@ $cases = array(
 		},
 	),
 	array(
+		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["2020T00:00", "2020T23:59", "2020T24:00", "2000T00:00:00", "020T00:00"].map(Date.parse); } finally { process.env.TZ = old; } })()',
+		static function () {
+			$old = date_default_timezone_get();
+			date_default_timezone_set( 'UTC' );
+			try {
+				return array_map( Js::dateParse( ... ), array( '2020T00:00', '2020T23:59', '2020T24:00', '2000T00:00:00', '020T00:00' ) );
+			} finally {
+				date_default_timezone_set( $old );
+			}
+		},
+	),
+	array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
@@ -1629,7 +1641,7 @@ $deviations = array_merge(
 		array( 'array prototype writes are refused', fn () => Js::dynamicSet( new JsArray(), '__proto__', 1 ), array( '$err' => 'TypeError' ) ),
 		array( 'arguments prototype writes are refused', fn () => Js::dynamicSet( Js::arguments( array() ), '__proto__', 1 ), array( '$err' => 'TypeError' ) ),
 		array( 'prototype writes are refused by the shared setter', fn () => Js::set( new JsObject(), '__proto__', 1 ), array( '$err' => 'TypeError' ) ),
-		array( 'invalid Date strings return NaN', fn () => array( is_nan( (float) Js::date( 'nope' ) ), is_nan( (float) Js::date( new JsArray() ) ), is_nan( (float) Js::date( new JsObject( array( 'x' => 1 ) ) ) ), is_nan( (float) Js::date( '2000T00:00:00Z' ) ), is_nan( (float) Js::date( '2000-01-01 24:00:00.0001Z' ) ) ), array( true, true, true, true, true ) ),
+		array( 'invalid Date strings return NaN', fn () => array( is_nan( (float) Js::date( 'nope' ) ), is_nan( (float) Js::date( new JsArray() ) ), is_nan( (float) Js::date( new JsObject( array( 'x' => 1 ) ) ) ), is_nan( (float) Js::date( '020T00:00:00Z' ) ), is_nan( (float) Js::date( '2000-01-01 24:00:00.0001Z' ) ) ), array( true, true, true, true, true ) ),
 		array( 'non-ASCII ignore-case regexes and Unicode property escapes work via PCRE2', fn () => array( Js::re( 'café', 'i' )->test( 'CAFÉ' ), Js::re( 'É', 'iu' )->test( 'é' ), Js::re( '\\u00e9', 'iu' )->test( 'É' ), Js::re( '\\p{L}+', 'u' )->test( 'İstanbul' ), Js::re( '\\p{Letter}+', 'u' )->test( 'Ωμέγα' ), Js::re( '\\p{Script=Greek}+', 'u' )->test( 'αβγ' ), Js::re( '\\P{ASCII}', 'u' )->test( 'é' ), Js::re( '[\\p{Lu}\\p{Nd}]', 'u' )->test( 'É' ), Js::re( '\\p{Assigned}', 'u' )->test( 'A' ) ), array( true, true, true, true, true, true, true, true, true ) ),
 		array( 'lowercase or malformed Unicode script property names are refused', fn () => Js::re( '\\p{sc=latin}', 'u' ), array( '$err' => 'SyntaxError' ) ),
 		array( 'Math libm functions and guards work on floats and special values', fn () => array( round( (float) Js::mathTranscendental( 'log', M_E ), 10 ), round( (float) Js::mathTranscendental( 'exp', 1 ), 10 ), round( (float) Js::pow( 45.29, -1 ), 10 ), round( (float) Js::mathTranscendental( 'sin', M_PI_2 ), 10 ), round( (float) Js::mathTranscendental( 'cos', M_PI ), 10 ), round( (float) Js::mathTranscendental( 'cbrt', -27 ), 10 ), round( (float) Js::mathTranscendental( 'log2', 1024 ), 10 ), round( (float) Js::mathTranscendental( 'log10', 1000 ), 10 ), Js::hypot( 3, 4 ), Js::hypot( NAN, INF ), Js::imul( 0xffffffff, 5 ), Js::clz32( 1 ), Js::clz32( 0 ), is_nan( (float) Js::mathTranscendental( 'acos', 2 ) ), is_nan( (float) Js::mathTranscendental( 'sin', INF ) ) ), array( 1.0, round( M_E, 10 ), round( 1 / 45.29, 10 ), 1.0, -1.0, -3.0, 10.0, 3.0, 5.0, INF, -5, 31, 32, true, true ) ),

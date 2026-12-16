@@ -179,6 +179,13 @@ final class JsDate {
 		$expand   = static fn ( array $match ): string => $match[1] . ( (int) $match[2] < 50 ? '20' : '19' ) . $match[2];
 		$candidate = preg_replace_callback( '/\b(\d{1,2}\s+(?:' . $months . ')\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
 		$candidate = preg_replace_callback( '/\b((?:' . $months . ')\s+\d{1,2},?\s+)(\d{2})(?=\s|$)/i', $expand, $candidate ) ?? $candidate;
+		if ( preg_match( '/^(\d{1,4})\/(\d{1,2})\/(\d{1,4})(?:\s|$)/', $candidate, $slash_date ) === 1 ) {
+			$month = 4 === strlen( $slash_date[1] ) ? (int) $slash_date[2] : (int) $slash_date[1];
+			$day   = 4 === strlen( $slash_date[1] ) ? (int) $slash_date[3] : (int) $slash_date[2];
+			if ( 0 === $month || 0 === $day ) {
+				return NAN;
+			}
+		}
 		if ( preg_match( '/\s(?:CET|EET)$/i', $candidate ) === 1 ) {
 			return NAN;
 		}

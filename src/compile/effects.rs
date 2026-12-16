@@ -171,6 +171,10 @@ impl Effects {
             .collect()
     }
 
+    pub fn has_local_effects(&self, event: Span) -> bool {
+        self.write_events.contains_key(&event) || self.events.contains_key(&event)
+    }
+
     pub fn record_writes(&self, event: Span, written: &mut HashSet<Span>) {
         if let Some(paths) = self.places_in(&self.write_events, event) {
             written.extend(paths.map(|p| p.binding));
@@ -3985,7 +3989,12 @@ mod tests {
                 path: vec![field("a"), Step::DynamicDescendants],
             },
         );
+        assert!(!effects.has_local_effects(event));
+        effects.write_events.insert(event, vec![id]);
+        assert!(effects.has_local_effects(event));
+        effects.write_events.clear();
         effects.events.entry(event).or_default().push(id);
+        assert!(effects.has_local_effects(event));
         let view = [field("a"), field("b")];
         assert_eq!(effects.write_type(event, binding, &view, &Ty::NumLit(1.0)), Ty::Dynamic);
         let unrelated = Span {

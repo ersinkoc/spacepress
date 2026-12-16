@@ -41,7 +41,7 @@ final class Events {
 
 	public static function class_descriptor(): JsClass {
 		$on  = static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::add( $receiver, $name, $listener, false, false );
-		$off = self::remove( ... );
+		$off = static fn ( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject => self::remove( $receiver, $name, self::listener( $listener ) );
 		return new JsClass(
 			null,
 			self::initialize( ... ),
@@ -97,7 +97,7 @@ final class Events {
 	}
 
 	private static function set_max( mixed $receiver, mixed $limit = JsUndefined::Value ): JsObject {
-		self::state( $receiver )->max_listeners = self::checked_limit( $limit, 'n' );
+		self::state( $receiver )->max_listeners = self::checked_limit( $limit, 'setMaxListeners' );
 		return $receiver;
 	}
 
@@ -124,7 +124,7 @@ final class Events {
 		return new JsArray( array_merge( array_map( 'strval', Js::ownKeys( $strings ) ), $symbols ) );
 	}
 
-	/** @return list<array{id: object, listener: \Closure, once: bool}> */
+	/** @return list<array{listener: \Closure, once: ?\stdClass}> */
 	private function for_event( string|JsSymbol $name ): array {
 		$list = $this->listeners->get( $name );
 		return is_array( $list ) ? $list : array();
@@ -140,26 +140,26 @@ final class Events {
 	private static function add( mixed $receiver, mixed $name, mixed $listener, bool $once, bool $prepend ): JsObject {
 		$listener = self::listener( $listener );
 		$state    = self::state( $receiver );
-		self::emit( $receiver, 'newListener', $name, $listener );
-		$name  = self::key( $name );
-		$list  = $state->for_event( $name );
+		if ( $state->listeners->has( 'newListener' ) ) {
+			self::emit( $receiver, 'newListener', $name, $listener );
+		}
+		$key   = self::key( $name );
+		$list  = $state->for_event( $key );
 		$entry = array(
-			'id'       => new \stdClass(),
 			'listener' => $listener,
-			'once'     => $once,
+			'once'     => $once ? (object) array( 'name' => $name ) : null,
 		);
 		if ( $prepend ) {
 			array_unshift( $list, $entry );
 		} else {
 			$list[] = $entry;
 		}
-		$state->listeners->set( $name, $list );
+		$state->listeners->set( $key, $list );
 		$limit = $state->limit();
-		$key   = JsMap::key( $name );
 		$count = count( $list );
-		if ( $count > 1 && $limit > 0 && $count > $limit && ! isset( $state->warned[ $key ] ) ) {
-			$state->warned[ $key ] = true;
-			$message               = 'MaxListenersExceededWarning: ' . $count . ' ' . Js::stringOf( $name ) . ' listeners added to EventEmitter. MaxListeners is ' . $limit;
+		if ( $count > 1 && $limit > 0 && $count > $limit && ! isset( $state->warned[ JsMap::key( $key ) ] ) ) {
+			$state->warned[ JsMap::key( $key ) ] = true;
+			$message                             = 'MaxListenersExceededWarning: ' . $count . ' ' . Js::stringOf( $key ) . ' listeners added to EventEmitter. MaxListeners is ' . $limit;
 			error_log( $message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Node warns when a listener list grows past its limit.
 		}
 		return $receiver;
@@ -173,69 +173,57 @@ final class Events {
 		return count( array_filter( $list, static fn ( array $entry ): bool => $entry['listener'] === $listener ) );
 	}
 
-	private static function remove( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject {
-		$listener = self::listener( $listener );
-		$state    = self::state( $receiver );
-		$name     = self::key( $name );
-		$list     = $state->for_event( $name );
+	private static function remove( mixed $receiver, mixed $name, object $listener ): JsObject {
+		$state = self::state( $receiver );
+		$key   = self::key( $name );
+		$list  = $state->for_event( $key );
 		for ( $i = count( $list ) - 1; $i >= 0; --$i ) {
-			if ( $list[ $i ]['listener'] === $listener ) {
-				self::remove_entry( $receiver, $name, $list[ $i ]['id'] );
-				break;
+			$entry = $list[ $i ];
+			if ( $entry['listener'] !== $listener && $entry['once'] !== $listener ) {
+				continue;
 			}
+			array_splice( $list, $i, 1 );
+			if ( $state->warned && count( $list ) <= 1 ) {
+				unset( $state->warned[ JsMap::key( $key ) ] );
+			}
+			if ( $list ) {
+				$state->listeners->set( $key, $list );
+			} else {
+				$state->listeners->delete( $key );
+			}
+			if ( $state->listeners->has( 'removeListener' ) ) {
+				self::emit( $receiver, 'removeListener', $name, $entry['listener'] );
+			}
+			break;
 		}
 		return $receiver;
 	}
 
-	private static function remove_entry( JsObject $receiver, string|JsSymbol $name, object $id ): void {
-		$state = self::state( $receiver );
-		$list  = $state->for_event( $name );
-		foreach ( $list as $index => $entry ) {
-			if ( $entry['id'] !== $id ) {
-				continue;
-			}
-			array_splice( $list, $index, 1 );
-			if ( count( $list ) <= 1 ) {
-				unset( $state->warned[ JsMap::key( $name ) ] );
-			}
-			if ( $list ) {
-				$state->listeners->set( $name, $list );
-			} else {
-				$state->listeners->delete( $name );
-			}
-			self::emit( $receiver, 'removeListener', $name, $entry['listener'] );
-			return;
-		}
-	}
-
 	private static function remove_all( mixed $receiver, mixed ...$names ): JsObject {
-		$state = self::state( $receiver );
-		$name  = $names ? self::key( $names[0] ) : null;
-		if ( ! $state->listeners->has( 'removeListener' ) ) {
-			if ( null === $name ) {
-				$state->listeners->clear();
-				$state->warned = array();
-			} else {
-				$state->listeners->delete( $name );
-				unset( $state->warned[ JsMap::key( $name ) ] );
+		$state   = self::state( $receiver );
+		$observe = $state->listeners->has( 'removeListener' );
+		if ( ! $names ) {
+			if ( $observe ) {
+				foreach ( self::names( $receiver )->a as $key ) {
+					if ( 'removeListener' !== $key ) {
+						self::remove_all( $receiver, $key );
+					}
+				}
+				self::remove_all( $receiver, 'removeListener' );
 			}
+			$state->listeners = new JsMap();
+			$state->warned    = array();
 			return $receiver;
 		}
-		$all = null === $name;
-		if ( $all ) {
-			foreach ( self::names( $receiver )->a as $key ) {
-				if ( 'removeListener' !== $key ) {
-					self::remove_all( $receiver, $key );
-				}
+		$key = self::key( $names[0] );
+		if ( ! $observe ) {
+			$state->listeners->delete( $key );
+			unset( $state->warned[ JsMap::key( $key ) ] );
+		} else {
+			$list = $state->for_event( $key );
+			for ( $i = count( $list ) - 1; $i >= 0; --$i ) {
+				self::remove( $receiver, $names[0], $list[ $i ]['once'] ?? $list[ $i ]['listener'] );
 			}
-			$name = 'removeListener';
-		}
-		foreach ( array_reverse( $state->for_event( $name ) ) as $entry ) {
-			self::remove_entry( $receiver, $name, $entry['id'] );
-		}
-		if ( $all ) {
-			$state->listeners->clear();
-			$state->warned = array();
 		}
 		return $receiver;
 	}
@@ -253,11 +241,11 @@ final class Events {
 		foreach ( $list as $entry ) {
 			if ( $entry['once'] ) {
 				// More than one emit can have this snapshot. A once entry fires only once, even reentrantly.
-				if ( isset( $entry['id']->fired ) ) {
+				if ( isset( $entry['once']->fired ) ) {
 					continue;
 				}
-				$entry['id']->fired = true;
-				self::remove_entry( $receiver, $name, $entry['id'] );
+				$entry['once']->fired = true;
+				self::remove( $receiver, $entry['once']->name, $entry['once'] );
 			}
 			Js::invokeWithReceiver( $entry['listener'], $receiver, $args );
 		}

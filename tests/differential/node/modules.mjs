@@ -174,11 +174,20 @@ export function nodeEventRegistrationName() {
   const emitter = new EventEmitter();
   const names = [];
   emitter.on("newListener", name => names.push([typeof name, name]));
-  emitter.on(3, () => {});
+  const removed = [];
+  const listener = () => {};
+  emitter.on("removeListener", name => removed.push([typeof name, name]));
+  emitter.on("1", listener);
+  emitter.off(1, listener);
+  emitter.once(2, listener);
+  emitter.emit("2");
+  emitter.on(3, listener);
   once(emitter, 3);
   emitter.emit(3);
   emitter.on("label", () => {});
-  return [names, emitter.eventNames(), emitter.listenerCount("3")];
+  emitter.on(4, listener);
+  emitter.removeAllListeners(4);
+  return [names, removed, emitter.eventNames(), emitter.listenerCount("3")];
 }
 
 export function nodeEventRemovalSnapshot() {

@@ -230,12 +230,13 @@ final class Util {
 				$parts[] = $map ? $render( $entry[0] ) . ' => ' . $render( $entry[1] ) : $render( $entry );
 			}
 		} elseif ( $value instanceof JsObject ) {
-			$name = $value->class?->get( 'name' ) ?? 'Object';
-			if ( $depth < 0 && ( $value->p || $value->symbols ) ) {
+			$name    = $value->class?->get( 'name' ) ?? 'Object';
+			$symbols = $hidden ? $value->symbols : array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] );
+			if ( $depth < 0 && ( $value->p || $symbols ) ) {
 				return "[$name]";
 			}
 			$opening = $value->nullPrototype ? '[Object: null prototype] {' : ( 'Object' === $name ? '{' : "$name {" ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
-			$parts   = self::object_fields( $value->p, $value->symbols, $render );
+			$parts   = self::object_fields( $value->p, $symbols, $render );
 		}
 		if ( isset( $references[ $id ] ) ) {
 			$opening = '<ref *' . $references[ $id ] . '> ' . $opening;
@@ -267,10 +268,8 @@ final class Util {
 			$label   = preg_match( '/^[$_\p{L}][$_\p{L}\p{N}\p{M}]*$/uD', (string) $key ) ? $key : self::quote( (string) $key );
 			$parts[] = $label . ': ' . $render( $properties[ $key ] );
 		}
-		foreach ( $symbols as [$symbol, $item, $enumerable] ) {
-			if ( $enumerable ) {
-				$parts[] = '[' . $symbol->descriptiveString() . ']: ' . $render( $item );
-			}
+		foreach ( $symbols as [$symbol, $item] ) {
+			$parts[] = '[' . $symbol->descriptiveString() . ']: ' . $render( $item );
 		}
 		return $parts;
 	}

@@ -216,3 +216,17 @@ export function utilDeepEqualUrlValues() {
   left.search = "x=1";
   return [normalized, changed, isDeepStrictEqual(left, right), isDeepStrictEqual(left, right.href)];
 }
+
+export function utilInspectHiddenSymbolKeys() {
+  const hidden = {};
+  const visible = { [Symbol("shown")]: 2 };
+  Object.defineProperty(hidden, Symbol("flag"), { value: 1 });
+  return [
+    inspect(hidden),
+    inspect(visible),
+    inspect(hidden, { showHidden: true }),
+    format("%o", hidden),
+    inspect({ x: hidden }, { depth: 0 }),
+    inspect({ x: hidden }, { depth: 0, showHidden: true }),
+  ];
+}

@@ -24,31 +24,47 @@ final class JsBlob {
 		$options = $a[ $file ? 2 : 1 ] ?? JsUndefined::Value;
 		if ( JsUndefined::Value !== $source && ! is_object( $source ) ) {
 			throw new JsError( 'The provided value cannot be converted to a sequence', 'TypeError' ); }
-		if ( ! Js::isNullish( $options ) && ! is_object( $options ) ) {
-			throw new JsError( 'The provided options are not an object', 'TypeError' ); }
-		$endings_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'endings' );
-		$type_arg    = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'type' );
-		$endings     = JsUndefined::Value === $endings_arg ? 'transparent' : Js::str( $endings_arg );
+		$type_arg = JsUndefined::Value;
+		$endings  = 'transparent';
+		if ( ! Js::isNullish( $options ) ) {
+			if ( ! in_array( Js::typeOf( $options ), array( 'object', 'function' ), true ) ) {
+				throw new JsError( 'The provided options are not an object', 'TypeError' ); }
+			// Node reads type first, but coerces it only after consuming the parts.
+			$type_arg    = Js::dynamicGet( $options, 'type' );
+			$endings_arg = Js::dynamicGet( $options, 'endings' );
+			if ( JsUndefined::Value !== $endings_arg ) {
+				$endings = Js::str( $endings_arg ); }
+		}
 		if ( 'transparent' !== $endings && 'native' !== $endings ) {
 			throw new JsError( "The provided value '" . $endings . "' is not a valid enum value of type EndingType", 'TypeError' ); }
 		$bytes = '';
 		$parts = array();
-		$iter  = JsUndefined::Value === $source ? null : JsIter::open( $source );
-		while ( $iter?->step() ) {
-			$part = $iter->value;
-			if ( $part instanceof self ) {
-				array_push( $parts, ...$part->parts );
-				$bytes .= $part->bytes;
-				continue; }
-			try {
-				$chunk = self::part( $part, 'native' === $endings );
-			} catch ( \Throwable $error ) {
-				$iter->abrupt();
-				throw $error;
+		// Read array parts in place: coercing an element can change the next one.
+		$array_source = $source instanceof JsArray;
+		$iter         = $array_source || JsUndefined::Value === $source ? null : JsIter::open( $source );
+		try {
+			for ( $i = 0; $array_source ? $i < count( $source->a ) : $iter?->step(); ++$i ) {
+				$part = $array_source ? $source->a[ $i ] : $iter->value;
+				if ( $part instanceof self ) {
+					array_push( $parts, ...$part->parts );
+					$bytes .= $part->bytes;
+					continue; }
+				if ( $part instanceof JsArrayBuffer ) {
+					$chunk = $part->bytes;
+				} elseif ( $part instanceof JsTypedArray || $part instanceof JsDataView ) {
+					$chunk = $part->bytes();
+				} else {
+					$chunk = is_string( $part ) ? $part : Js::str( $part );
+					if ( 'native' === $endings ) {
+						$chunk = preg_replace( '/\r?\n/', PHP_EOL, $chunk ); }
+				}
+				if ( '' !== $chunk ) {
+					$parts[] = strlen( $chunk );
+					$bytes  .= $chunk; }
 			}
-			if ( '' !== $chunk ) {
-				$parts[] = strlen( $chunk );
-				$bytes  .= $chunk; }
+		} catch ( \Throwable $error ) {
+			$iter?->abrupt();
+			throw $error;
 		}
 		$type = JsUndefined::Value === $type_arg ? '' : self::normal_type( Js::str( $type_arg ) );
 		if ( ! $file ) {
@@ -70,15 +86,6 @@ final class JsBlob {
 			$start = $end;
 		}
 		return $out;
-	}
-
-	private static function part( mixed $part, bool $native_endings ): string {
-		if ( $part instanceof JsArrayBuffer ) {
-			return $part->bytes; }
-		if ( $part instanceof JsTypedArray || $part instanceof JsDataView ) {
-			return $part->bytes(); }
-		$text = Js::str( $part );
-		return $native_endings ? preg_replace( '/\r?\n/', PHP_EOL, $text ) : $text;
 	}
 
 	/** The type is lowercased; any character outside U+0020..U+007E makes it empty. */

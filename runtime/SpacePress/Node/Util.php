@@ -139,8 +139,8 @@ final class Util {
 			is_int( $depth ), is_float( $depth ) => $depth,
 			default => 2,
 		};
-		$hidden     = $options instanceof JsObject && Js::truthy( Js::dynamicGet( $options, 'showHidden' ) );
-		$limit      = $options instanceof JsObject && array_key_exists( 'maxArrayLength', $options->p ) ? $options->p['maxArrayLength'] : 100;
+		$hidden = $options instanceof JsObject && Js::truthy( Js::dynamicGet( $options, 'showHidden' ) );
+		$limit  = $options instanceof JsObject && array_key_exists( 'maxArrayLength', $options->p ) ? $options->p['maxArrayLength'] : 100;
 		if ( ! is_int( $limit ) ) {
 			$limit = null === $limit || INF === $limit ? PHP_INT_MAX : (int) Js::toNumber( $limit );
 		}

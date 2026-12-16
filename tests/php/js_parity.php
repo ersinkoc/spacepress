@@ -972,102 +972,6 @@ $cases = array(
 
 	// ---- dates
 	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["+0", "-1", "+12", "-32", "+99", "-100", "+31"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( '+0', '-1', '+12', '-32', '+99', '-100', '+31' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["@0", "@1", "@12", "@32", "@50", "@1/2", "@31"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( '@0', '@1', '@12', '@32', '@50', '@1/2', '@31' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["2020T00:00", "2020T23:59", "2020T24:00", "2000T00:00:00", "020T00:00"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( '2020T00:00', '2020T23:59', '2020T24:00', '2000T00:00:00', '020T00:00' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["Jan 0 2000", "0 January 49 GMT", "Wed, 00 Dec 99 23:59:59", "Jan 1 0", "1 Jan 0"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( 'Jan 0 2000', '0 January 49 GMT', 'Wed, 00 Dec 99 23:59:59', 'Jan 1 0', '1 Jan 0' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["Jan 1 2000 +0530", "1 January 49 -0700", "Jan 1 2000 00:00 +0530", "Jan 1 2000 GMT+0530"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( 'Jan 1 2000 +0530', '1 January 49 -0700', 'Jan 1 2000 00:00 +0530', 'Jan 1 2000 GMT+0530' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["Jan 32 1", "32 Feb 1", "Jan 33 1", "Jan 32 49"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( 'Jan 32 1', '32 Feb 1', 'Jan 33 1', 'Jan 32 49' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["0001-01-00", "0001-01-32", "0001-13-01", "0002-01-00", "0010-01-00", "0099-01-00"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( '0001-01-00', '0001-01-32', '0001-13-01', '0002-01-00', '0010-01-00', '0099-01-00' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
-		'(() => { const old = process.env.TZ; process.env.TZ = "UTC"; try { return ["-000000-00-01", "-000000-01-01", "-000000-01-31", "-000000-12-31", "-000000-13-01", "-000000-01-01T00:00:00Z"].map(Date.parse); } finally { process.env.TZ = old; } })()',
-		static function () {
-			$old = date_default_timezone_get();
-			date_default_timezone_set( 'UTC' );
-			try {
-				return array_map( Js::dateParse( ... ), array( '-000000-00-01', '-000000-01-01', '-000000-01-31', '-000000-12-31', '-000000-13-01', '-000000-01-01T00:00:00Z' ) );
-			} finally {
-				date_default_timezone_set( $old );
-			}
-		},
-	),
-	array(
 		'["2020-01-01", "2020-01-01T10:00", "2020-02", "2021-02-30", "2020-13-01", "2020-01-01T24:00:00Z", "2020-01-01T24:00:01Z", "2020-01-01T24:00:00.0000Z", "2020-01-01T24:00:00.0001Z", "+002020-01-01", "-000001-01-01T00:00:00Z", "2020-01-01T10:00:00.123456Z", "2020-01-01T10:00:00+05:30"].map(s => new Date(s).getTime())',
 		fn () => array_map( Js::date( ... ), array( '2020-01-01', '2020-01-01T10:00', '2020-02', '2021-02-30', '2020-13-01', '2020-01-01T24:00:00Z', '2020-01-01T24:00:01Z', '2020-01-01T24:00:00.0000Z', '2020-01-01T24:00:00.0001Z', '+002020-01-01', '-000001-01-01T00:00:00Z', '2020-01-01T10:00:00.123456Z', '2020-01-01T10:00:00+05:30' ) ),
 	),
@@ -1168,6 +1072,14 @@ $cases = array(
 );
 
 foreach ( array(
+	array( '+0', '-1', '+12', '-32', '+99', '-100', '+31' ),
+	array( '@0', '@1', '@12', '@32', '@50', '@1/2', '@31' ),
+	array( '2020T00:00', '2020T23:59', '2020T24:00', '2000T00:00:00', '020T00:00', '2020-03T00:00', ' 2020T00:00 ', '+002020T12:00Z', '2020t12:00z', '2020-03T00:00+0530' ),
+	array( 'Jan 0 2000', '0 January 49 GMT', 'Wed, 00 Dec 99 23:59:59', 'Jan 1 0', '1 Jan 0' ),
+	array( 'Jan 1 2000 +0530', '1 January 49 -0700', 'Jan 1 2000 00:00 +0530', 'Jan 1 2000 GMT+0530' ),
+	array( 'Jan 32 1', '32 Feb 1', 'Jan 33 1', 'Jan 32 49', 'Jan 32 01', 'Jan 0 1', '2000 Jan 1', 'Jan 2000 1', 'Jan 0', 'Jan 31', 'Jan 1 2000Z', 'Jan 1 2000,', '1 Jan 2024Z', 'Jan 01 10:00' ),
+	array( '0001-01-00', '0001-01-32', '0001-13-01', '0002-01-00', '0010-01-00', '0099-01-00', '0001-13', '0001-01-00T00:00', '+000001-01-00', '+000001-13' ),
+	array( '-000000-00-01', '-000000-01-01', '-000000-01-31', '-000000-12-31', '-000000-13-01', '-000000-01-01T00:00:00Z', '-000000-03' ),
 	array( '0', '12', '32', '50', '100', '999', '13', '31' ),
 	array( '1970 01', '1970 1 1', '2000 12 31', '2000 13 1', '2000 1 32', '0013 01 01', '0001 02 03', '2000 1 1 1999', '2024 03 10 +0500', '2000 1 1 1:00pm', '2000 1 1 1:00 P.M.', '2000 1 1 EST +0200' ),
 	array( '2020-01-01T12:34:56Z junk', 'Jan 1 2000 GMT+0100foo', '2020-01-01T12:34:56Z', 'Jan 1 2000 GMT+0100', 'Jan 1 2000 UTC+0100', 'Jan 1 2000 GMT +0100', '2000/1/1 GMT+0100 (UTC)', '1/1/2000 (EST)' ),
@@ -1218,7 +1130,6 @@ $deviations = array(
 	array( 'dynamic nondecimal formatting of unsafe integers fails explicitly', fn () => Js::dynamicCallMethod( 2 ** 60, 'toString', new JsArray( array( 2 ) ) ), array( '$err' => 'TypeError' ) ),
 	array( 'dynamic Error cause fails explicitly', fn () => Js::dynamicConstruct( 'Error', new JsArray( array( 'message', new JsObject( array( 'cause' => Js::undefined() ) ) ) ) ), array( '$err' => 'TypeError' ) ),
 	array( 'an undefined operation result retains its success envelope', fn () => \SpacePress\Response::json( Js::undefined() )->http()[2], '{"data":null}' ),
-	array( 'negative zero Date-only year follows legacy fallback', fn () => Js::date( '-000000-01-01' ), 978307200000 ),
 	array(
 		'inherited Error cause is refused',
 		function () {

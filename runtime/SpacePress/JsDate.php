@@ -58,47 +58,10 @@ final class JsDate {
 	 * then falls back to `DateTimeImmutable` for RFC 2822 and common date formats; invalid strings return `NAN`.
 	 */
 	public static function parse( string $s ): int|float {
-		$trimmed = trim( $s );
-		if ( '' === $trimmed ) {
-			return NAN;
-		}
-		// A sign around a lone legacy numeric token is a separator, not relative-date syntax.
-		if ( preg_match( '/^[+-](\d{1,4})$/D', $trimmed, $signed ) ) {
-			$trimmed = $signed[1];
-		}
-		// V8 treats `@` like a legacy field separator; it never exposes PHP's Unix timestamp syntax.
-		if ( preg_match( '/^@[+-]?(\d{1,4}(?:\/\d{1,2}(?:\/\d{1,4})?)?)$/D', $trimmed, $at ) ) {
-			$trimmed = $at[1];
-		}
-		// A four-digit year may lead directly into a clock; month and day default to January 1.
-		if ( preg_match( '/^(\d{4})(T.*)$/D', $trimmed, $compact ) ) {
-			$s       = $compact[1] . '-01-01' . $compact[2];
-			$trimmed = $s;
-		}
-		// Invalid ISO-shaped low years fall through to V8's legacy month/day/year grammar.
-		if ( preg_match( '/^00(0[1-9]|1[0-2])-(\d{2})-(\d{2})$/D', $trimmed, $low_year ) ) {
-			$iso_month = (int) $low_year[2];
-			$iso_day   = (int) $low_year[3];
-			if ( $iso_month < 1 || $iso_month > 12 || $iso_day < 1 || $iso_day > 31 ) {
-				$s       = (int) $low_year[1] . '/' . $iso_month . '/' . $iso_day;
-				$trimmed = $s;
-			}
-		}
-		// The forbidden expanded negative-zero year still falls back for date-only legacy fields.
-		if ( preg_match( '/^-000000-(\d{2})-(\d{2})$/D', $trimmed, $negative_zero ) ) {
-			$s       = (int) $negative_zero[1] . '/' . (int) $negative_zero[2];
-			$trimmed = $s;
-		}
 		$re = '/^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?'
-			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/D';
+			. '(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/iD';
 		if ( preg_match( $re, $s, $m ) === 1 ) {
-			if ( str_starts_with( $s, '-000000' ) ) {
-				return NAN;
-			}
 			$has_time = ( $m[4] ?? '' ) !== '';
-			if ( $has_time && ( ( $m[2] ?? '' ) === '' || ( $m[3] ?? '' ) === '' ) ) {
-				return NAN;
-			}
 			$y        = (int) $m[1];
 			$mo       = ( $m[2] ?? '' ) === '' ? 1 : (int) $m[2];
 			$d        = ( $m[3] ?? '' ) === '' ? 1 : (int) $m[3];
@@ -107,27 +70,45 @@ final class JsDate {
 			$sec      = (int) ( $m[6] ?? 0 );
 			$fraction = $m[7] ?? '';
 			$ms       = '' === $fraction ? 0 : (int) substr( $fraction . '00', 0, 3 );
-			if ( $mo < 1 || $mo > 12 || $d < 1 || $d > 31 || $mi > 59 || $sec > 59
-				|| $h > 24 || ( 24 === $h && ( $mi + $sec > 0 || trim( $fraction, '0' ) !== '' ) ) ) {
-				return NAN;
-			}
-			$zone = $m[8] ?? '';
-			if ( $has_time && '' === $zone ) {
-				return self::make_ms( false, $y, $mo - 1, $d, $h, $mi, $sec, $ms );
-			}
-			$offset = 0;
-			if ( '' !== $zone && 'Z' !== $zone ) {
-				$zh = (int) substr( $zone, 1, 2 );
-				$zm = (int) substr( $zone, -2 );
-				if ( $zh > 23 || $zm > 59 ) {
+			if ( '-000000' === $m[1] ) {
+				// A forbidden negative-zero year leaves the other fields to the legacy parser.
+				if ( $has_time || ! isset( $m[2] ) ) {
 					return NAN;
 				}
-				$offset = ( '-' === $zone[0] ? -1 : 1 ) * ( $zh * 60 + $zm ) * 60000;
+				$fields = array( $s, $mo, $d );
+			} elseif ( $mo < 1 || $mo > 12 || $d < 1 || $d > 31 ) {
+				// An invalid date-only input can still be month/day/year.
+				if ( $has_time || $y < 1 || $y > 12 ) {
+					return NAN;
+				}
+				$fields = $m;
+			} else {
+				if ( $mi > 59 || $sec > 59
+					|| $h > 24 || ( 24 === $h && ( $mi + $sec > 0 || trim( $fraction, '0' ) !== '' ) ) ) {
+					return NAN;
+				}
+				$zone = $m[8] ?? '';
+				if ( $has_time && '' === $zone ) {
+					return self::make_ms( false, $y, $mo - 1, $d, $h, $mi, $sec, $ms );
+				}
+				$offset = 0;
+				if ( strlen( $zone ) > 1 ) {
+					$zh = (int) substr( $zone, 1, 2 );
+					$zm = (int) substr( $zone, -2 );
+					if ( $zh > 23 || $zm > 59 ) {
+						return NAN;
+					}
+					$offset = ( '-' === $zone[0] ? -1 : 1 ) * ( $zh * 60 + $zm ) * 60000;
+				}
+				$days = self::days_from_civil( $y, $mo, 1 ) + $d - 1;
+				return self::time_clip( (float) ( $days * 86400000 + ( ( $h * 60 + $mi ) * 60 + $sec ) * 1000 + $ms - $offset ) );
 			}
-			$days = self::days_from_civil( $y, $mo, 1 ) + $d - 1;
-			return self::time_clip( (float) ( $days * 86400000 + ( ( $h * 60 + $mi ) * 60 + $sec ) * 1000 + $ms - $offset ) );
 		}
 
+		$trimmed = trim( $s );
+		if ( '' === $trimmed ) {
+			return NAN;
+		}
 		// Ignore trailing timezone comments before choosing a legacy date format.
 		if ( str_contains( $trimmed, '(' ) ) {
 			$trimmed = preg_replace( '/\s*\([^)]*\)\.*$/', '', $trimmed ) ?? $trimmed;
@@ -142,7 +123,7 @@ final class JsDate {
 		}
 		// In legacy numeric dates, a possible day in the first position means month/day/year.
 		// Missing fields default to 1, so "12" is December 2001 and "32" is January 2032.
-		if ( preg_match( '~^(\d{1,4})(?:(?:\s+|/)(\d{1,2})(?:(?:\s+|/)(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {
+		if ( isset( $fields ) || preg_match( '~^@?[+-]?(\d{1,4})(?:(?:\s+|/)(\d{1,2})(?:(?:\s+|/)(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {
 			$year  = (int) $fields[1];
 			$month = (int) ( $fields[2] ?? 1 );
 			$day   = (int) ( $fields[3] ?? 1 );
@@ -180,24 +161,31 @@ final class JsDate {
 		}
 		// PHP moves the date forward to a mismatched weekday and pivots years at 70 instead of 50.
 		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\s+/i', '', $trimmed ) ?? $trimmed;
-		$month_token = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*';
-		$candidate   = preg_replace(
-			array(
-				'/^(' . $month_token . ')\s+(3[2-9]|[4-9]\d)\s+([1-9]|[12]\d|3[01])(?=\s|$)(.*)$/i',
-				'/^(3[2-9]|[4-9]\d)\s+(' . $month_token . ')\s+([1-9]|[12]\d|3[01])(?=\s|$)(.*)$/i',
-			),
-			array( '$1 $3 $2$4', '$3 $2 $1$4' ),
-			$candidate
-		) ?? $candidate;
-		$candidate = preg_replace( '/^((?:\d{1,2}\s+[a-z]{3,}|[a-z]{3,}\s+\d{1,2},?)\s+)([56]\d)(?=\s|$)/i', '${1}19$2', $candidate ) ?? $candidate;
 		$months    = '/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i';
-		if ( ! str_contains( $candidate, ':' ) && preg_match( $months, $candidate )
-			&& preg_match( '/\s[+-]\d{4}$/D', $candidate )
-			&& ! preg_match( '/(?:UTC?|GMT)\s*[+-]\d{4}$/iD', $candidate ) ) {
-			return NAN;
-		}
-		if ( preg_match( '/^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+0{1,2}\b|0{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)/i', $candidate ) ) {
-			return NAN;
+		if ( preg_match( $months, $candidate, $month_name ) ) {
+			if ( ! str_contains( $candidate, ':' ) && preg_match( '/\s[+-]\d{4}$/D', $candidate )
+				&& ! preg_match( '/(?:UTC?|GMT)\s*[+-]\d{4}$/iD', $candidate ) ) {
+				return NAN;
+			}
+			// With a named month, a number outside 1..31 is the year, even when it comes first.
+			if ( preg_match( '/^(?:[a-z]+\s+(\d{1,4})|(\d{1,4})\s+[a-z]+),?(?:\s+(\d{1,4})(?![\d:]))?+(?=\s|[z,]$|$)/i', $candidate, $parts ) ) {
+				$day  = (int) ( '' !== $parts[1] ? $parts[1] : $parts[2] );
+				$year = (int) ( $parts[3] ?? 1 );
+				if ( 0 === $day || $day > 31 ) {
+					[$day, $year] = array( $year, $day );
+				}
+				if ( $day < 1 || $day > 31 ) {
+					return NAN;
+				}
+				if ( $year < 100 ) {
+					$year += $year < 50 ? 2000 : 1900;
+				}
+				if ( $parts[0] === $candidate ) {
+					$month = intdiv( stripos( 'JanFebMarAprMayJunJulAugSepOctNovDec', $month_name[0] ), 3 );
+					return self::make_ms( false, $year, $month, $day, 0, 0, 0, 0 );
+				}
+				$candidate = $day . ' ' . $month_name[0] . ' ' . $year . substr( $candidate, strlen( $parts[0] ) );
+			}
 		}
 		if ( str_contains( $candidate, ':60' ) && preg_match( '/(\d{1,2}:\d{2}):60(?:\.(\d+))?(?!\d)/', $candidate, $leap ) ) {
 			// With a named month V8 skips the invalid seconds field and reads the next number instead.

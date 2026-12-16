@@ -126,9 +126,15 @@ export function nodeQueryStringSeparatorCoercion() {
   const assignmentTrace = [];
   let assignmentIndex = 0;
   const assignment = { toString() { assignmentTrace.push(`eq${assignmentIndex}`); return `=${++assignmentIndex}`; } };
+  const pairTrace = [];
+  let pairIndex = 0;
+  let pairAssignmentIndex = 0;
+  const pairSeparator = { toString() { pairTrace.push(`sep${pairIndex}`); return `&${++pairIndex}`; } };
+  const pairAssignment = { toString() { pairTrace.push(`eq${pairAssignmentIndex}`); return `=${++pairAssignmentIndex}`; } };
   return [
     stringify({}, separator, unusedAssignment), emptyTrace,
     stringify({ a: 1, b: 2, c: 3 }, "&", assignment), assignmentTrace,
+    stringify({ a: 1, b: 2, c: 3 }, pairSeparator, pairAssignment), pairTrace,
   ];
 }
 

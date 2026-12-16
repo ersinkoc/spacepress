@@ -219,20 +219,28 @@ final class QueryString {
 		if ( ! $keys ) {
 			return '';
 		}
-		$sep   = self::delimiter( $sep, '&' );
-		$pairs = array();
+		$fields = '';
 		foreach ( $keys as $key ) {
 			$item       = Js::dynamicGet( $value, $key );
 			$assignment = self::delimiter( $eq, '=' );
 			$prefix     = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $assignment;
 			$array  = $item instanceof JsArray;
 			$length = $array ? count( $item->a ) : 1;
+			if ( 0 === $length ) {
+				continue;
+			}
+			if ( '' !== $fields ) {
+				$fields .= self::delimiter( $sep, '&' );
+			}
 			for ( $i = 0; $i < $length; ++$i ) {
+				if ( $i > 0 ) {
+					$fields .= self::delimiter( $sep, '&' );
+				}
 				$text    = self::primitive( $array ? ( $item->a[ $i ] ?? null ) : $item );
-				$pairs[] = $prefix . ( null === $encode ? self::escape( $text ) : Js::str( $encode( $text ) ) );
+				$fields .= $prefix . ( null === $encode ? self::escape( $text ) : Js::str( $encode( $text ) ) );
 			}
 		}
-		return implode( $sep, $pairs );
+		return $fields;
 	}
 
 	private static function primitive( mixed $value ): string {

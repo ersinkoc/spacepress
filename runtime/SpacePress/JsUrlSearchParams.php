@@ -135,9 +135,9 @@ final class JsUrlSearchParams implements \Stringable {
 		foreach ( $this->pairs() as [, $value] ) {
 			yield $value; } }
 
-	public function forEach( \Closure $callback ): JsUndefined {
+	public function forEach( \Closure $callback, mixed $receiver = JsUndefined::Value ): JsUndefined {
 		foreach ( $this->pairs() as [$name, $value] ) {
-			$callback( $value, $name, $this ); }
+			Js::invokeWithReceiver( $callback, $receiver, array( $value, $name, $this ) ); }
 		return JsUndefined::Value;
 	}
 }

@@ -828,6 +828,15 @@ $cases = array(
 	),
 	// ---- objects
 	array(
+		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; return [Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
+		function () {
+			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm', new JsObject( array( 'cause' => 1 ) ) );
+			$error->p['note'] = 1;
+			$error->p[2]      = true;
+			return array( Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ), Js::dynamicKeys( $error ), Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( new JsError( 'm' ) ) ) ) );
+		},
+	),
+	array(
 		'(() => { const o = {b: 1, 2: "two", a: [1], 1: "one"}; return [Object.keys(o), Object.values(o), Object.entries(o)]; })()',
 		function () {
 			$o = jsValue(

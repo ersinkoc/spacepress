@@ -1377,9 +1377,26 @@ trait JsDynamic {
 			if ( $target instanceof JsPrototype ) {
 				throw new JsError( 'Reflect.ownKeys on a prototype is not supported', 'TypeError' ); }
 			if ( $target instanceof JsObject ) {
-				$keys = array_map( 'strval', self::ownKeys( $target->p ) );
+				$properties = $target->hidden + $target->p;
+				if ( Js::isError( $target ) && array_key_exists( 'stack', $properties ) ) {
+					$properties = array( 'stack' => $properties['stack'] ) + $properties;
+				}
+				$keys = array_map( 'strval', self::ownKeys( $properties ) );
 				foreach ( $target->symbols as [$symbol] ) {
 					$keys[] = $symbol; }
+				return new JsArray( $keys );
+			}
+			if ( $target instanceof JsError ) {
+				$keys = array( 'stack' );
+				if ( null !== $target->node_code ) {
+					$keys[] = 'code';
+				}
+				if ( $target->hasMessage ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the existing PHP property.
+					$keys[] = 'message';
+				}
+				if ( null !== $target->errors ) {
+					$keys[] = 'errors';
+				}
 				return new JsArray( $keys );
 			}
 			if ( $target instanceof JsArray ) {

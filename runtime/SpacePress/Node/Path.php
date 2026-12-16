@@ -11,6 +11,7 @@ use SpacePress\JsUndefined;
 /** POSIX path manipulation with a virtual working directory of "/". */
 final class Path {
 	public static function exports(): array {
+		$to_namespaced = static fn ( mixed $path = JsUndefined::Value ): mixed => $path;
 		return array(
 			'join'             => self::join( ... ),
 			'resolve'          => self::resolve( ... ),
@@ -25,7 +26,8 @@ final class Path {
 			'sep'              => '/',
 			'delimiter'        => ':',
 			'posix'            => Module::get( 'path' ),
-			'toNamespacedPath' => static fn ( mixed $path = JsUndefined::Value ): mixed => $path,
+			'toNamespacedPath' => $to_namespaced,
+			'_makeLong'        => $to_namespaced,
 		);
 	}
 

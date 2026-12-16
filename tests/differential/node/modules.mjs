@@ -58,6 +58,7 @@ export function nodePath() {
     path.format({ root: "/", dir: "/home/user/dir", base: "file.txt" }),
     path.format({ root: "/", name: "file", ext: "txt" }), path.format({ root: "/", name: "file", ext: ".txt" }),
     path.toNamespacedPath("/home/user"), path.toNamespacedPath(0),
+    path._makeLong === path.toNamespacedPath, path._makeLong("/legacy"), path._makeLong(0),
     path.format(new Date(0)), caught(() => path.format([])),
     caught(() => path.join("a", 1)), caught(() => path.basename("a", null)),
     caught(() => path.resolve(1, "/a")), caught(() => path.parse(null)),

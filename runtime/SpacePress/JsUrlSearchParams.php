@@ -24,14 +24,30 @@ final class JsUrlSearchParams implements \Stringable {
 		if ( $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
 			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray
 			|| ( $init instanceof JsObject && ( $init->symbols || $init->class ) && null !== JsIter::wellKnownMethod( $init, 'iterator' ) ) ) {
-			$pairs = array();
+			$params = new WhatwgParams();
 			foreach ( Js::dynamicIterator( $init ) as $pair ) {
-				$items = $pair instanceof JsArray ? $pair->a : ( is_object( $pair ) ? iterator_to_array( Js::dynamicIterator( $pair ), false ) : array() );
-				if ( count( $items ) !== 2 ) {
-					throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' ); }
-				$pairs[] = array( Js::str( $items[0] ), Js::str( $items[1] ) );
+				// Key conversion can change the value before it is read.
+				if ( $pair instanceof JsArray ) {
+					if ( 2 === count( $pair->a ) ) {
+						$name = Js::str( $pair->a[0] );
+						$params->append( $name, Js::str( array_key_exists( 1, $pair->a ) ? $pair->a[1] : JsUndefined::Value ) );
+						continue;
+					}
+				} elseif ( is_object( $pair ) ) {
+					$length = 0;
+					foreach ( Js::dynamicIterator( $pair ) as $item ) {
+						$value = Js::str( $item );
+						if ( 1 === ++$length ) {
+							$name = $value; }
+					}
+					if ( 2 === $length ) {
+						$params->append( $name, $value );
+						continue;
+					}
+				}
+				throw new JsError( "Failed to construct 'URLSearchParams': Each query pair must be an iterable [name, value] tuple", 'TypeError' );
 			}
-			return new self( new WhatwgParams( $pairs ) );
+			return new self( $params );
 		}
 		if ( $init instanceof JsObject ) {
 			$params     = new WhatwgParams();

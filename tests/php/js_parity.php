@@ -29,6 +29,23 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const headers = new Headers([["b", "2"], ["a", "1"]]); const seen = []; headers.forEach((value, name) => { if (name === "a") { headers.delete("b"); headers.set("c", "3"); } seen.push([name, value]); }); return seen; })()',
+		function () {
+			$headers = new \SpacePress\FetchHeaders( array( 'b' => '2', 'a' => '1' ) );
+			$seen    = array();
+			$headers->forEach(
+				static function ( $value, $name, $owner ) use ( &$seen ): void {
+					if ( 'a' === $name ) {
+						$owner->delete( 'b' );
+						$owner->set( 'c', '3' );
+					}
+					$seen[] = array( $name, $value );
+				}
+			);
+			return $seen;
+		},
+	),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),

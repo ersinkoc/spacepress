@@ -781,6 +781,7 @@ $cases = array(
 	array( 'Array.from({length: 3}, (_, i) => i * i)', fn () => Js::range( 3, fn ( $_, $i ) => $i * $i ) ),
 
 	// ---- URL
+	array( 'Array.from(new Headers([["x", "y"], ["a", "b"]]))', static fn () => Js::dynamicIterable( new \SpacePress\FetchHeaders( new JsArray( array( new JsArray( array( 'x', 'y' ) ), new JsArray( array( 'a', 'b' ) ) ) ) ) ) ),
 	array( '[new URLSearchParams(new Date(0)).toString(), new URLSearchParams(/a/).toString()]', static fn () => array( \SpacePress\JsUrlSearchParams::construct( new \SpacePress\JsDate( 0 ) )->toString(), \SpacePress\JsUrlSearchParams::construct( new \SpacePress\RegExp( 'a', '' ) )->toString() ) ),
 	array( 'new URLSearchParams(new URL("https://x.test/a")).toString()', static fn () => \SpacePress\JsUrlSearchParams::construct( \SpacePress\JsUrl::parse( 'https://x.test/a' ) )->toString() ),
 	array( '(() => { const c = {}; let same; new URLSearchParams("k=v").forEach(function(v, k) { same = [this === c, v, k]; }, c); return same; })()', static function () { $p=\SpacePress\JsUrlSearchParams::construct('k=v');$c=new JsObject();$seen=[];$f=Js::receiverFunction(static function($r,$v,$k)use(&$seen,$c){$seen=array($r===$c,$v,$k);});Js::dynamicCallMethod($p,'forEach',new JsArray(array($f,$c)));return $seen; } ),

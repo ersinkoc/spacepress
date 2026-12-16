@@ -627,7 +627,7 @@ trait JsDynamic {
 	public static function has_native_iterator( mixed $source ): bool {
 		return $source instanceof JsArray || $source instanceof JsArguments || is_string( $source )
 			|| $source instanceof JsSet || $source instanceof JsMap || $source instanceof JsIterator
-			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof JsTypedArray;
+			|| $source instanceof JsUrlSearchParams || $source instanceof JsFormData || $source instanceof FetchHeaders || $source instanceof JsTypedArray;
 	}
 
 	public static function dynamicIterator( mixed $value ): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
@@ -647,6 +647,9 @@ trait JsDynamic {
 			yield from $value->rest();
 		} elseif ( $value instanceof JsUrlSearchParams || $value instanceof JsFormData ) {
 			yield from $value->entriesIterator();
+		} elseif ( $value instanceof FetchHeaders ) {
+			foreach ( $value->sorted() as $name => $item ) {
+				yield new JsArray( array( $name, $item ) ); }
 		} elseif ( $value instanceof JsTypedArray ) {
 			for ( $i = 0; $i < $value->length; $i++ ) {
 				yield $value->at( $i ); }

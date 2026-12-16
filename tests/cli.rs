@@ -4168,4 +4168,26 @@ fn dev_status_reports_the_failed_build_of_the_process_that_is_watching() {
     assert_eq!(stopped["pid"], serde_json::Value::Null);
     assert_eq!(stopped["error"], serde_json::Value::Null);
     assert_eq!(stopped["log"], serde_json::Value::Null);
+
+    // A restart failed before it could hand off to a watcher. Studio still accepts connections.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let failed = serde_json::json!({
+        "version": 1, "url": format!("http://localhost:{port}"), "port": port, "pid": null, "error": error,
+    });
+    std::fs::write(dev.join("state.json"), failed.to_string()).unwrap();
+    let idle = status();
+    assert_eq!(idle["state"], "running");
+    assert_eq!(idle["watching"], false);
+    assert_eq!(idle["error"], error);
+    let mut mcp = Mcp::initialized(project.path(), &[]);
+    assert_eq!(mcp.ok("dev_status", serde_json::json!({})), idle);
+    mcp.finish();
+    let sync = first().args(["sync", "--check"]).arg(project.path()).output().unwrap();
+    assert_eq!(sync.status.code(), Some(3));
+    assert!(
+        text(&sync.stderr).contains("last dev start failed"),
+        "{}",
+        text(&sync.stderr)
+    );
 }

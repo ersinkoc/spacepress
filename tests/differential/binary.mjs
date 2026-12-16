@@ -437,3 +437,22 @@ export function transformValidatesCallbacksBeforeStart() {
   }
   return [error, starts, new TransformStream({ transform: null }).readable.locked];
 }
+
+export async function transformWaitsForStartup() {
+  let finish;
+  const startup = new Promise((resolve) => { finish = resolve; });
+  const events = [];
+  const stream = new TransformStream({
+    start() { events.push("start"); return startup; },
+    transform(value, controller) { events.push("transform"); controller.enqueue(value); },
+  });
+  const read = stream.readable.getReader().read();
+  const write = stream.writable.getWriter().write("x");
+  await Promise.resolve();
+  await Promise.resolve();
+  const before = events.join(",");
+  finish();
+  const value = (await read).value;
+  await write;
+  return [before, events, value];
+}

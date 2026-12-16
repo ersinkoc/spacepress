@@ -33,13 +33,14 @@ final class JsTransformStream {
 		$transform = $method( 'transform' );
 		$flush     = $method( 'flush' );
 
+		$started             = new JsPromise();
 		$readable_controller = null;
 		$this->readable      = new JsReadableStream(
 			new JsObject(
 				array(
-					'start' => static function ( $controller ) use ( &$readable_controller ) {
+					'start' => static function ( $controller ) use ( &$readable_controller, $started ) {
 						$readable_controller = $controller;
-						return JsUndefined::Value; },
+						return $started; },
 				)
 			),
 			new JsObject( array( 'highWaterMark' => 0 ) )
@@ -57,9 +58,8 @@ final class JsTransformStream {
 				},
 			)
 		);
-		if ( null !== $start ) {
-			Js::invokeWithReceiver( $start, $transformer, array( $controller ) );
-		}
+		$started->resolve( null === $start ? JsUndefined::Value : Js::invokeWithReceiver( $start, $transformer, array( $controller ) ) );
+
 		$fail = static function ( mixed $reason ) use ( &$readable_controller ): never {
 			Js::dynamicCallMethod( $readable_controller, 'error', new JsArray( array( $reason ) ) );
 			throw Js::throwable( $reason );
@@ -68,6 +68,7 @@ final class JsTransformStream {
 		$this->writable = new JsWritableStream(
 			new JsObject(
 				array(
+					'start' => static fn (): JsPromise => $started,
 					'write' => static function ( $chunk ) use ( $transform, $transformer, $controller, $fail ) {
 						if ( null === $transform ) {
 							return Js::dynamicCallMethod( $controller, 'enqueue', new JsArray( array( $chunk ) ) ); }

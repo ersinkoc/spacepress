@@ -248,7 +248,28 @@ export function streamHighWaterMarkBounds() {
     checks.push(make(() => new ReadableStream({}, { highWaterMark })));
     checks.push(make(() => new WritableStream({}, { highWaterMark })));
   }
+  for (const invalid of [false, { size: null }]) {
+    checks.push(caught(() => new ReadableStream({}, invalid).locked));
+    checks.push(caught(() => new WritableStream({}, invalid).locked));
+  }
   return checks;
+}
+
+class BrokenPipeOptions {
+  get preventClose() { throw new RangeError("bad option"); }
+}
+
+export async function pipeSetupErrors() {
+  const results = [];
+  for (const options of [new BrokenPipeOptions(), false, { signal: null }]) {
+    const source = new ReadableStream({ start(c) { c.close(); } });
+    const pair = { readable: new ReadableStream(), writable: new WritableStream() };
+    try { source.pipeThrough(pair, options); } catch (error) { results.push(error.name); }
+    results.push(source.locked, pair.writable.locked);
+    const pipe = source.pipeTo(pair.writable, options);
+    try { await pipe; } catch (error) { results.push(error.name); }
+  }
+  return results;
 }
 
 class PipeToOptionsFixture {

@@ -24,14 +24,8 @@ final class JsWritableStream {
 
 	public function __construct( mixed $sink = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->sink = Js::isNullish( $sink ) ? new JsObject() : $sink;
-		if ( ! Js::isNullish( $strategy ) && ! Js::isNullish( Js::dynamicGet( $strategy, 'size' ) ) ) {
-			throw new JsError( 'WritableStream size() strategies are not supported', 'TypeError' );
-		}
-		$hwm             = Js::isNullish( $strategy ) ? JsUndefined::Value : Js::dynamicGet( $strategy, 'highWaterMark' );
-		$high_water_mark = JsUndefined::Value === $hwm ? 1 : Js::toNumber( $hwm );
-		if ( is_nan( $high_water_mark ) || $high_water_mark < 0 ) {
-			throw new JsError( 'Invalid highWaterMark', 'RangeError' );
-		}
+		if ( ! Js::isNullish( $strategy ) ) {
+			JsReadableStream::high_water_mark( $strategy ); }
 		$this->controller = new JsObject( array( 'error' => fn ( mixed $e = JsUndefined::Value ) => $this->fail( $e ) ) );
 		$start            = $this->sink_method( 'start' );
 		$this->tail       = JsPromise::from( null === $start ? JsUndefined::Value : $this->call_sink( $start, array( $this->controller ) ) );

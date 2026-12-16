@@ -34,18 +34,23 @@ final class JsReadableStream {
 	private mixed $source;
 	private int|float $highWaterMark; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 
+	/** The default queue strategy shared by readable and writable streams. */
+	public static function high_water_mark( mixed $strategy ): int|float {
+		if ( ! in_array( Js::typeOf( $strategy ), array( 'object', 'function' ), true ) || JsUndefined::Value !== Js::dynamicGet( $strategy, 'size' ) ) {
+			throw new JsError( 'Expected a stream strategy without a custom size()', 'TypeError' );
+		}
+		$mark = Js::dynamicGet( $strategy, 'highWaterMark' );
+		if ( JsUndefined::Value === $mark ) {
+			return 1; }
+		$mark = Js::toNumber( $mark );
+		if ( is_nan( $mark ) || $mark < 0 ) {
+			throw new JsError( 'Invalid highWaterMark', 'RangeError' ); }
+		return $mark;
+	}
+
 	public function __construct( mixed $source = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->source        = Js::isNullish( $source ) ? new JsObject() : $source;
-		$hwm                 = Js::isNullish( $strategy ) ? JsUndefined::Value : Js::dynamicGet( $strategy, 'highWaterMark' );
-
-		$high_water_mark = JsUndefined::Value === $hwm ? 1 : Js::toNumber( $hwm );
-		if ( is_nan( $high_water_mark ) || $high_water_mark < 0 ) {
-			throw new JsError( 'Invalid highWaterMark', 'RangeError' );
-		}
-		$this->highWaterMark = $high_water_mark; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
-		if ( ! Js::isNullish( $strategy ) && ! Js::isNullish( Js::dynamicGet( $strategy, 'size' ) ) ) {
-			throw new JsError( 'ReadableStream size() strategies are not supported', 'TypeError' );
-		}
+		$this->highWaterMark = Js::isNullish( $strategy ) ? 1 : self::high_water_mark( $strategy ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		if ( ! Js::isNullish( Js::dynamicGet( $this->source, 'type' ) ) ) {
 			throw new JsError( 'Byte streams (type: "bytes") are not supported', 'TypeError' );
 		}
@@ -394,24 +399,31 @@ final class JsReadableStream {
 
 	/** ReadableStreamPipeTo with the default options (and preventClose/preventAbort/preventCancel). */
 	public function pipeTo( mixed $destination, mixed $options = JsUndefined::Value ): JsPromise { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		if ( ! $destination instanceof JsWritableStream ) {
-			return JsPromise::rejected( new JsError( 'pipeTo needs a WritableStream', 'TypeError' ) );
-		}
 		try {
-			$flag           = static fn ( string $name ): bool => ! Js::isNullish( $options ) && Js::truthy( Js::dynamicGet( $options, $name ) );
-			$prevent_abort  = $flag( 'preventAbort' );
-			$prevent_cancel = $flag( 'preventCancel' );
-			$prevent_close  = $flag( 'preventClose' );
-			$signal         = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'signal' );
+			return $this->pipe( $destination, $options );
 		} catch ( JsError $error ) {
 			return JsPromise::rejected( Js::thrownValue( $error ) );
 		}
-		if ( ! Js::isNullish( $signal ) ) {
-			return JsPromise::rejected( new JsError( 'pipeTo signal is not supported', 'TypeError' ) );
+	}
+
+	/** pipeThrough throws setup errors synchronously, while pipeTo rejects its promise. */
+	private function pipe( mixed $destination, mixed $options ): JsPromise {
+		if ( ! $destination instanceof JsWritableStream ) {
+			throw new JsError( 'Expected a WritableStream', 'TypeError' ); }
+		$prevent_abort  = false;
+		$prevent_cancel = false;
+		$prevent_close  = false;
+		if ( ! Js::isNullish( $options ) ) {
+			if ( ! in_array( Js::typeOf( $options ), array( 'object', 'function' ), true ) ) {
+				throw new JsError( 'Pipe options must be an object', 'TypeError' ); }
+			$prevent_abort  = Js::truthy( Js::dynamicGet( $options, 'preventAbort' ) );
+			$prevent_cancel = Js::truthy( Js::dynamicGet( $options, 'preventCancel' ) );
+			$prevent_close  = Js::truthy( Js::dynamicGet( $options, 'preventClose' ) );
+			if ( JsUndefined::Value !== Js::dynamicGet( $options, 'signal' ) ) {
+				throw new JsError( 'pipeTo signal is not supported', 'TypeError' ); }
 		}
 		if ( $this->locked() || $destination->get( 'locked' ) ) {
-			return JsPromise::rejected( new JsError( 'Cannot pipe a locked stream', 'TypeError' ) );
-		}
+			throw new JsError( 'Cannot pipe a locked stream', 'TypeError' ); }
 		return JsJobs::async(
 			function () use ( $destination, $prevent_abort, $prevent_cancel, $prevent_close ) {
 				$reader = $this->getReader();
@@ -419,16 +431,16 @@ final class JsReadableStream {
 				try {
 					while ( true ) {
 						try {
-							$result = JsJobs::await( Js::dynamicCallMethod( $reader, 'read', new JsArray() ) );
+							$result = JsJobs::await( $this->read() );
 						} catch ( JsError $error ) {
 							if ( ! $prevent_abort ) {
-								JsJobs::await( Js::dynamicCallMethod( $writer, 'abort', new JsArray( array( Js::thrownValue( $error ) ) ) ) ); }
+								JsJobs::await( $destination->abort( Js::thrownValue( $error ) ) ); }
 							throw $error;
 						}
-						if ( Js::truthy( Js::dynamicGet( $result, 'done' ) ) ) {
+						if ( $result->p['done'] ) {
 							break; }
 						try {
-							JsJobs::await( Js::dynamicCallMethod( $writer, 'write', new JsArray( array( Js::dynamicGet( $result, 'value' ) ) ) ) );
+							JsJobs::await( $destination->write( $result->p['value'] ) );
 						} catch ( JsError $error ) {
 							if ( ! $prevent_cancel ) {
 								JsJobs::await( $this->cancel( Js::thrownValue( $error ) ) ); }
@@ -436,10 +448,10 @@ final class JsReadableStream {
 						}
 					}
 					if ( ! $prevent_close ) {
-						JsJobs::await( Js::dynamicCallMethod( $writer, 'close', new JsArray() ) ); }
+						JsJobs::await( $destination->close() ); }
 				} finally {
-					Js::dynamicCallMethod( $reader, 'releaseLock', new JsArray() );
-					Js::dynamicCallMethod( $writer, 'releaseLock', new JsArray() );
+					( $reader->p['releaseLock'] )();
+					( $writer->p['releaseLock'] )();
 				}
 				return JsUndefined::Value;
 			}
@@ -447,15 +459,10 @@ final class JsReadableStream {
 	}
 
 	public function pipeThrough( mixed $transform, mixed $options = JsUndefined::Value ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		$writable = Js::dynamicGet( $transform, 'writable' );
 		$readable = Js::dynamicGet( $transform, 'readable' );
-		if ( ! $writable instanceof JsWritableStream || ! $readable instanceof self ) {
-			throw new JsError( 'pipeThrough needs a readable and writable stream', 'TypeError' );
-		}
-		if ( $this->locked() || $writable->get( 'locked' ) ) {
-			throw new JsError( 'Cannot pipe a locked stream', 'TypeError' );
-		}
-		$this->pipeTo( $writable, $options )->then( null, null, false );
+		if ( ! $readable instanceof self ) {
+			throw new JsError( 'Expected a ReadableStream', 'TypeError' ); }
+		$this->pipe( Js::dynamicGet( $transform, 'writable' ), $options )->then( null, null, false );
 		return $readable;
 	}
 

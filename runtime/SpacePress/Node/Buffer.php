@@ -445,10 +445,11 @@ final class Buffer {
 	}
 
 	private static function copy( JsTypedArray $source, mixed $target, mixed $target_start, mixed $source_start, mixed $source_end ): int {
-		if ( ! $target instanceof JsTypedArray ) {
-			throw JsError::node( 'The "target" argument must be an instance of Buffer or Uint8Array. Received ' . self::received( $target ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		if ( ! self::isView( $target ) ) {
+			throw JsError::node( 'The "target" argument must be an instance of Buffer, TypedArray, or DataView. Received ' . self::received( $target ), 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		$length = $source->byteLength();
+		$target_length = $target instanceof JsDataView ? $target->length : $target->byteLength();
+		$length        = $source->byteLength();
 		$at     = JsUndefined::Value === $target_start ? 0 : self::integer( $target_start );
 		if ( $at < 0 ) {
 			throw self::range( 'targetStart', '>= 0', $target_start );
@@ -461,10 +462,10 @@ final class Buffer {
 		if ( $to < 0 ) {
 			throw self::range( 'sourceEnd', '>= 0', $source_end );
 		}
-		if ( $at >= $target->byteLength() || $from >= $to ) {
+		if ( $at >= $target_length || $from >= $to ) {
 			return 0;
 		}
-		$count = (int) min( $to - $from, $target->byteLength() - $at, $length - $from );
+		$count = (int) min( $to - $from, $target_length - $at, $length - $from );
 		if ( $count <= 0 ) {
 			return 0;
 		}
@@ -690,7 +691,7 @@ final class Buffer {
 		throw self::range( 'offset', '>= 0 and <= ' . ( $buffer->length - $size ), $offset );
 	}
 
-	private static function put( JsTypedArray $buffer, int $at, string $bytes ): void {
+	private static function put( JsTypedArray|JsDataView $buffer, int $at, string $bytes ): void {
 		if ( '' !== $bytes ) {
 			self::allocation_size( $buffer->buffer->byteLength() );
 			$buffer->buffer->bytes = substr_replace( $buffer->buffer->bytes, $bytes, $buffer->offset + $at, strlen( $bytes ) );

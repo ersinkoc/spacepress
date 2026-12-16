@@ -154,3 +154,11 @@ export function bufferArrayBounds() {
     Buffer.concat([], 40 * 1024 * 1024).length,
   ];
 }
+
+export function bufferCopyDataView() {
+  const backing = new ArrayBuffer(6);
+  new Uint8Array(backing).fill(9);
+  const target = new DataView(backing, 1, 3);
+  const copied = Buffer.from("abcd").copy(target, 1, 1);
+  return [copied, Buffer.from(backing).toString("hex")];
+}

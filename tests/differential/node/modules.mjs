@@ -182,3 +182,13 @@ export async function nodeEventsAsync() {
   emitter.emit("error", "caught");
   return [resolved, message, await pendingError, emitter.eventNames()];
 }
+
+export function utilFormatCssModifier() {
+  return [
+    format("%c%s", "color:red", "hello"),
+    format("%s %c %%", "hello"),
+    format("%c alone"),
+    format("%cx", {}, "tail"),
+    format("%%c", "blue"),
+  ];
+}

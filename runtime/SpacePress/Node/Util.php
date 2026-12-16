@@ -57,7 +57,7 @@ final class Util {
 		$head  = is_string( $first ) ? $first : self::inspect( $first );
 		if ( is_string( $first ) && $args ) {
 			$head = preg_replace_callback(
-				'/%([sdifjoO%])/',
+				'/%([csdifjoO%])/',
 				static function ( array $captures ) use ( $args, &$index ): string {
 					if ( '%' === $captures[1] ) {
 						return '%';
@@ -67,6 +67,7 @@ final class Util {
 					}
 					$value = $args[ $index++ ];
 					return match ( $captures[1] ) {
+						'c' => '',
 						's' => self::format_string( $value ),
 						'd', 'i', 'f' => self::format_number( $value, $captures[1] ),
 						'j' => self::format_json( $value ),

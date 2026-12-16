@@ -10,8 +10,10 @@ Components, imports, loops, and conditionals execute once at build time and seri
 
 ## Installation
 
+Download the Blocks archive from the [SpacePress release](https://github.com/spacefast/spacepress/releases) that matches your CLI. Releases can reuse the same filename. Save the archive in your project and substitute its filename below if the adapter version differs.
+
 ```bash
-npm install @spacepress/blocks @wordpress/blocks @wordpress/block-library @wordpress/element
+npm install ./spacepress-blocks-0.1.0.tgz @wordpress/blocks @wordpress/block-library @wordpress/element
 ```
 
 Configure TSX to use `@spacepress/blocks` in `tsconfig.json`:
@@ -30,9 +32,9 @@ Configure TSX to use `@spacepress/blocks` in `tsconfig.json`:
 Run the importer on trusted browser source. It reads one entry and creates a new project directory. The source stays untouched. Preview the field count and warnings with `--dry-run`.
 
 ```bash
-spacepress-blocks editable public/index.html --assets public --dry-run
-spacepress-blocks editable public/index.html --assets public --out site
-spacepress-blocks editable src/Report.tsx --out report
+npx spacepress-blocks editable public/index.html --assets public --dry-run
+npx spacepress-blocks editable public/index.html --assets public --out site
+npx spacepress-blocks editable src/Report.tsx --out report
 ```
 
 For HTML, each direct child of the main element becomes a block. Without a single top-level main, the importer uses the body. The layout keeps surrounding navigation and page styles. Supply only a public directory to `--assets`. Its web files can be served to visitors. Check warnings for unsupported elements, external styles and scripts. Inline handlers and inline scripts are omitted.

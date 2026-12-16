@@ -257,7 +257,7 @@ export function Part3Ecosystem() {
         <p>
           Inspect <code>sp/dist/wp-content/plugins/</code> and review changes to migrations and lockfiles.
           Run <code>npx spacepress doctor</code> to check the build. For a self-hosted site, check the <Link href="/docs/operations/deploy-self-hosted">hosting requirements</Link>, including WordPress
-          7.1 or later and PHP 8.2 or later.
+          7.2 or later and PHP 8.2 or later.
         </p>
         <p>
           For a site with synced content, review editor changes separately. Replace the example URL

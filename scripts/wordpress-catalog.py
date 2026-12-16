@@ -29,16 +29,15 @@ TYPES = ROOT / "types/spacepress/server-wp.d.ts"
 BEGIN, END = "// BEGIN GENERATED: scripts/wordpress-catalog.py", "// END GENERATED"
 CACHE = ROOT / "tests/wp/cache/catalog"
 
-# WordPress 7.1.x: the newest stubs php-stubs/wordpress-stubs has released. SpacePress's floor is 7.1
-# (src/platform.rs), so the catalog's names are the floor's.
+# Pin hook documentation and PHP signatures from the minimum supported WordPress release.
 PINS = {
     "hooks": {
-        "url": "https://registry.npmjs.org/@wp-hooks/wordpress-core/-/wordpress-core-1.13.0.tgz",
-        "sha256": "12c0c66791f35bbb8ddf66c13538ef2e26c04366ab450f148afac2783bc1694b",
+        "url": "https://registry.npmjs.org/@wp-hooks/wordpress-core/-/wordpress-core-1.14.0.tgz",
+        "sha256": "0ab629658319aef67cb3dfcb14323271f3d09fbb7449de0e87e52b86c7c1298c",
     },
     "stubs": {
-        "url": "https://github.com/php-stubs/wordpress-stubs/archive/refs/tags/v7.1.2.zip",
-        "sha256": "285009a92ebefe60e67c5e9a41afa8a2ee04234e1ef395c65764b869c4799a8c",
+        "url": "https://github.com/php-stubs/wordpress-stubs/archive/refs/tags/v7.2.0.zip",
+        "sha256": "ef29de510107a99c83983fd79c8fec1ef83ec7b19a61784e9dd90df93b80da58",
     },
 }
 
@@ -236,7 +235,7 @@ def classes():
 
 def stubs_text():
     archive = zipfile.ZipFile(io.BytesIO(fetch("stubs")))
-    return archive.read("wordpress-stubs-7.1.2/wordpress-stubs.php").decode()
+    return archive.read("wordpress-stubs-7.2.0/wordpress-stubs.php").decode()
 
 
 def functions():

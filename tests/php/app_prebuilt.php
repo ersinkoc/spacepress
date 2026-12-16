@@ -399,5 +399,25 @@ $current = 'sp_prebuilt_' . substr( get_option( 'sp_prebuilt_id' )['id'], 0, 16 
 $loaded  = preg_grep( '/^sp_prebuilt_[0-9a-f]{16}$/', array_keys( wp_load_alloptions() ) );
 $out['autoloaded schedule'] = array_values( $loaded ) === array( $current );
 
+// A render resuming during the purge still needs the freshly updated marker,
+// even when a new path takes the history over its limit.
+$marks = array( '/about' => microtime( true ) - 10 );
+for ( $i = 1; $i < 500; ++$i ) {
+	$marks[ '/older/' . $i ] = $marks['/about'];
+}
+update_option( 'sp_prebuilt_stale', $marks, false );
+\SpacePress\Render\Prebuilt::stale(
+	array( '/about', '/notes/hello' ),
+	static function () use ( &$out, $marks ): void {
+		$updated = get_option( 'sp_prebuilt_stale' );
+		$out['refreshed marks retained'] = array(
+			count( $updated ),
+			( $updated['/about'] ?? 0 ) > $marks['/about'],
+			isset( $updated['/notes/hello'] ),
+			isset( $updated['/older/1'] ),
+		);
+	}
+);
+
 echo json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ), "\n";
 $site->destroy();

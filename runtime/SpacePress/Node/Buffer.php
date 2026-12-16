@@ -61,7 +61,7 @@ final class Buffer {
 	/** Uint8Array methods whose result is a new view: on a Buffer they return a Buffer, as in Node. */
 	private const VIEWS = array( 'subarray', 'slice', 'map', 'filter' );
 
-	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
+	private const OWN = array( 'toString', 'equals', 'compare', 'write', 'copy', 'fill', 'indexOf', 'lastIndexOf', 'includes', 'toJSON', 'toLocaleString', 'swap16', 'swap32', 'swap64', 'readBigUInt64BE', 'readBigUInt64LE', 'readBigUint64BE', 'readBigUint64LE' );
 
 	private static ?Ctor $class = null;
 
@@ -426,6 +426,7 @@ final class Buffer {
 			'toString', 'toLocaleString' => self::to_text( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ) ),
 			'swap16' => self::swap( $buffer, 2 ),
 			'swap32' => self::swap( $buffer, 4 ),
+			'swap64' => self::swap( $buffer, 8 ),
 			'equals' => $buffer->bytes() === self::uint8( $arg( 0 ), 'otherBuffer' )->bytes(),
 			'compare' => self::compare( $buffer, $a ),
 			'write' => self::write( $buffer, $arg( 0 ), $arg( 1 ), $arg( 2 ), $arg( 3 ) ),

@@ -108,6 +108,12 @@ export function bufferSwap32() {
   return [[...buffer], same, [...Buffer.alloc(0).swap32()], caught(() => Buffer.alloc(6).swap32())];
 }
 
+export function bufferSwap64() {
+  const buffer = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  const same = buffer.swap64() === buffer;
+  return [[...buffer], same, [...Buffer.alloc(0).swap64()], caught(() => Buffer.alloc(12).swap64())];
+}
+
 export function bufferInts() {
   const b = Buffer.alloc(8);
   const writes = [

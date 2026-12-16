@@ -29,6 +29,19 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'["Created", "café", "snow ☃", "line\nnext", null, undefined].map(statusText => { try { return new Response(null, {statusText}).statusText; } catch (e) { return e.name; } })',
+		fn () => array_map(
+			static function ( $status_text ) {
+				try {
+					return \SpacePress\FetchResponse::from( '', new JsObject( array( 'statusText' => $status_text ) ) )->statusText;
+				} catch ( JsError $error ) {
+					return $error->jsName;
+				}
+			},
+			array( 'Created', 'café', 'snow ☃', "line\nnext", null, Js::undefined() )
+		),
+	),
+	array(
 		'[Response.json(null).headers.get("content-type"), Response.json(null, { headers: {"Content-Type": "application/problem+json"} }).headers.get("content-type")]',
 		fn () => array( \SpacePress\FetchResponse::from_json( null )->headers->get( 'content-type' ), \SpacePress\FetchResponse::from_json( null, array( 'headers' => array( 'Content-Type' => 'application/problem+json' ) ) )->headers->get( 'content-type' ) ),
 	),

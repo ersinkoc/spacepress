@@ -128,13 +128,10 @@ final class JsIntl {
 		if ( ! in_array( $kind, array( 'DateTimeFormat', 'NumberFormat', 'Collator', 'PluralRules' ), true ) ) {
 			throw new JsError( "Intl.$kind is not supported", 'TypeError' );
 		}
-		if ( JsUndefined::Value !== $options ) {
-			$opts = self::read_options( $options );
-			if ( array_key_exists( 'localeMatcher', $opts ) && JsUndefined::Value !== $opts['localeMatcher'] && ! in_array( $opts['localeMatcher'], array( 'lookup', 'best fit' ), true ) ) {
-				throw new JsError( 'Invalid localeMatcher option', 'RangeError' );
-			}
-		}
 		$tags = self::canonicalize_locale_list( $locales );
+		if ( JsUndefined::Value !== $options ) {
+			self::read_options( $options );
+		}
 		$out  = array();
 		foreach ( $tags as $tag ) {
 			[$base] = self::split_locale_extensions( $tag );
@@ -254,8 +251,7 @@ final class JsIntl {
 	// ---------------------------------------------------------------- DateTimeFormat
 
 	private static function create_date_time_format( mixed $locales, mixed $options, string $mode ): self {
-		$opts                               = self::read_options( $options );
-		[$locale, $icu_locale, $u_keywords] = self::resolve_locale( 'DateTimeFormat', $locales, $opts );
+		[$locale, $icu_locale, $opts, $u_keywords] = self::resolve_locale( 'DateTimeFormat', $locales, $options );
 
 		$tz_name = isset( $opts['timeZone'] ) && JsUndefined::Value !== $opts['timeZone']
 			? Js::str( $opts['timeZone'] )
@@ -706,16 +702,15 @@ final class JsIntl {
 	// ---------------------------------------------------------------- NumberFormat
 
 	private static function create_number_format( mixed $locales, mixed $options ): self {
-		$opts                               = self::read_options( $options );
-		[$locale, $icu_locale, $u_keywords] = self::resolve_locale( 'NumberFormat', $locales, $opts );
+		[$locale, $icu_locale, $opts, $u_keywords] = self::resolve_locale( 'NumberFormat', $locales, $options );
 
 		$kept_u_ext = array();
 		[$numbering, $icu_locale] = self::resolve_numbering_system( $icu_locale, $opts, $u_keywords, $kept_u_ext );
 		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
 
-		$style = self::number_string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
+		$style = self::string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 
-		$currency = self::number_string_option( $opts, 'currency', array(), null );
+		$currency = self::string_option( $opts, 'currency', array(), null );
 		if ( null !== $currency ) {
 			$currency = strtoupper( $currency );
 			if ( preg_match( '/^[A-Z]{3}$/D', $currency ) !== 1 ) {
@@ -724,21 +719,21 @@ final class JsIntl {
 		} elseif ( 'currency' === $style ) {
 			throw new JsError( 'Currency code is required with currency style', 'TypeError' );
 		}
-		$currency_display = self::number_string_option( $opts, 'currencyDisplay', array( 'symbol', 'narrowSymbol', 'code', 'name' ), 'symbol' );
-		$currency_sign    = self::number_string_option( $opts, 'currencySign', array( 'standard', 'accounting' ), 'standard' );
+		$currency_display = self::string_option( $opts, 'currencyDisplay', array( 'symbol', 'narrowSymbol', 'code', 'name' ), 'symbol' );
+		$currency_sign    = self::string_option( $opts, 'currencySign', array( 'standard', 'accounting' ), 'standard' );
 
-		$unit = self::number_string_option( $opts, 'unit', array(), null );
+		$unit = self::string_option( $opts, 'unit', array(), null );
 		if ( null !== $unit && null === self::icu_unit_skeleton( $unit ) ) {
 			throw new JsError( "Invalid unit argument for Intl.NumberFormat(): $unit", 'RangeError' );
 		}
 		if ( 'unit' === $style && null === $unit ) {
 			throw new JsError( 'Unit is required with unit style', 'TypeError' );
 		}
-		$unit_display = self::number_string_option( $opts, 'unitDisplay', array( 'short', 'long', 'narrow' ), 'short' );
+		$unit_display = self::string_option( $opts, 'unitDisplay', array( 'short', 'long', 'narrow' ), 'short' );
 
-		$notation        = self::number_string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
-		$compact_display = self::number_string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
-		$sign_display    = self::number_string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
+		$notation        = self::string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
+		$compact_display = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
+		$sign_display    = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
 
 		$nf_style = match ( true ) {
 			'scientific' === $notation || 'engineering' === $notation => \NumberFormatter::SCIENTIFIC,
@@ -878,7 +873,7 @@ final class JsIntl {
 		return $instance;
 	}
 
-	private static function number_string_option( array $opts, string $name, array $allowed, ?string $fallback ): ?string {
+	private static function string_option( array $opts, string $name, array $allowed, ?string $fallback ): ?string {
 		if ( ! array_key_exists( $name, $opts ) || JsUndefined::Value === $opts[ $name ] ) {
 			return $fallback;
 		}
@@ -1018,8 +1013,8 @@ final class JsIntl {
 		$is_neg = str_starts_with( $raw, '-' );
 		$digits = ltrim( $raw, '-' );
 
-		if ( 'compact' === $this->notation ) {
-			// Compact notation displays a small number of significant digits; delegate scaling to ICU.
+		// All integers up to 15 digits are exact as doubles. Compact notation already rounds.
+		if ( strlen( $digits ) <= 15 || 'compact' === $this->notation ) {
 			$num = (float) $raw;
 			if ( is_finite( $num ) ) {
 				return $this->format_float_with_skeleton( $num );
@@ -1204,31 +1199,14 @@ final class JsIntl {
 	}
 
 	private function localize_digits( string $ascii ): string {
-		$zero = $this->number_formatter->getSymbol( \NumberFormatter::ZERO_DIGIT_SYMBOL );
-		if ( '' === $zero || '0' === $zero ) {
+		$numbering = $this->resolved['numberingSystem'];
+		if ( 'latn' === $numbering ) {
 			return $ascii;
 		}
-		$base = mb_ord( $zero, 'UTF-8' );
-		if ( false === $base ) {
-			return $ascii;
-		}
-		$map = array();
-		for ( $d = 0; $d <= 9; $d++ ) {
-			$map[ (string) $d ] = mb_chr( $base + $d, 'UTF-8' );
-		}
-		return strtr( $ascii, $map );
-	}
+		static $maps = array();
 
-	private function digit_char_class(): string {
-		$zero = $this->number_formatter->getSymbol( \NumberFormatter::ZERO_DIGIT_SYMBOL );
-		if ( '' === $zero || '0' === $zero ) {
-			return '[0-9]';
-		}
-		$base = mb_ord( $zero, 'UTF-8' );
-		if ( false === $base ) {
-			return '[0-9]';
-		}
-		return sprintf( '[\x{%X}-\x{%X}]', $base, $base + 9 );
+		$maps[ $numbering ] ??= mb_str_split( self::numbering_digits( $numbering ) ?? '0123456789', 1, 'UTF-8' );
+		return strtr( $ascii, $maps[ $numbering ] );
 	}
 
 	private function decimal_separator(): string {
@@ -1269,7 +1247,7 @@ final class JsIntl {
 	 * @return ?array{offset: int, full: string, int: string, frac: string, exp_sep: string, exp_sign: string, exp_int: string}
 	 */
 	private function match_number_core( string $formatted ): ?array {
-		$d       = $this->digit_char_class();
+		$d       = '[' . ( self::numbering_digits( $this->resolved['numberingSystem'] ) ?? '0-9' ) . ']';
 		$grp_sep = $this->use_grouping ? $this->grouping_separator() : '';
 		$dec_sep = $this->decimal_separator();
 		$int_pat = '' !== $grp_sep
@@ -1517,8 +1495,7 @@ final class JsIntl {
 	// ---------------------------------------------------------------- Collator
 
 	private static function create_collator( mixed $locales, mixed $options ): self {
-		$opts                               = self::read_options( $options );
-		[$locale, $icu_locale, $u_keywords] = self::resolve_locale( 'Collator', $locales, $opts );
+		[$locale, $icu_locale, $opts, $u_keywords] = self::resolve_locale( 'Collator', $locales, $options );
 
 		$usage = isset( $opts['usage'] ) && JsUndefined::Value !== $opts['usage'] ? Js::str( $opts['usage'] ) : 'sort';
 		if ( ! in_array( $usage, array( 'sort', 'search' ), true ) ) {
@@ -1615,8 +1592,7 @@ final class JsIntl {
 	// ---------------------------------------------------------------- PluralRules
 
 	private static function create_plural_rules( mixed $locales, mixed $options ): self {
-		$opts                  = self::read_options( $options );
-		[$locale, $icu_locale] = self::resolve_locale( 'PluralRules', $locales, $opts );
+		[$locale, $icu_locale, $opts] = self::resolve_locale( 'PluralRules', $locales, $options );
 
 		$type = isset( $opts['type'] ) && JsUndefined::Value !== $opts['type'] ? Js::str( $opts['type'] ) : 'cardinal';
 		if ( ! in_array( $type, array( 'cardinal', 'ordinal' ), true ) ) {
@@ -1854,20 +1830,17 @@ final class JsIntl {
 	/**
 	 * Resolve requested locales against the formatter kind's available ICU locales in order.
 	 *
-	 * @param array<string, mixed> $opts
-	 * @return array{string, string, array<string, string>} [resolved base BCP47 locale, ICU locale, matched -u- keywords]
+	 * @return array{string, string, array<string, mixed>, array<string, string>} [locale, ICU locale, options, Unicode keywords]
 	 */
-	private static function resolve_locale( string $kind, mixed $locales, array $opts = array() ): array {
-		if ( array_key_exists( 'localeMatcher', $opts ) && JsUndefined::Value !== $opts['localeMatcher'] && ! in_array( $opts['localeMatcher'], array( 'lookup', 'best fit' ), true ) ) {
-			throw new JsError( 'Invalid localeMatcher option', 'RangeError' );
-		}
+	private static function resolve_locale( string $kind, mixed $locales, mixed $options ): array {
 		$tags = self::canonicalize_locale_list( $locales );
+		$opts = self::read_options( $options );
 		foreach ( $tags as $tag ) {
 			[$base, $u_keywords] = self::split_locale_extensions( $tag );
 			$matched             = self::best_available_locale( $kind, $base );
 			if ( null !== $matched ) {
 				$icu = str_replace( '-', '_', $matched );
-				return array( $matched, $icu, $u_keywords );
+				return array( $matched, $icu, $opts, $u_keywords );
 			}
 		}
 
@@ -1878,7 +1851,7 @@ final class JsIntl {
 		}
 		$bcp_raw = str_replace( '_', '-', explode( '@', $default, 2 )[0] );
 		$matched = self::best_available_locale( $kind, $bcp_raw ) ?? 'en';
-		return array( $matched, str_replace( '-', '_', $matched ), array() );
+		return array( $matched, str_replace( '-', '_', $matched ), $opts, array() );
 	}
 
 	/**
@@ -2342,21 +2315,30 @@ final class JsIntl {
 				throw new JsError( "Invalid numberingSystem option: $numbering", 'RangeError' );
 			}
 		}
-		if ( null === $numbering ) {
-			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
-		}
-		static $systems = null;
-
-		$systems ??= \ResourceBundle::create( 'numberingSystems', 'ICUDATA', false )?->get( 'numberingSystems' );
-
-		$system = $systems?->get( $numbering );
-		if ( ! $system instanceof \ResourceBundle || 0 !== $system->get( 'algorithmic' ) || 10 !== $system->get( 'radix' ) ) {
+		if ( null === $numbering || null === self::numbering_digits( $numbering ) ) {
 			return array( self::default_numbering_system( $icu_locale ), $icu_locale );
 		}
 		if ( $extension === $numbering ) {
 			$kept_u_ext['nu'] = $numbering;
 		}
 		return array( $numbering, self::with_unicode_ext( $icu_locale, 'numbers', $numbering ) );
+	}
+
+	/** ICU digits need not occupy consecutive Unicode code points. */
+	private static function numbering_digits( string $name ): ?string {
+		static $digits  = array( 'latn' => '0123456789' );
+		static $systems = null;
+
+		if ( isset( $digits[ $name ] ) ) {
+			return $digits[ $name ];
+		}
+		$systems ??= \ResourceBundle::create( 'numberingSystems', 'ICUDATA', false )?->get( 'numberingSystems' );
+
+		$system = $systems?->get( $name );
+		if ( ! $system instanceof \ResourceBundle || 0 !== $system->get( 'algorithmic' ) || 10 !== $system->get( 'radix' ) ) {
+			return null;
+		}
+		return $digits[ $name ] = $system->get( 'desc' );
 	}
 
 	private static function default_numbering_system( string $icu_locale ): string {
@@ -2403,13 +2385,9 @@ final class JsIntl {
 		if ( null === $options ) {
 			throw new JsError( 'Cannot convert undefined or null to object', 'TypeError' );
 		}
-		if ( $options instanceof JsObject ) {
-			return $options->p;
-		}
-		if ( is_array( $options ) ) {
-			return $options;
-		}
-		return array();
+		$opts = $options instanceof JsObject ? $options->p : ( is_array( $options ) ? $options : array() );
+		self::string_option( $opts, 'localeMatcher', array( 'lookup', 'best fit' ), null );
+		return $opts;
 	}
 
 	private static function digit_opt( mixed $value, int $min, int $max, string $name ): int {

@@ -1308,6 +1308,26 @@ $deviations = array_merge(
 			} ) );
 			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
 		}, array( 'de', 'nl', 'fr' ) ),
+		array( 'Intl reads options after converting the locale list', function () {
+			$options = new JsObject( array( 'useGrouping' => false ) );
+			$tag     = new JsObject( array( 'toString' => static function () use ( $options ) {
+				$options->p['useGrouping'] = 'always';
+				return 'en';
+			} ) );
+			return \SpacePress\JsIntl::construct( 'NumberFormat', new JsArray( array( $tag ) ), $options )->format( 12345 );
+		}, '12,345' ),
+		array( 'Intl reads sparse arguments beyond array-index range', function () {
+			$locales = Js::arguments( array( 'fr' ) );
+			Js::dynamicSet( $locales, 'length', 4294967297 );
+			Js::dynamicSet( $locales, 4294967296, 'de' );
+			return \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', $locales )->a;
+		}, array( 'fr', 'de' ) ),
+		array( 'Intl BigInt respects locale grouping thresholds', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'es-ES' )->format( \SpacePress\JsBigInt::of( '1234' ) ), '1234' ),
+		array( 'Intl uses the numbering system digits for exact BigInts and parts', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-u-nu-hanidec' );
+			$parts     = $formatter->formatToParts( 1234 )->a;
+			return array( $formatter->format( \SpacePress\JsBigInt::of( '12345678901234567890' ) ), array_map( static fn ( $part ) => $part->p['type'], $parts ) );
+		}, array( '一二,三四五,六七八,九〇一,二三四,五六七,八九〇', array( 'integer', 'group', 'integer' ) ) ),
 		array( 'Intl rejects explicit null in locale lists', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( null ) ) ), array( '$err' => 'TypeError' ) ),
 		array( 'Intl NumberFormat rejects null notation', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'notation' => null ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),

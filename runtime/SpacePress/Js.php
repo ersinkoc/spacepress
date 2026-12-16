@@ -1755,12 +1755,21 @@ final class Js {
 			}
 			return;
 		}
-		// A sparse object can declare a length up to 2^53-1. Re-index only after mutation.
 		$length = self::toLength( self::dynamicGet( $source, 'length' ) );
-		$next   = 0;
+		if ( $length <= count( $source instanceof JsObject ? $source->p : $source->a ) ) {
+			for ( $i = 0; $i < $length; $i++ ) {
+				if ( self::hasProperty( $i, $source ) ) {
+					yield self::dynamicGet( $source, $i );
+				}
+			}
+			return;
+		}
+		// Sparse lengths can reach 2^53-1. Re-index only after mutation.
+		$next = 0;
 		while ( $next < $length ) {
-			$own     = $source instanceof JsObject ? $source->p : $source->a;
-			$keys    = $source instanceof JsObject ? $own + $source->hidden + ( $source->class?->member_keys() ?? array() ) : $own;
+			$own     = $source->p;
+			$extra   = $source instanceof JsObject ? $source->hidden : $source->a;
+			$keys    = $own + $extra + ( $source instanceof JsObject ? $source->class?->member_keys() ?? array() : array() );
 			$indices = array_filter( array_keys( $keys ), 'is_int' );
 			sort( $indices, SORT_NUMERIC );
 			foreach ( $indices as $index ) {
@@ -1768,7 +1777,7 @@ final class Js {
 					continue;
 				}
 				yield self::dynamicGet( $source, $index );
-				if ( ( $source instanceof JsObject ? $source->p : $source->a ) !== $own ) {
+				if ( $source->p !== $own || ( $source instanceof JsObject ? $source->hidden : $source->a ) !== $extra ) {
 					$next = $index + 1;
 					continue 2;
 				}

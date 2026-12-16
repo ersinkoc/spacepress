@@ -2,7 +2,7 @@ import path, { posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, once } from "node:events";
+import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, once } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -283,6 +283,19 @@ export function nodeRawEventListeners() {
   return [
     first.length, first[0] !== onceListener, first[1] === regular, first[0] === stable[0],
     calls, emitter.listenerCount("tick"), removable.listenerCount("tick"),
+  ];
+}
+
+export function nodeGetEventListeners() {
+  const emitter = new EventEmitter();
+  const first = () => {};
+  const second = () => {};
+  emitter.on("tick", first).once("tick", second);
+  const snapshot = getEventListeners(emitter, "tick");
+  snapshot.pop();
+  return [
+    snapshot.length, snapshot[0] === first, getEventListeners(emitter, "tick")[1] === second,
+    emitter.listenerCount("tick"), caught(() => getEventListeners({}, "tick")),
   ];
 }
 

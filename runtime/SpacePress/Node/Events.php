@@ -29,8 +29,11 @@ final class Events {
 	public static function exports(): array {
 		$class = JsClass::builtin( 'EventEmitter' );
 		return array(
-			'EventEmitter' => $class,
-			'once'         => $class->get( 'once' ),
+			'EventEmitter'      => $class,
+			'once'              => $class->get( 'once' ),
+			'getEventListeners' => static fn ( mixed $emitter = JsUndefined::Value, mixed $name = JsUndefined::Value ): JsArray => new JsArray(
+				array_column( self::emitter_state( $emitter )->for_event( self::key( $name ) ), 'listener' )
+			),
 		);
 	}
 
@@ -90,6 +93,13 @@ final class Events {
 		}
 		self::$instances                     ??= new \WeakMap();
 		return self::$instances[ $receiver ] ??= new self();
+	}
+
+	private static function emitter_state( mixed $receiver ): self {
+		if ( ! $receiver instanceof JsObject || null === self::$instances || ! isset( self::$instances[ $receiver ] ) ) {
+			throw JsError::node( 'The "emitter" argument must be an instance of EventEmitter or EventTarget', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		return self::$instances[ $receiver ];
 	}
 
 	private static function key( mixed $name ): string|JsSymbol {

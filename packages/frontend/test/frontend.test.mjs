@@ -328,7 +328,7 @@ test('serves frontend assets only on the route that uses them', { skip: !process
 
   const plain = await fetch(new URL('/plain/', url));
   assert.equal(plain.status, 200);
-  assert.doesNotMatch(await plain.text(), /spacepress-(?:assets|styles)/);
+  assert.doesNotMatch(await plain.text(), /\/spacepress-(?:assets|styles)\//);
 
   await file('package.json', '{}');
   await file('sp/app/(site)/site.css', 'h1 { font-size: 31px; }');

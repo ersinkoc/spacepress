@@ -486,7 +486,9 @@ final class Buffer {
 		}
 		$size = $buffer->length;
 		if ( JsUndefined::Value === $offset ) {
-			[$offset, $length] = array( 0, $size );
+			$offset   = 0;
+			$length   = $size;
+			$encoding = JsUndefined::Value;
 		} elseif ( JsUndefined::Value === $length && is_string( $offset ) ) {
 			[$encoding, $offset, $length] = array( $offset, 0, $size );
 		} else {
@@ -500,8 +502,11 @@ final class Buffer {
 				$length = min( self::offset( $length, 'length', 0, $size ), $room );
 			}
 		}
-		$known = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding ? 'utf8' : self::knownEncoding( $encoding );
-		$bytes = self::decode( $text, $known );
+		$known = 'utf8';
+		if ( JsUndefined::Value !== $encoding && Js::truthy( $encoding ) ) {
+			$known = self::knownEncoding( is_string( $encoding ) ? $encoding : Js::dynamicBinary( '+', $encoding, '' ) );
+		}
+		$bytes = 'utf8' === $known ? $text : self::decode( $text, $known );
 		$n     = min( $length, strlen( $bytes ) );
 		if ( 'utf8' === $known ) {
 			while ( $n > 0 && $n < strlen( $bytes ) && ( ord( $bytes[ $n ] ) & 0xC0 ) === 0x80 ) {

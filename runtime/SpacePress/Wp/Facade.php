@@ -1328,9 +1328,8 @@ final class Facade {
 			throw HttpError::notFound( 'No such revisions route' );
 		}
 		\SpacePress\App::allow( $method, array( 'POST' ) );
-		// The restore is SpacePress's update from the revision as stored, as the viewer (Db::restoreRevision):
-		// fields hidden from the viewer are restored too, and never returned to it. The answer is the
-		// row as core's item read gives it to this viewer, so it is masked like every other read.
+		// Db::restoreRevision checks field permissions for staged snapshots. Core's item read
+		// masks the restored row for this viewer.
 		// Core has no REST restore route; wp-admin restores with wp_restore_post_revision, and this
 		// write is wp_update_post too (WpPostStore), so WordPress's own save hooks fire as for it.
 		// Under the item's revision token and edit lock, like any other update (Rev::guarded).

@@ -169,8 +169,9 @@ export interface CollectionClient<K extends CollectionKey> {
   };
   /**
    * Save `patch` as the item's staged version: the live row stays as it is until `promote`. One
-   * staged version per item, shared by everyone who may update it; each call adds to it. Post
-   * kinds only. Every staged call needs `update` access on the row, and answers 404 without it.
+   * staged version per item, shared by everyone who may update it. Changing a scheduled version
+   * cancels its promotion and expires its preview links. Post kinds only.
+   * Every staged call needs `update` access on the row, and answers 404 without it.
    */
   stage(id: IdOf<K>, patch: Collections[K]["patch"] & WriteConditions): Promise<StagedVersion<K>>;
   /** The staged version: the row as it would be once promoted. 404 when nothing is staged. */

@@ -333,17 +333,18 @@ final class Rev {
 				'meta_value' => $row['meta_value'],
 			);
 		}
-		// The newest revision of each item, and whether it has a staged one: both are revisions of
-		// the item, told apart by the name they are stored under. Nothing is staged for most items.
+		// Retired drafts use core's revision name but retain their staged metadata.
+		// Only revisions of the live item should advance its edit token.
 		// The names are listed too, so the database can find the rows by `post_name`'s index, as
 		// each item's own read did, whatever number of revisions an item has.
 		$name_list = array( ...array_map( static fn ( int $id ): string => $id . '-revision-v1', $ids ), ...array_map( array( WpPostStore::class, 'stagedName' ), $ids ) );
 		$revisions = $holding = array(); // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments.Found -- Keep the assignment and its test together.
 		foreach ( $db->run(
-			"SELECT post_parent, MAX(CASE WHEN post_name = CONCAT(post_parent, '-revision-v1') THEN ID ELSE 0 END) AS revision,"
+			"SELECT post_parent, MAX(CASE WHEN post_name = CONCAT(post_parent, '-revision-v1') AND m.meta_id IS NULL THEN ID ELSE 0 END) AS revision,"
 			. ' MAX(CASE WHEN post_name = CONCAT(post_parent, ?) THEN ID ELSE 0 END) AS staged'
-			. " FROM `{$wpdb->posts}` WHERE post_parent IN ({$in($ids)}) AND post_type = 'revision' AND post_name IN ({$in($name_list)}) GROUP BY post_parent",
-			array( WpPostStore::STAGED_SUFFIX, ...$ids, ...$name_list ),
+			. " FROM `{$wpdb->posts}` r LEFT JOIN `{$wpdb->postmeta}` m ON m.post_id = r.ID AND m.meta_key = ?"
+			. " WHERE post_parent IN ({$in($ids)}) AND post_type = 'revision' AND post_name IN ({$in($name_list)}) GROUP BY post_parent",
+			array( WpPostStore::STAGED_SUFFIX, Staged::META, ...$ids, ...$name_list ),
 		) as $row ) {
 			$revisions[ (int) $row['post_parent'] ] = (int) $row['revision'];
 			if ( (int) $row['staged'] > 0 ) {

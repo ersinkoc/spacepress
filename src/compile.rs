@@ -5129,6 +5129,11 @@ impl<'a, 'p> Compiler<'a, 'p> {
     }
 
     fn apply_effects(&mut self, span: Span) {
+        // With no writes or numeric widening, both transforms would just
+        // clone every local type in every enclosing scope.
+        if !self.effects.has_local_effects(span) {
+            return;
+        }
         self.effects
             .record_writes(span, &mut self.fx.as_mut().expect("fn").written);
         // A closure's body is compiled now, but its captured writes occur at

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -94,9 +94,9 @@ const frontendResolve = (root, reactAliases = projectReactAliases(root)) => ({
   dedupe: ['react', 'react-dom', 'preact', 'solid-js', 'vue'],
 });
 
-async function statIfPresent(file) {
+async function statIfPresent(file, inspect = lstat) {
   try {
-    return await lstat(file);
+    return await inspect(file);
   } catch (error) {
     if (error.code === 'ENOENT') return undefined;
     throw error;
@@ -364,7 +364,7 @@ export async function rebuildFrontend({ root = process.cwd(), dir } = {}) {
   // the record is stale: it goes, and the build reads public/ as it is.
   const entries = [];
   for (const [name, entry] of Object.entries(recorded.entries ?? {})) {
-    if (typeof entry?.source === 'string' && await statIfPresent(path.resolve(root, entry.source))) entries.push([name, entry.source]);
+    if (typeof entry?.source === 'string' && await statIfPresent(path.resolve(root, entry.source), stat)) entries.push([name, entry.source]);
   }
   if (!entries.length) {
     await rm(path.join(root, record), { force: true });

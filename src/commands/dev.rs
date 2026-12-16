@@ -217,8 +217,8 @@ fn alive(pid: u64) -> bool {
 /// process that holds the site but has not reported it ready (SpacePress answering) yet, even when
 /// Studio already serves the port. `failed` marks a start that ended before
 /// registration. `watching` says whether a `spacepress dev`
-/// process is rebuilding it on save, and `pid` is that process. `error` is that process's last build
-/// when it failed (`message`, and the compiler's `diagnostics`), so a running site that does not
+/// process is rebuilding it on save, and `pid` is that process. `error` reports a failed restart or
+/// the watcher's last failed build (`message` and `diagnostics`), so a running site that does not
 /// serve the current source says so; it is null after a build that succeeded. `project` is canonical.
 ///
 /// It reads `.sp/dev/state.json`, which `spacepress dev` writes when the site is up, and checks the
@@ -309,9 +309,11 @@ pub(super) fn status_with(
         && let Ok(port) = u16::try_from(port)
     {
         let pid = state["pid"].as_u64().filter(|pid| alive(*pid));
-        // The log and the build error are the recorded process's: nothing is said of one that is gone.
+        // A null PID explicitly records an idle site. Ignore stale errors left by a dead watcher.
         let of_process = if pid.is_some() {
             [state["log"].clone(), state["error"].clone()]
+        } else if state["pid"].is_null() {
+            [Value::Null, state["error"].clone()]
         } else {
             [Value::Null, Value::Null]
         };
@@ -373,6 +375,9 @@ pub(super) fn url(project: &Path) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", project.display()))?;
     let status = status(&project)?;
     match status["url"].as_str() {
+        _ if status["pid"].is_null() && !status["error"].is_null() => {
+            Err("the last dev start failed. Run spacepress dev again, or pass --site <url>".into())
+        }
         Some(url) if status["state"] == "running" => Ok(url.to_string()),
         _ if status["state"] == "starting" => Err(
             "the dev site is still starting; wait for spacepress dev to print its address, then run this again".into(),

@@ -1154,11 +1154,14 @@ trait JsDynamic {
 	}
 
 	private static function dynamicFill( JsArray $source, mixed $value, mixed $start, mixed $end ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		self::writable( $source );
 		$length = count( $source->a );
 		$from   = self::relIndex( self::toNumber( $start ), $length );
 		$to     = JsUndefined::Value === $end ? $length : self::relIndex( self::toNumber( $end ), $length );
-		if ( $from < $to && $from > count( $source->a ) ) {
+		if ( $from >= $to ) {
+			return $source;
+		}
+		self::writable( $source );
+		if ( $from > count( $source->a ) ) {
 			throw new JsError( 'Fill cannot create a sparse array after coercion', 'TypeError' ); }
 		for ( $i = $from; $i < $to; $i++ ) {
 			$source->a[ $i ] = $value; }
@@ -1166,12 +1169,13 @@ trait JsDynamic {
 	}
 
 	private static function dynamicSplice( JsArray $source, JsArray $args ): JsArray { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		self::writable( $source );
 		$length = count( $source->a );
 		if ( array() === $args->a ) {
+			self::writable( $source );
 			return new JsArray(); }
 		$start = self::relIndex( self::toNumber( $args->a[0] ), $length );
 		$count = count( $args->a ) < 2 ? $length - $start : self::clampIndex( self::toNumber( $args->a[1] ), $length - $start );
+		self::writable( $source );
 		if ( count( $source->a ) < $length ) {
 			throw new JsError( 'Splice cannot read a sparse array after coercion', 'TypeError' ); }
 		$source->a = array_slice( $source->a, 0, $length );

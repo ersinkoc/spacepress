@@ -2114,10 +2114,13 @@ final class Js {
 	}
 
 	public static function fill( JsArray $a, mixed $value, int|float $start = 0, int|float|null $end = null ): JsArray {
-		self::writable( $a );
 		$len  = count( $a->a );
 		$from = self::relIndex( $start, $len );
 		$to   = null === $end ? $len : self::relIndex( $end, $len );
+		if ( $from >= $to ) {
+			return $a;
+		}
+		self::writable( $a );
 		for ( $i = $from; $i < $to; $i++ ) {
 			$a->a[ $i ] = $value; }
 		return $a;

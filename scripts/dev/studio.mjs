@@ -323,9 +323,9 @@ export async function publishPlugins(content, managed, changed = () => true) {
     if (!changed(slug) && managed.owner.generated.includes(slug) && await exists(destination)) continue;
     const stage = join(target, `.sp-${slug}-${randomUUID()}`);
     const backup = `${stage}.previous`;
-    await cp(join(content, 'plugins', slug), stage, { recursive: true, dereference: true });
     const previous = await exists(destination);
     try {
+      await cp(join(content, 'plugins', slug), stage, { recursive: true, dereference: true });
       if (previous) await rename(destination, backup);
       await rename(stage, destination);
     } catch (error) {
@@ -667,7 +667,10 @@ export async function sourceDigest(project, frontend) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await visit(path, `${name}/`);
       else if (isSource(name) || (includeFrontend && isFrontendSource(name))) {
-        digest.update(name); digest.update(await readFile(path));
+        const contents = await readFile(path);
+        // Keep path and content boundaries even when content contains another source path.
+        digest.update(JSON.stringify([name, contents.length]));
+        digest.update(contents);
       }
     }
   }
@@ -936,7 +939,7 @@ async function main() {
   };
   let finish;
   const finished = new Promise((resolveDone) => { finish = resolveDone; });
-  let frontend;
+  let frontend, leaveRunning = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
@@ -1068,6 +1071,7 @@ async function main() {
       if (noWatch || !error.diagnostics?.length) throw error;
       startupError = error;
     }
+    const readStatus = () => runStudio(['status', '--format', 'json'], { capture: true }).then(studioJson);
     const newSite = !managed.owner.created;
     if (newSite) {
       await availablePort(Number(requestedPort));
@@ -1077,13 +1081,16 @@ async function main() {
       await runStudio(['create', '--name', `SpacePress ${project.split(sep).at(-1)}`, '--wp', await wordpressVersion(), '--php', '8.4', '--file-access', 'site-directory',
         '--admin-username', 'admin', '--admin-password', 'spacepress-test-admin', '--skip-browser', '--skip-log-details'],
         { timeout: 600000, env: { ...studioEnv, STUDIO_BASE_PORT: requestedPort } });
+      siteStarted = true;
       managed.owner.created = true;
       await atomicJson(managed.marker, managed.owner);
     } else {
+      // Studio start also succeeds when the site was already running.
+      leaveRunning = (await readStatus()).isOnline;
       await runStudio(['start', '--skip-browser', '--skip-log-details']);
+      siteStarted = true;
     }
-    siteStarted = true;
-    const status = studioJson(await runStudio(['status', '--format', 'json'], { capture: true }));
+    const status = await readStatus();
     // Where Studio listens, and where the site is opened: the same unless --url or --host says otherwise.
     const local = status.siteUrl.replace(/\/$/, '');
     const port = Number(new URL(local).port) || 80;
@@ -1091,6 +1098,9 @@ async function main() {
     const url = address.url ?? local;
     // The development identity app stays registered for this machine's own address.
     siteUrl = local;
+    // From here on we change the serving site. A failed setup or migration must
+    // stop Studio even if it was already online with the previous build.
+    leaveRunning = false;
     // Studio's own PHP, through WP-CLI without loading WordPress.
     await announce(managed.owner.site, address.url, (code) => runStudio(['wp', 'eval', '--skip-wordpress', code], { capture: true }));
     const { startFrontend } = await import(pathToFileURL(join(here, 'frontend.mjs')));
@@ -1172,7 +1182,10 @@ async function main() {
     }
     running = false;
     if (await exists(join(managed.state, 'stop'))) stopping = true;
-    if (noWatch) return;
+    if (noWatch) {
+      leaveRunning = !stopping;
+      return;
+    }
     if (stopping) return;
     async function rebuild() {
       if (running || stopping) { dirty = !stopping; return; }
@@ -1234,14 +1247,20 @@ async function main() {
     await frontend?.close().catch((error) => console.error(error.message));
     process.off('SIGINT', stop); process.off('SIGTERM', stop);
     if (await exists(join(managed.state, 'stop'))) stopping = true;
-    if (siteStarted && (stopping || !noWatch)) {
+    if (siteStarted && (stopping || !leaveRunning)) {
       await runStudio(['stop']).catch((error) => console.error(error.message));
     }
     await rm(join(managed.state, 'stop'), { force: true });
     // This process no longer rebuilds the site; the URL and port stay for the next start.
     const recorded = await json(statePath).catch(() => null);
-    if (recorded?.pid === process.pid) await atomicJson(statePath, { ...recorded, pid: null, log: null, error: null });
-    await release();
+    try {
+      if (recorded && (!state || recorded.pid === process.pid)) {
+        const error = state ? null : { message: 'The last dev start failed. Run spacepress dev again.', diagnostics: [] };
+        await atomicJson(statePath, { ...recorded, pid: null, log: null, error });
+      }
+    } finally {
+      await release();
+    }
   }
 }
 

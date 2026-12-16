@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -91,13 +91,24 @@ test('lifecycle commands use the site list for missing registrations and leave W
   await writeFile(join(studio, '../../package.json'), '{"name":"wp-studio","version":"2.5.0"}');
   const updateBox = '\n╭───────────────────────────────────╮\n│ Run npm update -g wp-studio       │\n╰───────────────────────────────────╯\n';
   await writeFile(join(studio, 'main.mjs'), `
+    import { existsSync, writeFileSync, rmSync } from 'node:fs';
     // Like Studio: --avoid-telemetry (last) skips the launch stats, which would print to stdout.
     const quiet = process.argv.indexOf('--avoid-telemetry');
     if (quiet === -1) { console.log('Would have bumped stat: lifecycle=1'); process.exit(9); }
     process.argv.splice(quiet, 1);
     const mode = process.argv[2];
     if (mode !== 'list') process.stderr.write(${JSON.stringify(updateBox)});
-    if (mode === 'list') {
+    const running = process.env.SP_TEST_RUNNING;
+    if (running) {
+      if (mode === 'start') writeFileSync(running, 'online');
+      if (mode === 'stop') rmSync(running);
+      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), siteUrl: process.env.SP_TEST_URL ?? 'invalid-url' }));
+      if (mode === 'wp' && process.argv.includes('list')) console.log('[{"name":"spacepress-runtime"},{"name":"spacepress-app-test"}]');
+      if (mode === 'wp' && process.argv.includes('migrate')) {
+        console.error('schema refused');
+        process.exitCode = 1;
+      }
+    } else if (mode === 'list') {
       console.log(JSON.stringify(process.env.SP_TEST_REGISTERED ? [{ path: process.argv.at(-1) }] : []));
     } else if (mode === 'wp') {
       console.log('wp output');
@@ -111,7 +122,7 @@ test('lifecycle commands use the site list for missing registrations and leave W
   `);
   const runner = fileURLToPath(new URL('./studio.mjs', import.meta.url));
   const run = (args, env = {}) => spawnSync(process.execPath, [runner, args[0], project, ...args.slice(1)], {
-    env: { ...process.env, PATH: bin + delimiter + process.env.PATH, LANG: 'de_DE.UTF-8', ...env },
+    cwd: root, env: { ...process.env, PATH: bin + delimiter + process.env.PATH, LANG: 'de_DE.UTF-8', ...env },
     encoding: 'utf8', timeout: 10000,
   });
   const missing = run(['status']);
@@ -133,6 +144,42 @@ test('lifecycle commands use the site list for missing registrations and leave W
   assert.equal(wp.status, 7, wp.stderr);
   assert.equal(wp.stdout, 'wp output\n');
   assert.equal(wp.stderr, updateBox);
+
+  // Before any site changes, preserve a listener that was already online.
+  const output = join(root, 'output');
+  const running = join(root, 'online');
+  await mkdir(join(output, 'plugins'), { recursive: true });
+  await writeFile(join(root, 'build'), ''); // Node stands in for the compiler.
+  await writeFile(join(project, 'spacepress.config.ts'), '');
+  await writeFile(join(output, 'spacepress-manifest.json'), '{"app":"test"}');
+  await writeFile(join(output, 'spacepress-deployment.json'), '{}');
+  await writeFile(join(output, 'plugins/spacepress-app-test.zip'), '');
+  const start = (url) => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running, SP_TEST_URL: url });
+  assert.match(start().stderr, /Invalid URL/);
+  await assert.rejects(readFile(running), { code: 'ENOENT' });
+  await writeFile(running, 'online');
+  const url = 'http://localhost:8787';
+  const state = join(project, '.sp/dev/state.json');
+  await writeFile(state, JSON.stringify({ version: 1, url, port: 8787, pid: null, error: null }));
+  assert.match(start().stderr, /Invalid URL/);
+  assert.equal(await readFile(running, 'utf8'), 'online');
+  const failureState = JSON.parse(await readFile(state));
+  assert.equal(failureState.url, url);
+  assert.match(failureState.error.message, /failed/i);
+
+  // Once new code is installed, a refused migration must not leave it serving the old schema.
+  const slug = 'spacepress-app-test';
+  const plugins = join(owner.site, 'wp-content/plugins');
+  await mkdir(join(owner.site, 'wp-content/mu-plugins'), { recursive: true });
+  await mkdir(join(plugins, slug), { recursive: true });
+  await writeFile(marker, JSON.stringify({ ...owner, created: true, generated: [slug] }));
+  await writeFile(join(output, 'spacepress-manifest.json'), JSON.stringify({ app: 'test', plugins: { [slug]: '1' }, dependencies: [] }));
+  const schema = join(slug, 'sp/app/schema.php');
+  await mkdir(join(output, 'plugins', slug, 'sp/app'), { recursive: true });
+  await writeFile(join(output, 'plugins', schema), 'new schema');
+  assert.match(start(url).stderr, /schema refused/);
+  assert.equal(await readFile(join(plugins, schema), 'utf8'), 'new schema');
+  await assert.rejects(readFile(running), { code: 'ENOENT' });
 });
 
 test('the update box is hidden even when it arrives split across chunks', async () => {
@@ -287,10 +334,26 @@ test('publishing replaces managed plugins while retaining extra plugins and refu
   assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
   await assert.rejects(readFile(join(plugins, 'spacepress-app-test/stale.php')), { code: 'ENOENT' });
   assert.equal(await readFile(join(plugins, 'extra/extra.php'), 'utf8'), 'user-installed');
+  const missing = join(source, 'missing.php');
+  await symlink('missing-target.php', missing);
+  await assert.rejects(publishPlugins(content, managed), { code: 'ENOENT' });
+  assert.deepEqual((await readdir(plugins)).sort(), ['extra', 'spacepress-app-test']);
+  assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
+  await rm(missing);
   await writeFile(join(source, 'spacepress-app-test.php'), 'must not be published');
   await writeFile(join(content, 'spacepress-manifest.json'), JSON.stringify({ ...manifest, plugins: { ...manifest.plugins, extra: '1' } }));
   await assert.rejects(publishPlugins(content, managed), /not managed by SpacePress/);
   assert.equal(await readFile(join(plugins, 'spacepress-app-test/spacepress-app-test.php'), 'utf8'), 'second build');
+});
+
+test('splitting a source into two files changes the watch digest', async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'sp-dev-digest-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await writeFile(join(project, 'a.ts'), '// b.ts\nexport const value = 1;\n');
+  const before = await sourceDigest(project, false);
+  await writeFile(join(project, 'a.ts'), '// ');
+  await writeFile(join(project, 'b.ts'), '\nexport const value = 1;\n');
+  assert.notEqual(await sourceDigest(project, false), before);
 });
 
 test('watch inputs include imported TypeScript, public files and Markdown pages without reacting to generated output', async (t) => {

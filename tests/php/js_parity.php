@@ -29,6 +29,17 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const f = new FormData(); const file = new File(["x"], "name", { lastModified: 0 }); f.append("a", file); f.append("b", file, "name"); f.append("c", file, "other"); return [f.get("a") === file, f.get("b") === file, f.get("b").lastModified, f.get("c").lastModified, f.get("c").name]; })()',
+		function () {
+			$form = new \SpacePress\JsFormData();
+			$file = new \SpacePress\JsBlob( 'x', '', 'name', 0, array( 1 ) );
+			$form->append( 'a', $file );
+			$form->append( 'b', $file, 'name' );
+			$form->append( 'c', $file, 'other' );
+			return array( $form->get( 'a' ) === $file, $form->get( 'b' ) === $file, $form->get( 'b' )->lastModified, $form->get( 'c' )->lastModified, $form->get( 'c' )->name );
+		},
+	),
+	array(
 		'(() => { const f = new FormData(); f.append("file", new Blob(["x"]), undefined); let error; try { f.append("text", "x", undefined); } catch (e) { error = e.name; } return [f.get("file").name, error, f.has("text")]; })()',
 		function () {
 			$form = new \SpacePress\JsFormData();

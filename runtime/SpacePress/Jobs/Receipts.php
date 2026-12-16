@@ -225,6 +225,7 @@ final class Receipts {
 					\SpacePress\RegExp::class,
 					\SpacePress\JsObject::class,
 					\SpacePress\JsArray::class,
+					\SpacePress\JsBigInt::class,
 					\SpacePress\JsError::class,
 					\SpacePress\JsSet::class,
 					\SpacePress\JsMap::class,

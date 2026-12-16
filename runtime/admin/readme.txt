@@ -1,5 +1,5 @@
 === SpacePress Admin ===
-Requires at least: 7.1
+Requires at least: 7.2
 Requires PHP: 8.2
 License: GPL-2.0-or-later
 

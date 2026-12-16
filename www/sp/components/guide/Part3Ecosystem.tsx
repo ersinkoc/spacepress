@@ -1,6 +1,6 @@
 import { Link } from "spacepress/app";
-import { HeadingAnchor } from "../HeadingAnchor";
 import { Cmd, Code, Sandbox } from "../Code";
+import { HandbookChapter } from "./HandbookChapter";
 
 const WOO_GUIDE_SANDBOX = `import { defineConfig } from "spacepress";
 import { store, product, productCategory, productTag, order } from "spacepress/commerce";
@@ -122,9 +122,7 @@ Follow the line from the lower star through the upper one toward Polaris.`;
 export function Part3Ecosystem() {
   return (
     <>
-      <section id="woocommerce" className="sp-guide-section">
-        <span className="sp-guide-num">09</span>
-        <h2>WooCommerce stores<HeadingAnchor id="woocommerce" label="WooCommerce stores" /></h2>
+      <HandbookChapter id="woocommerce">
         <p>
           To sell print issues alongside the magazine, add a WooCommerce storefront to the project.
           The CLI writes the store settings and catalog declarations to <code>sp/shop.ts</code>.
@@ -144,11 +142,9 @@ export function Part3Ecosystem() {
           The <code>product()</code> declaration connects the catalog to Markdown files. WooCommerce handles
           orders. For a cart in an external React app, import <code>createCartHooks</code> from the generated <code>sp/_generated/client/cart-react.ts</code> and pass in React. The resulting <code>useCartCount()</code> hook gives you the count for a cart link. See the <Link href="/docs/integrations/woocommerce">WooCommerce guide</Link>.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="react-email" className="sp-guide-section">
-        <span className="sp-guide-num">10</span>
-        <h2>Email templates<HeadingAnchor id="react-email" label="Email templates" /></h2>
+      <HandbookChapter id="react-email">
         <p>
           For an invitation to a reading, put the message and button in a React Email component.
           The caller supplies the guest’s name and the event URL.
@@ -163,11 +159,9 @@ export function Part3Ecosystem() {
           The response means the message is queued. After the transaction commits, SpacePress hands the
           message to the site’s mail transport. Delivery can still fail. See <Link href="/docs/integrations/react-email">React Email templates</Link>.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="admin-plugins" className="sp-guide-section">
-        <span className="sp-guide-num">11</span>
-        <h2>Admin screens and plugins<HeadingAnchor id="admin-plugins" label="Admin screens and plugins" /></h2>
+      <HandbookChapter id="admin-plugins">
         <p>
           Open <code>/wp-admin/new/</code> to edit an article in SpacePress Admin. The WordPress block
           editor handles the body, and the fields panel shows the article’s other fields. Classic
@@ -189,11 +183,9 @@ export function Part3Ecosystem() {
           committing the lockfile. See <Link href="/docs/operations/admin">SpacePress Admin</Link> for editing
           features and <Link href="/docs/operations/cli-and-deploy">plugin packaging</Link> for installation rules.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="markdown-sync" className="sp-guide-section">
-        <span className="sp-guide-num">12</span>
-        <h2>Markdown sync<HeadingAnchor id="markdown-sync" label="Markdown sync" /></h2>
+      <HandbookChapter id="markdown-sync">
         <p>
           The magazine’s schema matches files under <code>content/articles/*.md</code>. Create a draft
           there. The front matter supplies the title, summary, and publication status. The Markdown
@@ -211,11 +203,9 @@ export function Part3Ecosystem() {
           Edit below the header lines, then run <code>npx spacepress sync resolve &lt;uid&gt;</code> with the
           file’s UID. See <Link href="/docs/integrations/markdown-sync">Markdown sync</Link> for conflict handling.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="mcp-agents" className="sp-guide-section">
-        <span className="sp-guide-num">13</span>
-        <h2>Agents and WordPress Abilities<HeadingAnchor id="mcp-agents" label="Agents and WordPress Abilities" /></h2>
+      <HandbookChapter id="mcp-agents">
         <p>
           Give a coding agent the <Link href="/#prompt">starter prompt</Link> or ask it to work on an
           existing project. Run <code>npx spacepress init</code> to set up project instructions, agent skills,
@@ -238,11 +228,9 @@ export function Part3Ecosystem() {
           the handler. See <Link href="/docs/operations/mcp-and-agents">MCP and agents</Link> for credentials
           and importing typed Abilities from other plugins.
         </p>
-      </section>
+      </HandbookChapter>
 
-      <section id="deploy-cli" className="sp-guide-section">
-        <span className="sp-guide-num">14</span>
-        <h2>Build and deployment<HeadingAnchor id="deploy-cli" label="Build and deployment" /></h2>
+      <HandbookChapter id="deploy-cli">
         <p>
           After cloning a project, run <code>npx spacepress generate</code> to recreate editor types and the typed client. The checker compiles the project in memory and reports type errors
           and lint warnings. Add <code>--json</code> for diagnostics a coding agent can read.
@@ -257,7 +245,7 @@ export function Part3Ecosystem() {
         <p>
           Inspect <code>sp/dist/wp-content/plugins/</code> and review changes to migrations and lockfiles.
           Run <code>npx spacepress doctor</code> to check the build. For a self-hosted site, check the <Link href="/docs/operations/deploy-self-hosted">hosting requirements</Link>, including WordPress
-          7.1 or later and PHP 8.2 or later.
+          7.2 or later and PHP 8.2 or later.
         </p>
         <p>
           For a site with synced content, review editor changes separately. Replace the example URL
@@ -284,7 +272,7 @@ export function Part3Ecosystem() {
           example="full-site"
           hint="Edit Field Notes, compile the project, and run it in WordPress Playground."
         />
-      </section>
+      </HandbookChapter>
     </>
   );
 }

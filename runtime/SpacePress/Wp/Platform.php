@@ -5,11 +5,7 @@ namespace SpacePress\Wp;
 /** Platform policy shared with the compiler and doctor; fixture-guarded. */
 final class Platform {
 
-	/**
-	 * Use core's entity registries and content abilities when available. Compare the full
-	 * version string so prereleases of the minimum supported WordPress do not pass.
-	 */
-	public const WORDPRESS = '7.1';
+	public const WORDPRESS = '7.2';
 	public const PHP       = '8.2';
 	public const MYSQL     = '8.0';
 	public const MARIADB   = '10.11';

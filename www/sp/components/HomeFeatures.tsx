@@ -139,7 +139,7 @@ const sections: FeatureSection[] = [
 ];
 
 const plainFeatureList = [
-  "SpacePress — Full-stack TypeScript & React framework that compiles to WordPress.",
+  "SpacePress — Full-stack TypeScript & React toolkit that compiles to WordPress.",
   "Runs everywhere PHP runs with no server-side JavaScript.",
   ...sections.map((section) =>
     [

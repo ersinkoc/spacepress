@@ -56,3 +56,81 @@ export function phpOnlyZlibOutputCap() {
   const compressed = zlib.gzipSync("a".repeat(16 * 1024 * 1024 + 1), { level: 9 });
   return errorOf(() => zlib.gunzipSync(compressed));
 }
+
+export function zlibNumericOptionValidation() {
+  return ["level", "memLevel", "windowBits", "strategy", "maxOutputLength"].map((name) => [
+    errorOf(() => zlib.deflateSync("a", { [name]: Infinity })),
+    errorOf(() => zlib.deflateSync("a", { [name]: -Infinity })),
+    errorOf(() => zlib.deflateSync("a", { [name]: null })),
+    zlib.deflateSync("a", { [name]: NaN }).toString("hex"),
+    zlib.deflateSync("a", { [name]: undefined }).toString("hex"),
+  ]);
+}
+
+class ZlibGetterOptions {
+  reads = 0;
+  get windowBits() { return ++this.reads === 3 ? 9 : 15; }
+  get level() { this.reads++; return 0; }
+}
+
+export function zlibInheritedOptionGetters() {
+  const options = new ZlibGetterOptions();
+  const text = "abc".repeat(20);
+  const compressed = zlib.deflateSync(text, options);
+  const raw = { windowBits: 8 };
+  zlib.deflateRawSync(text, raw);
+  return [compressed[0], compressed.length, zlib.inflateSync(compressed).toString(), options.reads, raw.windowBits];
+}
+
+export function zlibPresetDictionaries() {
+  const storage = Uint8Array.from(Buffer.from("!one two three four?"));
+  const dictionary = new DataView(storage.buffer, 1, 18);
+  const text = "one two three four one two three four";
+  const encoded = Buffer.from("78bb401706d1cbc71051c0140200040e0dc1", "hex");
+  const raw = Buffer.from("cbc71051c0140200", "hex");
+  return [
+    zlib.inflateSync(encoded, { dictionary }).toString(),
+    zlib.deflateSync(text, { dictionary }).toString("hex"),
+    zlib.inflateRawSync(raw, { dictionary }).toString(),
+    zlib.deflateRawSync(text, { dictionary }).toString("hex"),
+    errorOf(() => zlib.inflateSync(encoded)),
+    errorOf(() => zlib.inflateSync(encoded, { dictionary: Buffer.from("wrong") })),
+    errorOf(() => zlib.deflateSync(text, { dictionary: "wrong" })),
+  ];
+}
+
+export function zlibFinishFlushModes() {
+  const packed = zlib.gzipSync("hello world");
+  const truncated = packed.subarray(0, packed.length - 4);
+  const partial = { finishFlush: zlib.constants.Z_SYNC_FLUSH };
+  const compressed = zlib.gzipSync("hello", partial);
+  // Two stored blocks. The first ends exactly at the decoder's read boundary.
+  const blocks = Buffer.concat([Buffer.from("00fa0f05f0", "hex"), Buffer.alloc(4090), Buffer.from("010100feff30", "hex")]);
+  return [
+    errorOf(() => zlib.gunzipSync(truncated)),
+    zlib.gunzipSync(truncated, partial).toString(),
+    zlib.gunzipSync(compressed, partial).toString(),
+    compressed.toString("hex"),
+    zlib.gunzipSync(zlib.gzipSync("x".repeat(5000), { level: 0 }), { finishFlush: zlib.constants.Z_BLOCK }).length,
+    zlib.inflateRawSync(blocks, { finishFlush: zlib.constants.Z_BLOCK }).length,
+    zlib.inflateRawSync(blocks, { finishFlush: zlib.constants.Z_BLOCK, chunkSize: 4090 }).length,
+    zlib.gzipSync("", partial).toString("hex"),
+    zlib.deflateSync("", { finishFlush: zlib.constants.Z_PARTIAL_FLUSH }).toString("hex"),
+    zlib.deflateRawSync("", { finishFlush: zlib.constants.Z_BLOCK }).toString("hex"),
+    errorOf(() => zlib.deflateSync("", { ...partial, maxOutputLength: 2 })),
+    errorOf(() => zlib.gzipSync("hi", { flush: 6 })),
+    zlib.gunzipSync(packed, { windowBits: null }).toString(),
+    errorOf(() => zlib.gunzipSync(Buffer.from("xx"), partial)),
+    errorOf(() => zlib.gzipSync("hi", { finishFlush: 6 })),
+  ];
+}
+
+export function zlibChunkSizeValidation() {
+  return [
+    errorOf(() => zlib.deflateSync("a", { chunkSize: 63 })),
+    errorOf(() => zlib.gzip("a", { chunkSize: null }, () => {})),
+    errorOf(() => zlib.deflateSync("a", { chunkSize: "64" })),
+    zlib.deflateSync("a", { chunkSize: 64 }).toString("hex"),
+    zlib.deflateSync("a", { chunkSize: NaN }).toString("hex"),
+  ];
+}

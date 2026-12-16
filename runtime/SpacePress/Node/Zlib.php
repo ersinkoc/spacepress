@@ -82,7 +82,7 @@ final class Zlib {
 		'memLevel'        => array( 'memory', 1, 9 ),
 		'strategy'        => array( 'strategy', 0, 4 ),
 		'dictionary'      => null,
-		'chunkSize'       => array( null, 64, PHP_INT_MAX ),
+		'chunkSize'       => array( 'chunk', 64, Buffer::MAX_LENGTH ),
 		'flush'           => array( null, 0, 5 ),
 		'finishFlush'     => array( 'finish', 0, 5 ),
 		'maxOutputLength' => array( 'limit', 1, Buffer::MAX_LENGTH ),
@@ -160,10 +160,11 @@ final class Zlib {
 		};
 		$limit  = \min( self::MAX_OUTPUT, $options['limit'] ?? self::MAX_OUTPUT );
 		$finish = $options['finish'] ?? ZLIB_FINISH;
-		unset( $options['limit'], $options['finish'] );
+		$chunk  = $options['chunk'] ?? 16384;
+		unset( $options['limit'], $options['finish'], $options['chunk'] );
 		return \in_array( $mode, array( 'gzip', 'deflate', 'deflateRaw' ), true )
 			? self::deflate( $bytes, $format, $options, $limit, $finish )
-			: self::inflate( $bytes, $format, $options, $limit, $finish, $multiple_members );
+			: self::inflate( $bytes, $format, $options, $limit, $finish, $chunk, $multiple_members );
 	}
 
 	private static function deflate( string $bytes, int $format, array $options, int $limit, int $finish ): string {
@@ -200,7 +201,7 @@ final class Zlib {
 		return $result;
 	}
 
-	private static function inflate( string $bytes, int $format, array $options, int $limit, int $finish, bool $multiple_members ): string {
+	private static function inflate( string $bytes, int $format, array $options, int $limit, int $finish, int $chunk_size, bool $multiple_members ): string {
 		unset( $options['level'], $options['memory'], $options['strategy'] );
 		$result  = '';
 		$offset  = 0;
@@ -229,19 +230,26 @@ final class Zlib {
 					return $result;
 				}
 				$context = self::inflate_context( $format, $options );
-			} elseif ( ( $last && ZLIB_FINISH !== $finish ) || ( $block && $read < $size ) ) {
+			} elseif ( $block ) {
+				// Node requests more input when the block exactly fills its output buffer.
+				$full = '' !== $chunk && 0 === \strlen( $result ) % $chunk_size;
+				if ( 0 === $read || $offset >= $length || ( $read < $size && ! $full ) ) {
+					return $result;
+				}
+				// PHP exposes a block boundary only as a short read. A decoder
+				// one byte ahead detects boundaries exactly at the input limit.
+				if ( ! $last ) {
+					$probe ??= self::inflate_context( $format, $options );
+					$start   = \inflate_get_read_len( $probe );
+					$ok      = false !== @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
+					if ( ! $full && $ok && \inflate_get_read_len( $probe ) === $offset ) {
+						return $result;
+					}
+				}
+			} elseif ( $last && ZLIB_FINISH !== $finish ) {
 				return $result;
 			} elseif ( $last || 0 === $read ) {
 				throw self::unexpected_end();
-			} elseif ( $block ) {
-				// PHP exposes a block boundary only as a short read. After a full
-				// read, a second decoder one byte ahead detects an exact boundary.
-				$probe ??= self::inflate_context( $format, $options );
-				$start   = \inflate_get_read_len( $probe );
-				$ok      = false !== @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
-				if ( $ok && \inflate_get_read_len( $probe ) === $offset ) {
-					return $result;
-				}
 			}
 		}
 	}

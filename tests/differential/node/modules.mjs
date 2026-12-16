@@ -1,4 +1,4 @@
-import path, { posix, sep, delimiter } from "node:path";
+import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
@@ -58,7 +58,7 @@ export function nodePath() {
     path.format({ root: "/", dir: "/home/user/dir", base: "file.txt" }),
     path.format({ root: "/", name: "file", ext: "txt" }), path.format({ root: "/", name: "file", ext: ".txt" }),
     path.toNamespacedPath("/home/user"), path.toNamespacedPath(0),
-    path._makeLong === path.toNamespacedPath, path._makeLong("/legacy"), path._makeLong(0),
+    _makeLong === path.toNamespacedPath, path._makeLong("/legacy"), path._makeLong(0),
     path.format(new Date(0)), caught(() => path.format([])),
     caught(() => path.join("a", 1)), caught(() => path.basename("a", null)),
     caught(() => path.resolve(1, "/a")), caught(() => path.parse(null)),
@@ -126,6 +126,7 @@ export function nodeQueryStringSeparatorCoercion() {
   const assignmentTrace = [];
   let assignmentIndex = 0;
   const assignment = { toString() { assignmentTrace.push(`eq${assignmentIndex}`); return `=${++assignmentIndex}`; } };
+  const ordered = { calls: 0, valueOf() { this.calls++; return "="; } };
   const pairTrace = [];
   let pairIndex = 0;
   let pairAssignmentIndex = 0;
@@ -133,6 +134,7 @@ export function nodeQueryStringSeparatorCoercion() {
   const pairAssignment = { toString() { pairTrace.push(`eq${pairAssignmentIndex}`); return `=${++pairAssignmentIndex}`; } };
   return [
     stringify({}, separator, unusedAssignment), emptyTrace,
+    stringify({ a: "x", b: "y" }, "&", ordered, { encodeURIComponent: s => `${ordered.calls}:${s}` }),
     stringify({ a: 1, b: 2, c: 3 }, "&", assignment), assignmentTrace,
     stringify({ a: 1, b: 2, c: 3 }, pairSeparator, pairAssignment), pairTrace,
   ];
@@ -140,6 +142,8 @@ export function nodeQueryStringSeparatorCoercion() {
 
 export function nodeQueryStringUnescapeFallback() {
   return [
+    ["%A+%zz%2b+😀ĥ41", "hello+world", "%FF", "%4%41"].map(value => unescapeBuffer(value, true).toString("hex")),
+    caught(() => unescapeBuffer()), caught(() => unescapeBuffer(12)),
     [unescapeBuffer("a+%FF", true).toString("hex"), unescapeBuffer("a+%FF", false).toString("hex")],
     ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true)),
   ];

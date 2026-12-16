@@ -215,26 +215,19 @@ final class QueryString {
 		if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
 			return '';
 		}
-		$keys = Js::dynamicKeys( $value )->a;
-		if ( ! $keys ) {
-			return '';
-		}
+		$sep    = Js::truthy( $sep ) ? $sep : '&';
+		$eq     = Js::truthy( $eq ) ? $eq : '=';
 		$fields = '';
-		foreach ( $keys as $key ) {
-			$item       = Js::dynamicGet( $value, $key );
-			$assignment = self::delimiter( $eq, '=' );
-			$prefix     = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $assignment;
-			$array  = $item instanceof JsArray;
-			$length = $array ? count( $item->a ) : 1;
-			if ( 0 === $length ) {
-				continue;
-			}
-			if ( '' !== $fields ) {
-				$fields .= self::delimiter( $sep, '&' );
-			}
+		foreach ( Js::dynamicKeys( $value )->a as $key ) {
+			$item   = Js::dynamicGet( $value, $key );
+			$prefix = null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) );
+			// Node concatenates the delimiter after encoding each key, even for empty arrays.
+			$prefix .= is_string( $eq ) ? $eq : Js::str( Js::primitive( $eq ) );
+			$array   = $item instanceof JsArray;
+			$length  = $array ? count( $item->a ) : 1;
 			for ( $i = 0; $i < $length; ++$i ) {
-				if ( $i > 0 ) {
-					$fields .= self::delimiter( $sep, '&' );
+				if ( $i > 0 || '' !== $fields ) {
+					$fields .= is_string( $sep ) ? $sep : Js::str( Js::primitive( $sep ) );
 				}
 				$text    = self::primitive( $array ? ( $item->a[ $i ] ?? null ) : $item );
 				$fields .= $prefix . ( null === $encode ? self::escape( $text ) : Js::str( $encode( $text ) ) );
@@ -270,40 +263,35 @@ final class QueryString {
 		if ( mb_check_encoding( $bytes, 'UTF-8' ) && ! preg_match( '/%(?![0-9a-f]{2})/i', $text ) ) {
 			return $bytes;
 		}
+		return JsText::decode( self::unescape_bytes( $text, $decode_spaces ), false, true );
+	}
+
+	private static function unescape_buffer( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): JsTypedArray {
+		if ( ! is_string( $value ) ) {
+			if ( Js::isNullish( $value ) ) {
+				throw new JsError( 'Cannot read length of null or undefined', 'TypeError' );
+			}
+			$length = Js::dynamicGet( $value, 'length' );
+			if ( ! is_int( $length ) && ! is_float( $length ) ) {
+				throw JsError::node( 'The "size" argument must be of type number', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+			}
+			$value = Js::str( $value );
+		}
+		return Buffer::wrap( self::unescape_bytes( $value, $decode_spaces ) );
+	}
+
+	private static function unescape_bytes( string $text, mixed $decode_spaces ): string {
+		if ( ! preg_match( '/[\x80-\xFF]/', $text ) ) {
+			return Js::truthy( $decode_spaces ) ? urldecode( $text ) : rawurldecode( $text );
+		}
 		// Node's fallback copies the low byte of each unescaped UTF-16 code unit.
 		if ( Js::truthy( $decode_spaces ) ) {
 			$text = str_replace( '+', ' ', $text );
 		}
-		$bytes = preg_replace_callback(
+		return preg_replace_callback(
 			'/%[0-9a-f]{2}|[^\x00-\x7f]+/iu',
 			static fn ( array $part ): string => '%' === $part[0][0] ? rawurldecode( $part[0] ) : Buffer::decode( $part[0], 'latin1' ),
 			$text
 		);
-		return JsText::decode( $bytes, false, true );
-	}
-
-	private static function unescape_buffer( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): JsTypedArray {
-		$unpacked = unpack( 'v*', mb_convert_encoding( Js::str( $value ), 'UTF-16LE', 'UTF-8' ) );
-		$units    = array_values( false === $unpacked ? array() : $unpacked );
-		$out      = '';
-		$count    = count( $units );
-		for ( $index = 0; $index < $count; ++$index ) {
-			$unit = $units[ $index ];
-			if ( 0x2B === $unit && Js::truthy( $decode_spaces ) ) {
-				$out .= ' ';
-				continue;
-			}
-			if ( 0x25 === $unit && $index + 2 < $count ) {
-				$high_unit = $units[ $index + 1 ];
-				$low_unit  = $units[ $index + 2 ];
-				if ( $high_unit <= 0x7F && $low_unit <= 0x7F && ctype_xdigit( chr( $high_unit ) ) && ctype_xdigit( chr( $low_unit ) ) ) {
-					$out   .= chr( hexdec( chr( $high_unit ) ) * 16 + hexdec( chr( $low_unit ) ) );
-					$index += 2;
-					continue;
-				}
-			}
-			$out .= chr( $unit & 0xFF );
-		}
-		return Buffer::wrap( $out );
 	}
 }

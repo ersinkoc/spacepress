@@ -23,7 +23,7 @@ final class JsUrlSearchParams implements \Stringable {
 			return new self( new WhatwgParams( (string) $init->params ) ); }
 		$outer = $init instanceof JsObject && ( $init->symbols || $init->class ) ? JsIter::try_open_custom( $init ) : null;
 		if ( null !== $outer || $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
-			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof JsTypedArray ) {
+			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof FetchHeaders || $init instanceof JsTypedArray ) {
 			$outer ??= JsIter::open( $init );
 			$inner   = null;
 			$params  = new WhatwgParams();

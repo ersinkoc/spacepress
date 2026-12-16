@@ -542,3 +542,10 @@ export function typedArrayCallbacksHonorThisArg() {
     values.findLast(above, receiver), values.findLastIndex(above, receiver), visits,
   ];
 }
+
+export function typedArrayFromHonorsThisArg() {
+  const receiver = { scale: 3 };
+  return [...Uint8Array.from([2, 4], function (value, index) {
+    return value * this.scale + index;
+  }, receiver)];
+}

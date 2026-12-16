@@ -125,10 +125,9 @@ final class JsTypedArray {
 	}
 
 	public static function from( string $kind, array $a ): self {
-		$source = Js::requirePresent( $a[0] ?? JsUndefined::Value );
-		$mapper = $a[1] ?? JsUndefined::Value;
-		if ( ( $a[2] ?? JsUndefined::Value ) !== JsUndefined::Value ) {
-			throw new JsError( $kind . '.from thisArg is not supported', 'TypeError' ); }
+		$source   = Js::requirePresent( $a[0] ?? JsUndefined::Value );
+		$mapper   = $a[1] ?? JsUndefined::Value;
+		$this_arg = array_key_exists( 2, $a ) ? $a[2] : JsUndefined::Value;
 		if ( JsUndefined::Value !== $mapper && ! $mapper instanceof \Closure ) {
 			throw new JsError( 'Callback is not a function', 'TypeError' ); }
 		$values = $source instanceof self ? $source->values() : self::iterable_values( $source );
@@ -137,12 +136,14 @@ final class JsTypedArray {
 			$out    = self::allocate( $kind, $length );
 			for ( $i = 0; $i < $length; $i++ ) {
 				$value = Js::dynamicGet( $source, (string) $i );
-				$out->put( $i, Js::toNumber( JsUndefined::Value === $mapper ? $value : $mapper( $value, $i ) ) ); }
+				$mapped = JsUndefined::Value === $mapper ? $value : Js::invokeWithReceiver( $mapper, $this_arg, array( $value, $i ) );
+				$out->put( $i, Js::toNumber( $mapped ) ); }
 			return $out;
 		}
 		$out    = self::allocate( $kind, count( $values ) );
 		foreach ( $values as $i => $value ) {
-			$out->put( $i, Js::toNumber( JsUndefined::Value === $mapper ? $value : $mapper( $value, $i ) ) ); }
+			$mapped = JsUndefined::Value === $mapper ? $value : Js::invokeWithReceiver( $mapper, $this_arg, array( $value, $i ) );
+			$out->put( $i, Js::toNumber( $mapped ) ); }
 		return $out;
 	}
 

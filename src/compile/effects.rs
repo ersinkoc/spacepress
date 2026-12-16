@@ -510,13 +510,15 @@ fn member_constraint(ty: &Ty, constraint: &Ty, path: &[Step]) -> Option<Ty> {
 /// those whose literal fields (`type: "heading"`) can hold each narrowed member's literals. None
 /// unless that is a strict subset, or when a narrowed member has no literal field to select by.
 pub(super) fn narrowed_members(ty: &Ty, constraint: &Ty) -> Option<Ty> {
-    let constraint = constraint.unfold();
-    let Ty::Union(members) = &constraint else { return None };
+    let constraint = constraint.unfold_ref();
+    let Ty::Union(members) = constraint.as_ref() else {
+        return None;
+    };
     let parts: Vec<&Ty> = match ty {
         Ty::Union(items) => items.iter().collect(),
         ty => vec![ty],
     };
-    let mut matching: Vec<Ty> = Vec::new();
+    let mut matching: Vec<&Ty> = Vec::new();
     for part in parts {
         let (Ty::Obj(fields) | Ty::ObjLiteral(fields)) = part else {
             return None;
@@ -530,18 +532,21 @@ pub(super) fn narrowed_members(ty: &Ty, constraint: &Ty) -> Option<Ty> {
             return None;
         }
         for m in members {
-            if matches!(m, Ty::Obj(_) | Ty::ObjLiteral(_))
-                && !matching.contains(m)
-                && literals.iter().all(|(key, lit)| {
-                    m.field(key)
-                        .is_none_or(|(declared, _)| declared.unfold().can_be_str_literal(lit))
-                })
+            let (Ty::Obj(declared) | Ty::ObjLiteral(declared)) = m else {
+                continue;
+            };
+            // Test the discriminants before comparing entire object types for duplicates.
+            if literals.iter().all(|(key, lit)| {
+                declared
+                    .get(*key)
+                    .is_none_or(|(t, _)| t.unfold_ref().can_be_str_literal(lit))
+            }) && !matching.contains(&m)
             {
-                matching.push(m.clone());
+                matching.push(m);
             }
         }
     }
-    (!matching.is_empty() && matching.len() < members.len()).then(|| Ty::union(matching))
+    (!matching.is_empty() && matching.len() < members.len()).then(|| Ty::union(matching.into_iter().cloned()))
 }
 
 fn restore(ty: &Ty, constraint: &Ty, path: &[Step]) -> Ty {
@@ -3810,6 +3815,25 @@ mod tests {
         let untagged = Ty::Obj(IndexMap::from([("value".into(), (Ty::Num, false))]));
         let declared = Ty::union([a.clone(), untagged.clone(), member("b", false, Ty::Num)]);
         assert_eq!(narrowed_members(&a, &declared), Some(Ty::union([a, untagged])));
+    }
+
+    #[test]
+    fn narrowing_preserves_recursive_discriminants_and_member_order() {
+        let _build = types::BuildTypes::enter();
+        let member = |tag: Ty| Ty::Obj(IndexMap::from([("kind".into(), (tag, false))]));
+        let a = member(Ty::StrLit("a".into()));
+        let b = member(Ty::StrLit("b".into()));
+        let other = member(Ty::StrLit("other".into()));
+        let alias = member(Ty::Rec { id: 0, runtime: false });
+        types::REC_TYPES.with(|types| {
+            types.borrow_mut().extend([
+                ("Tag".into(), Ty::StrLit("a".into())),
+                ("Node".into(), Ty::union([alias.clone(), b.clone()])),
+            ]);
+        });
+        let declared = Ty::union([Ty::Rec { id: 1, runtime: false }, other]);
+        let narrowed = Ty::union([b.clone(), a]);
+        assert_eq!(narrowed_members(&narrowed, &declared), Some(Ty::union([b, alias])));
     }
 
     #[test]

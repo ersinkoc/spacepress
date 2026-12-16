@@ -164,7 +164,7 @@ final class Events {
 
 	private static function count( mixed $receiver, mixed $name = JsUndefined::Value, mixed $listener = JsUndefined::Value ): int {
 		$list = self::state( $receiver )->for_event( self::key( $name ) );
-		if ( JsUndefined::Value === $listener ) {
+		if ( Js::isNullish( $listener ) ) {
 			return count( $list );
 		}
 		return count( array_filter( $list, static fn ( array $entry ): bool => $entry['listener'] === $listener ) );

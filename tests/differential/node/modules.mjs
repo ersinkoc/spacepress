@@ -144,7 +144,7 @@ export function nodeEvents() {
   const first = (n) => result.push(`first:${n}`);
   const single = (n) => result.push(`once:${n}`);
   const chain = counter.setMaxListeners(4).on("count", listener).once("count", single).prependListener("count", first);
-  const before = [counter.listeners("count").length, counter.listeners("count")[2] === single, counter.listenerCount("count")];
+  const before = [counter.listeners("count").length, counter.listeners("count")[2] === single, counter.listenerCount("count"), counter.listenerCount("count", null)];
   counter.increment();
   counter.removeListener("count", first);
   counter.increment();

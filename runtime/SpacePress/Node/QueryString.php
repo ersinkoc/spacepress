@@ -35,16 +35,47 @@ final class QueryString {
 		if ( ! is_string( $query ) || '' === $query ) {
 			return $pairs;
 		}
-		$separator   = str_split( self::utf16( self::delimiter( $sep, '&' ) ), 2 );
-		$assignment  = str_split( self::utf16( self::delimiter( $eq, '=' ) ), 2 );
+		$sep       = self::delimiter( $sep, '&' );
+		$eq        = self::delimiter( $eq, '=' );
+		$remaining = 1000;
+		$decoder   = null;
+		if ( ! Js::isNullish( $options ) ) {
+			// Node reads options again after checking their types. Accessors can observe each read.
+			$max = Js::dynamicGet( $options, 'maxKeys' );
+			if ( is_int( $max ) || is_float( $max ) ) {
+				$remaining = Js::dynamicGet( $options, 'maxKeys' ) > 0 ? Js::dynamicGet( $options, 'maxKeys' ) : -1;
+			}
+			if ( Js::dynamicGet( $options, 'decodeURIComponent' ) instanceof \Closure ) {
+				$decoder = Js::dynamicGet( $options, 'decodeURIComponent' );
+				if ( Module::get( 'querystring' )->member( 'unescape' ) === $decoder ) {
+					$decoder = null;
+				}
+			}
+		}
+
+		// Native byte splits suffice for single ASCII delimiters without escapes.
+		if ( null === $decoder && 1 === strlen( $sep ) && 1 === strlen( $eq ) && strcspn( $query, '%+' ) === strlen( $query ) ) {
+			$start = 0;
+			do {
+				$end  = strpos( $query, $sep, $start );
+				$pair = false === $end ? substr( $query, $start ) : substr( $query, $start, $end - $start );
+				if ( '' !== $pair ) {
+					$fields = explode( $eq, $pair, 2 );
+					self::put_pair( $pairs, $fields[0], $fields[1] ?? '' );
+				}
+				if ( false === $end || 0.0 === (float) --$remaining ) {
+					return $pairs;
+				}
+				$start = $end + 1;
+			} while ( true );
+		}
+
+		$separator   = str_split( self::utf16( $sep ), 2 );
+		$assignment  = str_split( self::utf16( $eq ), 2 );
 		$sep_length  = count( $separator );
 		$eq_length   = count( $assignment );
-		$max         = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'maxKeys' );
-		$decoder_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'decodeURIComponent' );
-		$custom      = $decoder_arg instanceof \Closure && Module::get( 'querystring' )->member( 'unescape' ) !== $decoder_arg;
-		$decoder     = $custom ? $decoder_arg : null;
+		$custom      = null !== $decoder;
 		$space       = $custom ? self::utf16( '%20' ) : " \0";
-		$remaining   = is_int( $max ) || is_float( $max ) ? ( $max > 0 ? $max : -1 ) : 1000;
 		$query       = self::utf16( $query );
 		$length      = strlen( $query );
 		$start       = 0;
@@ -65,7 +96,7 @@ final class QueryString {
 						$fields[ $field ] .= substr( $query, $start, $end - $start );
 					}
 					if ( 1 === $field || '' !== $fields[0] ) {
-						self::put_pair( $pairs, $fields, $encoded, $decoder );
+						self::put_pair( $pairs, self::decode_field( $fields[0], $encoded[0], $decoder ), self::decode_field( $fields[1], $encoded[1], $decoder ) );
 					}
 					--$remaining;
 					if ( 0.0 === (float) $remaining ) {
@@ -120,7 +151,7 @@ final class QueryString {
 		} elseif ( 0 === $eq_match && '' === $fields[0] ) {
 			return $pairs;
 		}
-		self::put_pair( $pairs, $fields, $encoded, $decoder );
+		self::put_pair( $pairs, self::decode_field( $fields[0], $encoded[0], $decoder ), self::decode_field( $fields[1], $encoded[1], $decoder ) );
 		return $pairs;
 	}
 
@@ -128,7 +159,11 @@ final class QueryString {
 		return mb_convert_encoding( $value, 'UTF-16LE', 'UTF-8' );
 	}
 
-	private static function decode_field( string $text, ?\Closure $decoder ): mixed {
+	private static function decode_field( string $field, bool $encoded, ?\Closure $decoder ): mixed {
+		$text = mb_convert_encoding( $field, 'UTF-8', 'UTF-16LE' );
+		if ( ! $encoded || '' === $text ) {
+			return $text;
+		}
 		if ( null !== $decoder ) {
 			try {
 				return $decoder( $text );
@@ -136,18 +171,10 @@ final class QueryString {
 				// Node falls back to its built-in decoder for a failed custom conversion.
 			}
 		}
-		return self::unescape( $text );
+		return self::unescape( $text, true );
 	}
 
-	private static function put_pair( JsObject $pairs, array $fields, array $encoded, ?\Closure $decoder ): void {
-		$key   = mb_convert_encoding( $fields[0], 'UTF-8', 'UTF-16LE' );
-		$value = mb_convert_encoding( $fields[1], 'UTF-8', 'UTF-16LE' );
-		if ( $encoded[0] && '' !== $key ) {
-			$key = self::decode_field( $key, $decoder );
-		}
-		if ( $encoded[1] && '' !== $value ) {
-			$value = self::decode_field( $value, $decoder );
-		}
+	private static function put_pair( JsObject $pairs, mixed $key, mixed $value ): void {
 		// The result is a fresh null-prototype object. Only custom decoders can return non-string keys.
 		if ( is_string( $key ) && ! array_key_exists( $key, $pairs->p ) ) {
 			$pairs->p[ $key ] = $value;
@@ -166,19 +193,22 @@ final class QueryString {
 	}
 
 	private static function stringify( mixed $value = JsUndefined::Value, mixed $sep = JsUndefined::Value, mixed $eq = JsUndefined::Value, mixed $options = JsUndefined::Value ): string {
+		$encode = ! Js::isNullish( $options ) && Js::dynamicGet( $options, 'encodeURIComponent' ) instanceof \Closure
+			? Js::dynamicGet( $options, 'encodeURIComponent' ) : null;
 		if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
 			return '';
 		}
-		$sep         = self::delimiter( $sep, '&' );
-		$eq          = self::delimiter( $eq, '=' );
-		$encoder_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'encodeURIComponent' );
-		$encode      = $encoder_arg instanceof \Closure ? $encoder_arg : self::escape( ... );
-		$pairs       = array();
+		$sep   = self::delimiter( $sep, '&' );
+		$eq    = self::delimiter( $eq, '=' );
+		$pairs = array();
 		foreach ( Js::dynamicKeys( $value )->a as $key ) {
 			$item   = Js::dynamicGet( $value, $key );
-			$prefix = Js::str( $encode( $key ) ) . $eq;
-			foreach ( $item instanceof JsArray ? $item->a : array( $item ) as $element ) {
-				$pairs[] = $prefix . Js::str( $encode( self::primitive( $element ) ) );
+			$prefix = ( null === $encode ? self::escape( $key ) : Js::str( $encode( $key ) ) ) . $eq;
+			$array  = $item instanceof JsArray;
+			$length = $array ? count( $item->a ) : 1;
+			for ( $i = 0; $i < $length; ++$i ) {
+				$text    = self::primitive( $array ? ( $item->a[ $i ] ?? null ) : $item );
+				$pairs[] = $prefix . ( null === $encode ? self::escape( $text ) : Js::str( $encode( $text ) ) );
 			}
 		}
 		return implode( $sep, $pairs );
@@ -208,9 +238,18 @@ final class QueryString {
 	private static function unescape( mixed $value = JsUndefined::Value, mixed $decode_spaces = false ): string {
 		$text  = Js::str( $value );
 		$bytes = rawurldecode( $text );
-		if ( Js::truthy( $decode_spaces ) && str_contains( $text, '+' )
-			&& ( ! mb_check_encoding( $bytes, 'UTF-8' ) || preg_match( '/%(?![0-9a-f]{2})/i', $text ) ) ) {
-			$bytes = rawurldecode( str_replace( '+', ' ', $text ) ); }
+		if ( mb_check_encoding( $bytes, 'UTF-8' ) && ! preg_match( '/%(?![0-9a-f]{2})/i', $text ) ) {
+			return $bytes;
+		}
+		// Node's fallback copies the low byte of each unescaped UTF-16 code unit.
+		if ( Js::truthy( $decode_spaces ) ) {
+			$text = str_replace( '+', ' ', $text );
+		}
+		$bytes = preg_replace_callback(
+			'/%[0-9a-f]{2}|[^\x00-\x7f]+/iu',
+			static fn ( array $match ): string => '%' === $match[0][0] ? rawurldecode( $match[0] ) : Buffer::decode( $match[0], 'latin1' ),
+			$text
+		);
 		return JsText::decode( $bytes, false, true );
 	}
 }

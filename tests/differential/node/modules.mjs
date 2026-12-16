@@ -56,6 +56,18 @@ export function nodePath() {
   ];
 }
 
+class QueryOptions {
+  constructor() { this.calls = []; }
+  get maxKeys() { this.calls.push("max"); return 1; }
+  get decodeURIComponent() { this.calls.push("decode"); return value => value; }
+  get encodeURIComponent() { this.calls.push("encode"); return value => value; }
+}
+
+export function nodeQueryStringOptions() {
+  const options = new QueryOptions();
+  return [parse("a=b&c=d", "&", "=", options), stringify({ a: 1 }, "&", "=", options), options.calls];
+}
+
 export function nodeQueryStringCustomDecode() {
   const calls = [];
   const result = parse("a=+&b&c=%GG&&=d&d=", "&", "=", {
@@ -73,11 +85,18 @@ export function nodeQueryStringCustomEncode() {
   const result = stringify({ a: [], key: [1, {}, null, true], c: "x" }, "&", "=", {
     encodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
   });
-  return [result, calls];
+  const values = ["one", "two"];
+  const live = stringify({ key: values }, "&", "=", {
+    encodeURIComponent(value) {
+      if (value === "one") { values[1] = "changed"; values.push("extra"); }
+      return value;
+    },
+  });
+  return [result, calls, live];
 }
 
 export function nodeQueryStringUnescapeFallback() {
-  return ["+%zz", "a+%FF", "%2B+%zz", "+%20"].map(value => unescape(value, true));
+  return ["+%zz", "a+%FF", "%2B+%zz", "+%20", "é+%zz", "ĥ41+%zz"].map(value => unescape(value, true));
 }
 
 export function nodeQueryString() {

@@ -11587,13 +11587,13 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     .iterable_element(&signals.ty)
                     .is_some_and(|el| el.all(|t| *t == Ty::AbortSignal));
                 need(ok, *at, "an array of AbortSignals")?;
-                Out::atom(
-                    format!(
-                        "\\SpacePress\\JsAbortSignal::any(\\SpacePress\\Js::iter({}))",
-                        signals.php
-                    ),
-                    Ty::AbortSignal,
-                )
+                let values = match signals.ty {
+                    Ty::Array(_) | Ty::NonEmptyArray(_) | Ty::Tuple(_) | Ty::ArrayLiteral(_) => {
+                        format!("({})->a", signals.php)
+                    }
+                    _ => format!("\\SpacePress\\Js::iter({})", signals.php),
+                };
+                Out::atom(format!("\\SpacePress\\JsAbortSignal::any({values})"), Ty::AbortSignal)
             }
             _ => return err(span, format!("`{g}.{m}` isn't supported")),
         })

@@ -1303,7 +1303,7 @@ trait JsDynamic {
 		if ( 'AbortSignal' === $owner ) {
 			return match ( $method ) {
 				'abort' => JsAbortSignal::aborted( $get( 0 ) ), 'timeout' => JsAbortSignal::timeout( $get( 0 ) ),
-				'any' => JsAbortSignal::any( iterator_to_array( self::dynamicIterator( $get( 0 ) ), false ) ),
+				'any' => JsAbortSignal::any( ( $a[0] ?? null ) instanceof JsArray ? $a[0]->a : self::dynamicIterator( $get( 0 ) ) ),
 				default => throw new JsError( 'AbortSignal.' . $method . ' is not a function', 'TypeError' ),
 			};
 		}

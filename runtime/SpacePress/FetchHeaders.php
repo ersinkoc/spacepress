@@ -13,6 +13,9 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 	/** @var array<string, string> lowercase name => combined value */
 	private array $values = array();
 
+	/** @var ?list<int|string> Sorted names, invalidated when names are added or removed. */
+	private ?array $ordered_names = null;
+
 	public function __construct( mixed $init = null, private readonly bool $immutable = false ) {
 		if ( null === $init || JsUndefined::Value === $init ) {
 			return;
@@ -58,25 +61,41 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 
 	public function set( mixed $name, mixed $value ): void {
 		$this->guard();
-		$this->values[ self::name( $name ) ] = self::value( $value );
+		$name = self::name( $name );
+		if ( ! isset( $this->values[ $name ] ) ) {
+			$this->ordered_names = null;
+		}
+		$this->values[ $name ] = self::value( $value );
 	}
 
 	public function append( mixed $name, mixed $value ): void {
 		$this->guard();
-		$name                  = self::name( $name );
-		$value                 = self::value( $value );
+		$name  = self::name( $name );
+		$value = self::value( $value );
+		if ( ! isset( $this->values[ $name ] ) ) {
+			$this->ordered_names = null;
+		}
 		$this->values[ $name ] = isset( $this->values[ $name ] ) ? $this->values[ $name ] . ', ' . $value : $value;
 	}
 
 	public function delete( mixed $name ): void {
 		$this->guard();
-		unset( $this->values[ self::name( $name ) ] );
+		$name = self::name( $name );
+		if ( isset( $this->values[ $name ] ) ) {
+			unset( $this->values[ $name ] );
+			$this->ordered_names = null;
+		}
 	}
 
 	/** `forEach((value, name, headers) => ...)`, sorted by name. */
 	public function forEach( \Closure $f ): void {
-		foreach ( $this->sorted() as $name => $value ) {
-			$f( $value, $name, $this );
+		for ( $i = 0; ; ++$i ) {
+			$this->ordered_names ??= array_keys( $this->sorted() );
+			if ( ! isset( $this->ordered_names[ $i ] ) ) {
+				return;
+			}
+			$name = $this->ordered_names[ $i ];
+			$f( $this->values[ $name ], (string) $name, $this );
 		}
 	}
 

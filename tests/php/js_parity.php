@@ -29,6 +29,23 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const headers = new Headers([["b", "2"], ["a", "1"]]); const seen = []; headers.forEach((value, name) => { if (name === "a") { headers.delete("b"); headers.set("c", "3"); } seen.push([name, value]); }); return seen; })()',
+		function () {
+			$headers = new \SpacePress\FetchHeaders( array( 'b' => '2', 'a' => '1' ) );
+			$seen    = array();
+			$headers->forEach(
+				static function ( $value, $name, $owner ) use ( &$seen ): void {
+					if ( 'a' === $name ) {
+						$owner->delete( 'b' );
+						$owner->set( 'c', '3' );
+					}
+					$seen[] = array( $name, $value );
+				}
+			);
+			return $seen;
+		},
+	),
+	array(
 		'(() => { const fromMap = new Headers(new Map([["A", "  x  "], ["b", "2"]])); const fromSet = new Headers(new Set([["C", "3"]])); return [fromMap.get("a"), fromMap.get("b"), fromSet.get("c")]; })()',
 		static function () {
 			$map = ( new \SpacePress\JsMap() )->set( 'A', '  x  ' )->set( 'b', '2' );

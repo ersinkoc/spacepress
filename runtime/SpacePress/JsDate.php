@@ -166,6 +166,15 @@ final class JsDate {
 		}
 		// PHP moves the date forward to a mismatched weekday and pivots years at 70 instead of 50.
 		$candidate = preg_replace( '/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\s+/i', '', $trimmed ) ?? $trimmed;
+		$month_token = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*';
+		$candidate   = preg_replace(
+			array(
+				'/^(' . $month_token . ')\s+(3[2-9]|[4-9]\d)\s+([1-9]|[12]\d|3[01])(?=\s|$)(.*)$/i',
+				'/^(3[2-9]|[4-9]\d)\s+(' . $month_token . ')\s+([1-9]|[12]\d|3[01])(?=\s|$)(.*)$/i',
+			),
+			array( '$1 $3 $2$4', '$3 $2 $1$4' ),
+			$candidate
+		) ?? $candidate;
 		$candidate = preg_replace( '/^((?:\d{1,2}\s+[a-z]{3,}|[a-z]{3,}\s+\d{1,2},?)\s+)([56]\d)(?=\s|$)/i', '${1}19$2', $candidate ) ?? $candidate;
 		$months    = '/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i';
 		if ( ! str_contains( $candidate, ':' ) && preg_match( $months, $candidate )

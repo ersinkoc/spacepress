@@ -11,7 +11,7 @@ final class JsWeakMap {
 		$this->entries = new \WeakMap(); }
 
 	public static function canBeHeldWeakly( mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		return is_object( $value ) && ! $value instanceof JsUndefined && ! ( $value instanceof JsSymbol && $value->registered() );
+		return is_object( $value ) && ! $value instanceof JsUndefined && ! $value instanceof JsBigInt && ! ( $value instanceof JsSymbol && $value->registered() );
 	}
 
 	public function set( mixed $key, mixed $value ): self {

@@ -236,6 +236,23 @@ $cases = array(
 			return array( $map->get( $key ), $map->has( $key ), $map->delete( $key ), $map->has( $key ) );
 		},
 	),
+	array(
+		'[() => new WeakMap([[1n, 1]]), () => new WeakSet([1n])].map(make => { try { make(); return "accepted"; } catch (error) { return error.name; } })',
+		static function () {
+			$key = \SpacePress\JsBigInt::of( '1' );
+			$make = array(
+				static fn () => Js::dynamicConstruct( 'WeakMap', new JsArray( array( new JsArray( array( new JsArray( array( $key, 1 ) ) ) ) ) ) ),
+				static fn () => Js::dynamicConstruct( 'WeakSet', new JsArray( array( new JsArray( array( $key ) ) ) ) ),
+			);
+			return array_map( static function ( $operation ) {
+				try {
+					$operation();
+					return 'accepted';
+				} catch ( JsError $error ) {
+					return $error->jsName; }
+			}, $make );
+		},
+	),
 	// Live Map/Set iteration, delete/clear/forEach and iterator objects (docs/decisions/2026-11-07-stdlib-objects.md).
 	array(
 		'(() => { const m = new Map([["b", 1], ["a", 2]]); const seen = []; for (const [k, v] of m) { seen.push(k + v); if (k === "b") { m.set("c", 3); m.delete("a"); } } const it = m.keys(); const first = it.next(); const s = new Set([1, 2, 3]); const fe = []; s.forEach((v, k) => fe.push(v + k)); s.delete(2); const wasCleared = [s.size]; s.clear(); return [seen, first.value, first.done, [...it], m.size, fe, wasCleared, s.size, [...s.entries()], Object.prototype.toString.call(m.entries()), [...["x", "y"].entries()], [...["x"].keys()], Array.from(new Map([[1, 2]]).values())]; })()',

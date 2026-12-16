@@ -2304,7 +2304,7 @@ fn host_globals_match_node_through_generated_php() {
     project_from(
         tmp.path(),
         &dir.join("host-globals.ts"),
-        &[&dir.join("host-crypto.cjs")],
+        &[&dir.join("host-crypto.cjs"), &dir.join("host-response.cjs")],
     );
     let js = tmp.path().join("node");
     let transpiled = Command::new(std::env::var_os("TSC").unwrap_or_else(|| "tsc".into()))
@@ -2318,10 +2318,12 @@ fn host_globals_match_node_through_generated_php() {
         "{}",
         String::from_utf8_lossy(&transpiled.stdout)
     );
-    // The config imports its CommonJS helper, which Node loads with its own require.
+    // The config imports CommonJS helpers, which Node loads with its own require.
     let module = std::fs::read_to_string(js.join("host-globals.js")).unwrap();
     std::fs::write(js.join("spacepress.config.mjs"), module).unwrap();
-    std::fs::copy(dir.join("host-crypto.cjs"), js.join("host-crypto.cjs")).unwrap();
+    for helper in ["host-crypto.cjs", "host-response.cjs"] {
+        std::fs::copy(dir.join(helper), js.join(helper)).unwrap();
+    }
     // Node reads the origin directly; the PHP side sees the same answers through the stub.
     let node = Command::new("node")
         .arg(dir.join("run-node.mjs"))
@@ -2335,7 +2337,7 @@ fn host_globals_match_node_through_generated_php() {
     let expected: Value = serde_json::from_slice(&node.stdout).unwrap();
     assert_eq!(expected["complete"], true);
     let mut expected = expected["cases"].clone();
-    assert_eq!(expected.as_object().unwrap().len(), 11, "{expected}");
+    assert_eq!(expected.as_object().unwrap().len(), 12, "{expected}");
     assert!(
         expected.as_object().unwrap().values().all(|c| c.get("data").is_some()),
         "{expected}"

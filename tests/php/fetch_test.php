@@ -240,6 +240,10 @@ eq(
 	)
 );
 
+// Older builds emitted an empty string for new Response(null, { status: 204 }).
+$legacy = FetchResponse::from( '', new JsObject( array( 'status' => 204 ) ) );
+eq( 'an older compiled bodyless response still routes', $legacy->to_route_array(), array( 'status' => 204, 'headers' => array(), 'body' => '' ) );
+
 // Headers, URLSearchParams and Response, as the WHATWG classes behave (Node prints the same).
 $h = new FetchHeaders( new JsArray( array( new JsArray( array( 'X-A', ' 1 ' ) ), new JsArray( array( 'x-a', '2' ) ) ) ) );
 $p = JsUrlSearchParams::construct( 'a=1&b=two+words&a=%C3%A9&c&%zz=%' );

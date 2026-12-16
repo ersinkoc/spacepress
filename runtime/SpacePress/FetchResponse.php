@@ -150,58 +150,76 @@ final class FetchResponse implements \JsonSerializable, \Stringable {
 		return '[object Response]';
 	}
 
-	/** Build a JSON response from a route handler. */
+	/** Entry point for JSON route handlers compiled before the shared body conversion. */
 	public static function from_json( mixed $data, mixed $init = null ): self {
-		$body = Js::jsonStringify( JsBinary::refuseWire( $data, 'Response.json' ) );
-		if ( null === $body ) {
-			throw new JsError( 'Response.json value is not JSON serializable', 'TypeError' );
-		}
-		$response = self::from( $body, $init );
-		if ( ! $response->headers->has( 'content-type' ) ) {
-			$response->headers->set( 'content-type', 'application/json' );
-		}
-		return $response;
+		return self::from( $data, $init, 'application/json' );
 	}
 
-	/** Construct a Response from authored route code. */
-	public static function from( string $body = '', mixed $init = null ): self {
-		$options     = is_array( $init ) ? $init : ( $init instanceof JsObject ? $init->p : array() );
-		$status      = $init instanceof JsObject
-			? Js::dynamicGet( $init, 'status' )
-			: ( array_key_exists( 'status', $options ) ? $options['status'] : JsUndefined::Value );
-		$status_text = $init instanceof JsObject
-			? Js::dynamicGet( $init, 'statusText' )
-			: ( array_key_exists( 'statusText', $options ) ? $options['statusText'] : JsUndefined::Value );
-		$raw_headers = $options['headers'] ?? null;
-		$headers     = $raw_headers instanceof FetchHeaders
-			? new FetchHeaders( $raw_headers->sorted() )
-			: new FetchHeaders( JsUndefined::Value === $raw_headers ? null : $raw_headers );
+	/** Older compilers passed an empty string for both null and empty bodies and no media type. */
+	public static function from( mixed $body = null, mixed $init = null, ?string $type = null ): self {
+		$status      = 200;
+		$status_text = '';
+		$raw_headers = JsUndefined::Value;
+		if ( null !== $init && JsUndefined::Value !== $init ) {
+			// Plain records can be read directly unless coercion could change a later option.
+			if ( $init instanceof JsObject && null === $init->class && ! $init->hidden
+				&& ! is_object( $init->p['status'] ?? null ) && ! is_object( $init->p['statusText'] ?? null ) ) {
+				$init = $init->p;
+			}
+			$plain = is_array( $init );
+			if ( ! $plain && ! Js::is_object_value( $init ) ) {
+				throw new JsError( 'Response init must be an object', 'TypeError' );
+			}
+			$status = $plain ? ( array_key_exists( 'status', $init ) ? $init['status'] : 200 ) : Js::dynamicGet( $init, 'status' );
+			if ( JsUndefined::Value === $status ) {
+				$status = 200;
+			} elseif ( ! is_int( $status ) || $status >= 65536 ) {
+				$status = Js::toNumber( $status );
+				$status = is_finite( $status ) ? (int) fmod( $status, 65536 ) : 0;
+			}
+			$status_text = $plain ? ( array_key_exists( 'statusText', $init ) ? $init['statusText'] : '' ) : Js::dynamicGet( $init, 'statusText' );
+			if ( ! is_string( $status_text ) ) {
+				$status_text = JsUndefined::Value === $status_text ? '' : Js::str( $status_text );
+			}
+			// ByteString conversion precedes the headers getter. HTTP validation follows status validation.
+			if ( '' !== $status_text && 0 !== preg_match( '/[^\x00-\x{FF}]/u', $status_text ) ) {
+				throw new JsError( 'Response statusText must be a ByteString', 'TypeError' );
+			}
+			$raw_headers = $plain ? ( array_key_exists( 'headers', $init ) ? $init['headers'] : JsUndefined::Value ) : Js::dynamicGet( $init, 'headers' );
+			if ( JsUndefined::Value !== $raw_headers && ! is_array( $raw_headers ) && ! Js::is_object_value( $raw_headers ) ) {
+				throw new JsError( 'Response headers must be an object or pairs', 'TypeError' );
+			}
+		}
 
-		$status = JsUndefined::Value === $status ? 200 : Js::toInteger( Js::toNumber( $status ) );
-		$status = is_finite( $status ) ? (int) fmod( $status, 65536 ) : 0;
+		if ( 'application/json' === $type ) {
+			$body = Js::jsonStringify( JsBinary::refuseWire( $body, 'Response.json' ) ) ?? throw new JsError( 'Response.json value is not JSON serializable', 'TypeError' );
+		} elseif ( JsUndefined::Value === $body ) {
+			$body = null;
+		}
 		if ( $status < 200 || $status > 599 ) {
 			throw new JsError( 'Response status must be between 200 and 599', 'RangeError' );
 		}
-
-		$status_text = JsUndefined::Value === $status_text ? '' : Js::str( $status_text );
-		if ( 0 !== preg_match( '/[\x00-\x08\x0A-\x1F\x7F]|[^\x00-\x{00FF}]/u', $status_text ) ) {
+		if ( '' !== $status_text && 0 !== preg_match( '/[\x00-\x08\x0A-\x1F\x7F]/', $status_text ) ) {
 			throw new JsError( 'Response statusText contains an invalid reason-phrase character', 'TypeError' );
 		}
+		$headers = new FetchHeaders( $raw_headers );
+		if ( null !== $body && in_array( $status, array( 204, 205, 304 ), true ) ) {
+			if ( null !== $type || '' !== $body ) {
+				throw new JsError( "Response status $status cannot have a body", 'TypeError' );
+			}
+			$body = null;
+		}
+		if ( null !== $body && null !== $type && ( JsUndefined::Value === $raw_headers || ! $headers->has( 'content-type' ) ) ) {
+			$headers->set( 'content-type', $type );
+		}
 
-		return new self(
-			$status,
-			$status_text,
-			'',
-			false,
-			$headers,
-			$body
-		);
+		return new self( $status, $status_text, '', false, $headers, $body );
 	}
 
 	/** Route transport representation. */
 	public function to_route_array(): array {
-		$body = null !== $this->raw_body && null === $this->stream
-			? $this->raw_body
+		$body = null === $this->stream
+			? $this->raw_body ?? ''
 			: (string) JsJobs::await( $this->read_bytes() );
 
 		$headers = $this->headers->sorted();

@@ -5,6 +5,7 @@ import { defineConfig, mutation } from "spacepress";
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import * as nodeCrypto from "node:crypto";
 import { digest, mac } from "./host-crypto.cjs";
+import { responseOptions } from "./host-response.cjs";
 
 const text = "first → php ✓ 😀";
 
@@ -53,6 +54,35 @@ export const random = mutation({}, () => {
     a !== randomBytes(16).toString("hex"),
     randomBytes(0).toString("hex"),
     randomBytes(9).toString("base64").length,
+  ];
+});
+
+export const responses = mutation({}, async () => {
+  const absent = new Response();
+  const defaults = new Response(undefined, { status: undefined, statusText: undefined, headers: undefined });
+  const empty = new Response("");
+  const record = Response.json({ accepted: true }, { status: 201.9, statusText: "Created" });
+  const errors: string[] = [];
+  try {
+    new Response("", { status: 204 });
+  } catch (e) {
+    errors.push((e as Error).name);
+  }
+  try {
+    Response.json(null, { status: 205 });
+  } catch (e) {
+    errors.push((e as Error).name);
+  }
+  try {
+    Response.json(undefined);
+  } catch (e) {
+    errors.push((e as Error).name);
+  }
+  return [
+    absent.body === null, defaults.status, defaults.statusText, defaults.body === null,
+    new Response(null, { status: 304 }).body === null, empty.body === null,
+    empty.headers.get("content-type"), record.status, record.statusText,
+    record.headers.get("content-type"), await record.text(), errors, responseOptions(),
   ];
 });
 

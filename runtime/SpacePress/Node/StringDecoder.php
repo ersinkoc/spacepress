@@ -11,8 +11,7 @@ final class StringDecoder implements Dispatch {
 	private readonly string $encoding;
 
 	public function __construct( mixed $encoding = JsUndefined::Value ) {
-		$default        = JsUndefined::Value === $encoding || null === $encoding || '' === $encoding;
-		$this->encoding = Buffer::knownEncoding( $default ? JsUndefined::Value : $encoding );
+		$this->encoding = null === $encoding || '' === $encoding ? 'utf8' : Buffer::knownEncoding( $encoding );
 	}
 
 	public static function exports(): array {

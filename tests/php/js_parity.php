@@ -544,16 +544,36 @@ $cases = array(
 			return array( $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $g->lastIndex, $g->test( 'a' ), $y->test( 'ba' ), $y->lastIndex, $y->test( 'a' ), $y->lastIndex, Js::dynamicRegExpExec( $y, 'a' ), $y->lastIndex, $e->test( 'b' ), $e->lastIndex, Js::dynamicGet( Js::dynamicRegExpExec( $e, 'b' ), 'index' ), $e->lastIndex ); },
 	),
 	array(
-		'[/./uy, /a/gu].map(r => { r.lastIndex = 1; const match = r.exec("🙂a"); return [match[0], match.index, r.lastIndex]; })',
+		'[/./uy, /a/gu, /a/y, /a/g, /\B/y].map(r => { r.lastIndex = 1; const match = r.exec("🙂a"); return [match && match[0], match && match.index, r.lastIndex]; })',
 		static function () use ( $re ) {
 			return array_map(
 				static function ( $regex ) {
 					$regex->lastIndex = 1;
 					$match            = Js::dynamicRegExpExec( $regex, '🙂a' );
-					return array( $match->a[0], $match->p['index'], $regex->lastIndex );
+					return array( $match->a[0] ?? null, $match->p['index'] ?? null, $regex->lastIndex );
 				},
-				array( $re( '.', 'uy' ), $re( 'a', 'gu' ) )
+				array( $re( '.', 'uy' ), $re( 'a', 'gu' ), $re( 'a', 'y' ), $re( 'a', 'g' ), $re( '\B', 'y' ) )
 			);
+		},
+	),
+	array(
+		'(() => { const r = /\B/g; const m = r.exec("a🙂b"); return [m.index, r.lastIndex, "🙂\uFDD0".match(/\uFDD0/g)]; })()',
+		static function () use ( $re ) {
+			$r = $re( '\B', 'g' );
+			$m = Js::dynamicRegExpExec( $r, 'a🙂b' );
+			return array( $m->p['index'], $r->lastIndex, Js::strMatch( "🙂\u{FDD0}", $re( '\uFDD0', 'g' ) ) );
+		},
+	),
+	array(
+		'(() => { const r = /a*/y; r.lastIndex = 1; let offset; const out = "🙂a".replace(r, (_, i) => { offset = i; return ""; }); return [out, offset, r.lastIndex]; })()',
+		static function () use ( $re ) {
+			$r = $re( 'a*', 'y' );
+			$r->lastIndex = 1;
+			$out = Js::replace( '🙂a', $r, static function ( $match, $i ) use ( &$offset ) {
+				$offset = $i;
+				return '';
+			} );
+			return array( $out, $offset, $r->lastIndex );
 		},
 	),
 	array(

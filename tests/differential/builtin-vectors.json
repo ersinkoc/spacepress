@@ -76,7 +76,7 @@
   },
   {
     "name": "replacementNames",
-    "expression": "'ab'.replace(/(?<first>a)(b)/, '$<first>|$<missing>|$1|$2')",
+    "expression": "['ab'.replace(/(?<first>a)(b)/, '$<first>|$<missing>|$1|$2'), 'a'.replace(/(a)/, '$<x$1>'), 'a'.replaceAll('a', '$<$$>')]",
     "fold": true
   },
   {

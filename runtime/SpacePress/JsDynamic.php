@@ -1072,7 +1072,7 @@ trait JsDynamic {
 		}
 		if ( $receiver instanceof RegExp ) {
 			return match ( $name ) {
-				'exec' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ), 'test' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ) !== null, default => throw new JsError( $name . ' is not a function', 'TypeError' ) };
+				'exec' => self::dynamicRegExpExec( $receiver, self::str( $get( 0 ) ) ), 'test' => $receiver->test( self::str( $get( 0 ) ) ), default => throw new JsError( $name . ' is not a function', 'TypeError' ) };
 		}
 		if ( is_string( $receiver ) ) {
 			if ( 'replaceAll' === $name && $get( 0 ) instanceof RegExp && ! $get( 0 )->global ) {
@@ -1497,7 +1497,7 @@ trait JsDynamic {
 		[$start, $end, $captures, $groups] = $match;
 		$result                            = new JsArray( array( substr( $value, $start, $end - $start ), ...array_map( static fn ( $v ) => $v ?? JsUndefined::Value, $captures ) ) );
 		$result->p                         = array(
-			'index'  => self::length( substr( $value, 0, $start ) ),
+			'index'  => self::length( substr( $value, 0, $start ) ) + (int) ( $match[4] ?? false ),
 			'input'  => $value,
 			'groups' => $regexp->hasNamedGroups() ? new JsObject( array_map( static fn ( $v ) => $v ?? JsUndefined::Value, $groups ), null, true ) : JsUndefined::Value,
 		);

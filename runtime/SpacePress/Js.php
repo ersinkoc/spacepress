@@ -1027,8 +1027,8 @@ final class Js {
 		return intdiv( strlen( self::units( $s ) ), 2 );
 	}
 
-	/** Map a positive UTF-16 position to bytes, rounding inside a pair only in Unicode mode. */
-	public static function byte_offset( string $s, int|float $index, bool $unicode ): ?int {
+	/** Map a positive UTF-16 position to bytes, reporting positions inside a surrogate pair. */
+	public static function byte_offset( string $s, int|float $index, bool &$between ): ?int {
 		if ( $index > strlen( $s ) ) {
 			return null;
 		}
@@ -1040,8 +1040,9 @@ final class Js {
 		if ( $end > strlen( $units ) ) {
 			return null;
 		}
-		if ( $unicode && isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
-			$end -= 2;
+		if ( isset( $units[ $end + 1 ] ) && 0xDC === ( ord( $units[ $end + 1 ] ) & 0xFC ) ) {
+			$between = true;
+			$end    -= 2;
 		}
 		return strlen( self::fromUnits( substr( $units, 0, $end ) ) );
 	}
@@ -1299,7 +1300,7 @@ final class Js {
 		$last = 0;
 		foreach ( $matches as $match ) {
 			[$start, $end, $groups, $names] = $match;
-			// An empty match between the two halves of a surrogate pair (see RegExp::insidePair),
+			// An empty match between the two halves of a surrogate pair (see RegExp::inside_pair),
 			// one unit past the character's start: anything inserted there splits the pair. A
 			// template's `` $` `` and `$'` would carry a half too.
 			$between = $match[4] ?? false;

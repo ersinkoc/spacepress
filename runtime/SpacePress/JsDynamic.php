@@ -648,8 +648,7 @@ trait JsDynamic {
 		} elseif ( $value instanceof JsUrlSearchParams || $value instanceof JsFormData ) {
 			yield from $value->entriesIterator();
 		} elseif ( $value instanceof FetchHeaders ) {
-			foreach ( $value->sorted() as $name => $item ) {
-				yield new JsArray( array( $name, $item ) ); }
+			yield from $value->entries_iterator();
 		} elseif ( $value instanceof JsTypedArray ) {
 			for ( $i = 0; $i < $value->length; $i++ ) {
 				yield $value->at( $i ); }
@@ -896,7 +895,7 @@ trait JsDynamic {
 				'get' => $receiver->get( $get( 0 ) ),
 				'getAll' => $receiver->getAll( $get( 0 ) ),
 				'has' => $receiver->has( $get( 0 ) ),
-				'forEach' => $receiver->forEach( self::callback( $get( 0 ) ), $get( 1 ) ),
+				'forEach' => $get( 1 ) !== JsUndefined::Value ? throw new JsError( 'forEach thisArg is not supported', 'TypeError' ) : $receiver->forEach( self::callback( $get( 0 ) ) ),
 				'keys' => new JsIterator( $receiver->keysIterator(), 'FormData Iterator' ),
 				'values' => new JsIterator( $receiver->valuesIterator(), 'FormData Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'FormData Iterator' ),
@@ -1060,7 +1059,7 @@ trait JsDynamic {
 				'delete' => $receiver->delete( $get( 0 ), $get( 1 ) ), 'has' => $receiver->has( $get( 0 ), $get( 1 ) ),
 				'get' => $receiver->get( $get( 0 ) ), 'getAll' => $receiver->getAll( $get( 0 ) ), 'sort' => $receiver->sort(),
 				'toString' => $receiver->toString(),
-				'forEach' => $receiver->forEach( self::callback( $get( 0 ) ), $get( 1 ) ),
+				'forEach' => $receiver->forEach( self::callback( $get( 0 ), $get( 1 ) ) ),
 				'keys' => new JsIterator( $receiver->keysIterator(), 'URLSearchParams Iterator' ),
 				'values' => new JsIterator( $receiver->valuesIterator(), 'URLSearchParams Iterator' ),
 				'entries' => new JsIterator( $receiver->entriesIterator(), 'URLSearchParams Iterator' ),

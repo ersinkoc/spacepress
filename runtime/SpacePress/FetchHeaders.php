@@ -87,6 +87,23 @@ final class FetchHeaders implements \JsonSerializable, \Stringable {
 		return $values;
 	}
 
+	/** Each step reads the current sorted list. Only a write separates the shared arrays. */
+	public function entries_iterator(): \Generator {
+		$values = null;
+		for ( $i = 0; ; ++$i ) {
+			if ( $values !== $this->values ) {
+				$values = $this->values;
+				$names  = array_keys( $values );
+				sort( $names, SORT_STRING );
+			}
+			if ( ! isset( $names[ $i ] ) ) {
+				return;
+			}
+			$name = $names[ $i ];
+			yield new JsArray( array( (string) $name, $values[ $name ] ) );
+		}
+	}
+
 	public function jsonSerialize(): \stdClass {
 		return new \stdClass();
 	}

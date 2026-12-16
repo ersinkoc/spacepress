@@ -19,11 +19,12 @@ final class JsUrlSearchParams implements \Stringable {
 	public static function construct( mixed $init = JsUndefined::Value ): self {
 		if ( null === $init || JsUndefined::Value === $init ) {
 			return new self( new WhatwgParams() ); }
+		if ( is_string( $init ) ) {
+			return new self( new WhatwgParams( $init ) ); }
 		if ( $init instanceof self ) {
 			return new self( new WhatwgParams( (string) $init->params ) ); }
 		$outer = $init instanceof JsObject && ( $init->symbols || $init->class ) ? JsIter::try_open_custom( $init ) : null;
-		if ( null !== $outer || $init instanceof JsArray || $init instanceof JsMap || $init instanceof JsSet || $init instanceof JsArguments
-			|| $init instanceof JsIterator || $init instanceof JsGenerator || $init instanceof JsFormData || $init instanceof FetchHeaders || $init instanceof JsTypedArray ) {
+		if ( null !== $outer || $init instanceof JsGenerator || Js::has_native_iterator( $init ) ) {
 			$outer ??= JsIter::open( $init );
 			$inner   = null;
 			$params  = new WhatwgParams();
@@ -72,8 +73,12 @@ final class JsUrlSearchParams implements \Stringable {
 			}
 			return new self( $params );
 		}
-		if ( $init instanceof JsDate || $init instanceof RegExp || $init instanceof JsUrl ) {
-			return new self( new WhatwgParams() );
+		if ( Js::is_object_value( $init ) ) {
+			$params = new WhatwgParams();
+			foreach ( Js::dynamicKeys( $init )->a as $name ) {
+				$params->append( $name, Js::str( Js::dynamicGet( $init, $name ) ) );
+			}
+			return new self( $params );
 		}
 		return new self( new WhatwgParams( Js::str( $init ) ) );
 	}
@@ -111,20 +116,25 @@ final class JsUrlSearchParams implements \Stringable {
 	/**
 	 * The live pairs, as the URL Standard's iterator reads them: index i against the current list on
 	 * each step, so pairs added during iteration are visited and removed ones shift the rest.
-	 * rowbot exposes one shared Iterator cursor, so each read seeks it and nested loops stay
-	 * independent.
+	 * rowbot shares one cursor. Only seek again when another iterator moved it.
 	 *
 	 * @return \Generator<int, array{0: string, 1: string}>
 	 */
 	private function pairs(): \Generator {
-		for ( $i = 0; $i < $this->params->count(); $i++ ) {
-			$this->params->rewind();
-			for ( $j = 0; $j < $i; $j++ ) {
-				$this->params->next(); }
+		$this->params->rewind();
+		for ( $i = 0; ; ++$i ) {
+			if ( $i !== $this->params->key() ) {
+				$this->params->rewind();
+				for ( $j = 0; $j < $i; $j++ ) {
+					$this->params->next();
+				}
+			}
 			$pair = $this->params->current();
 			if ( null === $pair ) {
-				return; }
-			yield array( $pair[0], $pair[1] );
+				return;
+			}
+			yield $pair;
+			$this->params->next();
 		}
 	}
 
@@ -138,9 +148,9 @@ final class JsUrlSearchParams implements \Stringable {
 		foreach ( $this->pairs() as [, $value] ) {
 			yield $value; } }
 
-	public function forEach( \Closure $callback, mixed $receiver = JsUndefined::Value ): JsUndefined {
+	public function forEach( \Closure $callback ): JsUndefined {
 		foreach ( $this->pairs() as [$name, $value] ) {
-			Js::invokeWithReceiver( $callback, $receiver, array( $value, $name, $this ) ); }
+			$callback( $value, $name, $this ); }
 		return JsUndefined::Value;
 	}
 }

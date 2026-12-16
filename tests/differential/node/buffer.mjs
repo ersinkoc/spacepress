@@ -203,11 +203,22 @@ export function bufferArrayLikeProperties() {
   ];
 }
 
+class ValueOfAccessor {
+  reads = 0;
+  get valueOf() { this.reads++; return () => "ab"; }
+}
+
 export function bufferFromCustomValueOf() {
+  const accessor = new ValueOfAccessor();
+  const changing = { length: 2, 1: 2 };
+  changing[0] = { valueOf() { changing[1] = 9; return 7; } };
   const preferred = { length: 1, 0: 4, valueOf() { return this.length === 1 ? "ab" : "cd"; } };
   const chain = { valueOf() { return { valueOf() { return [7, 8]; } }; } };
   return [
     Buffer.from(preferred).toString("hex"),
+    Buffer.from(accessor).toString(), accessor.reads,
+    Buffer.from(changing).toString("hex"),
+    Buffer.from({ length: 4, 2: 255 }).toString("hex"),
     Buffer.from({ valueOf() { return "ff"; } }, "hex").toString("hex"),
     Buffer.from(chain).toString("hex"),
     Buffer.from({ length: 1, 0: 4, valueOf() { return 99; } }).toString("hex"),

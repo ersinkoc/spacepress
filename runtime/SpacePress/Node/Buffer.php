@@ -10,7 +10,6 @@ use SpacePress\JsBinary;
 use SpacePress\JsDataView;
 use SpacePress\JsError;
 use SpacePress\JsObject;
-use SpacePress\JsSymbol;
 use SpacePress\JsText;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
@@ -197,12 +196,15 @@ final class Buffer {
 			if ( 1024 === $depth ) {
 				throw new JsError( 'Maximum call stack size exceeded', 'RangeError' );
 			}
+			if ( null === $value->class && ! isset( $value->p['valueOf'] ) && ! isset( $value->hidden['valueOf'] ) ) {
+				break;
+			}
+			// Node tests valueOf before calling it, which reads an accessor twice.
 			if ( ! Js::truthy( Js::dynamicGet( $value, 'valueOf' ) ) ) {
 				break;
 			}
-			$converted = Js::dynamicMethod( $value, 'valueOf' )();
-			if ( $converted === $value || ( ! is_string( $converted ) && ( ! is_object( $converted )
-				|| $converted instanceof JsUndefined || $converted instanceof JsBigInt || $converted instanceof JsSymbol || $converted instanceof \Closure ) ) ) {
+			$converted = Js::invokeWithReceiver( Js::dynamicGet( $value, 'valueOf' ), $value, array() );
+			if ( $converted === $value || null === $converted || ( ! is_string( $converted ) && 'object' !== Js::typeOf( $converted ) ) ) {
 				break;
 			}
 			$value = $converted;
@@ -248,10 +250,26 @@ final class Buffer {
 				if ( ! is_int( $count ) && ! is_float( $count ) ) {
 					return self::wrap( '' );
 				}
-				$count = self::allocation_size( max( 0, Js::toInteger( $count ) ) );
-				$bytes = '';
-				for ( $index = 0; $index < $count; $index++ ) {
-					$bytes .= JsTypedArray::encode( 'Uint8Array', Js::toNumber( Js::dynamicGet( $value, $index ) ) );
+				$count   = self::allocation_size( max( 0, Js::toInteger( $count ) ) );
+				$bytes   = str_repeat( "\0", $count );
+				$dynamic = null !== $value->class || $value->hidden;
+				// Skip holes in plain data. Getters and object conversions can change later indices.
+				if ( ! $dynamic ) {
+					foreach ( $value->p as $index => $item ) {
+						if ( ! is_int( $index ) || $index < 0 || $index >= $count ) {
+							continue;
+						}
+						if ( is_object( $item ) ) {
+							$dynamic = true;
+							break;
+						}
+						$bytes[ $index ] = is_int( $item ) && $item >= 0 && $item <= 255 ? chr( $item ) : JsTypedArray::encode( 'Uint8Array', Js::toNumber( $item ) );
+					}
+				}
+				if ( $dynamic ) {
+					for ( $index = 0; $index < $count; $index++ ) {
+						$bytes[ $index ] = JsTypedArray::encode( 'Uint8Array', Js::toNumber( Js::dynamicGet( $value, $index ) ) );
+					}
 				}
 				return self::wrap( $bytes );
 			}

@@ -29,6 +29,14 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { const key = Symbol("key"); const object = Object.fromEntries([[key, 1], ["key", 2], [key, 3]]); return [Object.keys(object), Reflect.ownKeys(object)[1] === key, object[key], object.key]; })()',
+		function () {
+			$key    = \SpacePress\JsSymbol::create( new JsArray( array( 'key' ) ) );
+			$object = Js::fromEntries( new JsArray( array( new JsArray( array( $key, 1 ) ), new JsArray( array( 'key', 2 ) ), new JsArray( array( $key, 3 ) ) ) ) );
+			return array( Js::dynamicKeys( $object ), Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $object ) ) )->a[1] === $key, Js::dynamicGet( $object, $key ), Js::dynamicGet( $object, 'key' ) );
+		},
+	),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),

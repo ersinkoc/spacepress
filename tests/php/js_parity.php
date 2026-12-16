@@ -29,6 +29,15 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'(() => { class E extends Error {} const e = new E("m", { cause: 1 }); e.note = 1; e[2] = true; return [Reflect.ownKeys(e), Object.keys(e), Reflect.ownKeys(new Error("m"))]; })()',
+		function () {
+			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm', new JsObject( array( 'cause' => 1 ) ) );
+			$error->p['note'] = 1;
+			$error->p[2]      = true;
+			return array( Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( $error ) ) ), Js::dynamicKeys( $error ), Js::dynamicStaticCall( 'Reflect', 'ownKeys', new JsArray( array( new JsError( 'm' ) ) ) ) );
+		},
+	),
+	array(
 		'(() => { const key = Symbol("key"); const object = Object.fromEntries([[key, 1], ["key", 2], [key, 3]]); return [Object.keys(object), Reflect.ownKeys(object)[1] === key, object[key], object.key]; })()',
 		function () {
 			$key    = \SpacePress\JsSymbol::create( new JsArray( array( 'key' ) ) );

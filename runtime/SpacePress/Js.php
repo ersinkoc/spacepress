@@ -568,10 +568,14 @@ final class Js {
 		if ( 0.0 === $max ) {
 			return 0;
 		}
-		$sum = 0.0;
+		$sum          = 0.0;
+		$compensation = 0.0;
 		foreach ( $floats as $abs ) {
-			$ratio = $abs / $max;
-			$sum  += $ratio * $ratio;
+			$ratio        = $abs / $max;
+			$term         = $ratio * $ratio - $compensation;
+			$next         = $sum + $term;
+			$compensation = ( $next - $sum ) - $term;
+			$sum          = $next;
 		}
 		return $max * sqrt( $sum );
 	}

@@ -29,6 +29,10 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[String(Math.hypot(1, ...Array(100).fill(1e-8))), String(Math.hypot(...Array(100).fill(1e-8), 1))]',
+		fn () => array( Js::numStr( Js::hypot( 1, ...array_fill( 0, 100, 1e-8 ) ) ), Js::numStr( Js::hypot( ...array_merge( array_fill( 0, 100, 1e-8 ), array( 1 ) ) ) ) ),
+	),
+	array(
 		'[undefined, null, false, 0, -0, NaN, "", "0", 3].map(v => v ?? "fallback")',
 		fn () => array_map( static fn ( $v ) => Js::coalesce( $v, 'fallback' ), array( Js::undefined(), null, false, 0, -0.0, NAN, '', '0', 3 ) ),
 	),

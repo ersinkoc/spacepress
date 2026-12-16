@@ -1098,6 +1098,9 @@ async function main() {
     const url = address.url ?? local;
     // The development identity app stays registered for this machine's own address.
     siteUrl = local;
+    // From here on we change the serving site. A failed setup or migration must
+    // stop Studio even if it was already online with the previous build.
+    leaveRunning = false;
     // Studio's own PHP, through WP-CLI without loading WordPress.
     await announce(managed.owner.site, address.url, (code) => runStudio(['wp', 'eval', '--skip-wordpress', code], { capture: true }));
     const { startFrontend } = await import(pathToFileURL(join(here, 'frontend.mjs')));
@@ -1250,8 +1253,14 @@ async function main() {
     await rm(join(managed.state, 'stop'), { force: true });
     // This process no longer rebuilds the site; the URL and port stay for the next start.
     const recorded = await json(statePath).catch(() => null);
-    if (recorded?.pid === process.pid) await atomicJson(statePath, { ...recorded, pid: null, log: null, error: null });
-    await release();
+    try {
+      if (recorded && (!state || recorded.pid === process.pid)) {
+        const error = state ? null : { message: 'The last dev start failed. Run spacepress dev again.', diagnostics: [] };
+        await atomicJson(statePath, { ...recorded, pid: null, log: null, error });
+      }
+    } finally {
+      await release();
+    }
   }
 }
 

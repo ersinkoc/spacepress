@@ -102,7 +102,12 @@ test('lifecycle commands use the site list for missing registrations and leave W
     if (running) {
       if (mode === 'start') writeFileSync(running, 'online');
       if (mode === 'stop') rmSync(running);
-      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), siteUrl: 'invalid-url' }));
+      if (mode === 'status') console.log(JSON.stringify({ isOnline: existsSync(running), siteUrl: process.env.SP_TEST_URL ?? 'invalid-url' }));
+      if (mode === 'wp' && process.argv.includes('list')) console.log('[{"name":"spacepress-runtime"},{"name":"spacepress-app-test"}]');
+      if (mode === 'wp' && process.argv.includes('migrate')) {
+        console.error('schema refused');
+        process.exitCode = 1;
+      }
     } else if (mode === 'list') {
       console.log(JSON.stringify(process.env.SP_TEST_REGISTERED ? [{ path: process.argv.at(-1) }] : []));
     } else if (mode === 'wp') {
@@ -140,7 +145,7 @@ test('lifecycle commands use the site list for missing registrations and leave W
   assert.equal(wp.stdout, 'wp output\n');
   assert.equal(wp.stderr, updateBox);
 
-  // The fake CLI fails after startup. Only a site started by this invocation should stop.
+  // Before any site changes, preserve a listener that was already online.
   const output = join(root, 'output');
   const running = join(root, 'online');
   await mkdir(join(output, 'plugins'), { recursive: true });
@@ -149,12 +154,32 @@ test('lifecycle commands use the site list for missing registrations and leave W
   await writeFile(join(output, 'spacepress-manifest.json'), '{"app":"test"}');
   await writeFile(join(output, 'spacepress-deployment.json'), '{}');
   await writeFile(join(output, 'plugins/spacepress-app-test.zip'), '');
-  const start = () => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running });
+  const start = (url) => run(['start', process.execPath, output, '8787', '--no-watch'], { SP_TEST_RUNNING: running, SP_TEST_URL: url });
   assert.match(start().stderr, /Invalid URL/);
   await assert.rejects(readFile(running), { code: 'ENOENT' });
   await writeFile(running, 'online');
+  const url = 'http://localhost:8787';
+  const state = join(project, '.sp/dev/state.json');
+  await writeFile(state, JSON.stringify({ version: 1, url, port: 8787, pid: null, error: null }));
   assert.match(start().stderr, /Invalid URL/);
   assert.equal(await readFile(running, 'utf8'), 'online');
+  const failureState = JSON.parse(await readFile(state));
+  assert.equal(failureState.url, url);
+  assert.match(failureState.error.message, /failed/i);
+
+  // Once new code is installed, a refused migration must not leave it serving the old schema.
+  const slug = 'spacepress-app-test';
+  const plugins = join(owner.site, 'wp-content/plugins');
+  await mkdir(join(owner.site, 'wp-content/mu-plugins'), { recursive: true });
+  await mkdir(join(plugins, slug), { recursive: true });
+  await writeFile(marker, JSON.stringify({ ...owner, created: true, generated: [slug] }));
+  await writeFile(join(output, 'spacepress-manifest.json'), JSON.stringify({ app: 'test', plugins: { [slug]: '1' }, dependencies: [] }));
+  const schema = join(slug, 'sp/app/schema.php');
+  await mkdir(join(output, 'plugins', slug, 'sp/app'), { recursive: true });
+  await writeFile(join(output, 'plugins', schema), 'new schema');
+  assert.match(start(url).stderr, /schema refused/);
+  assert.equal(await readFile(join(plugins, schema), 'utf8'), 'new schema');
+  await assert.rejects(readFile(running), { code: 'ENOENT' });
 });
 
 test('the update box is hidden even when it arrives split across chunks', async () => {

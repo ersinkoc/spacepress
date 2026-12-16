@@ -51,6 +51,9 @@ final class Zlib {
 					'Z_MIN_WINDOWBITS'      => 8,
 					'Z_MAX_WINDOWBITS'      => 15,
 					'Z_DEFAULT_WINDOWBITS'  => 15,
+					'Z_MIN_CHUNK'           => 64,
+					'Z_MAX_CHUNK'           => INF,
+					'Z_DEFAULT_CHUNK'       => 16384,
 				)
 			),
 		);

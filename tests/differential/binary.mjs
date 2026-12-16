@@ -345,3 +345,70 @@ export async function pipeToFailingSinkKeepsUnreadData() {
   const chunk = await source.getReader().read();
   return [locked, reason, chunk.value, chunk.done];
 }
+
+export async function writableStartupErrorOrder() {
+  const results = [];
+  for (const duringStart of [true, false]) {
+    let fail, rejectStart;
+    const sink = new WritableStream({
+      start(c) {
+        fail = () => c.error("first");
+        if (duringStart) fail();
+        return new Promise((resolve, reject) => { rejectStart = reject; });
+      },
+    });
+    if (!duringStart) fail();
+    const writer = sink.getWriter();
+    const write = writer.write("x").catch(e => results.push("write:" + e));
+    const close = writer.close().catch(e => results.push("close:" + e));
+    await Promise.resolve();
+    results.push("reject start");
+    rejectStart("second");
+    await write;
+    await close;
+  }
+  return results;
+}
+
+export async function pipeToClosingSink() {
+  const results = [];
+  for (const failed of [false, true]) {
+    let rejectClose, started;
+    const ready = new Promise(resolve => { started = resolve; });
+    const sink = new WritableStream({
+      close() { started(); return new Promise((resolve, reject) => { rejectClose = reject; }); },
+      abort() { results.push("aborted"); },
+    });
+    const original = sink.close().catch(e => e);
+    await ready;
+    const source = new ReadableStream({ start(c) { if (failed) c.error("source"); else c.close(); } });
+    const pipe = source.pipeTo(sink).catch(e => e);
+    if (!failed) await pipe;
+    results.push(source.locked, sink.locked);
+    rejectClose("late");
+    results.push(await original, await pipe);
+  }
+  return results;
+}
+
+export async function writableAbortWaitsForStartup() {
+  const events = [];
+  for (const erroring of [false, true]) {
+    let finish;
+    const sink = new WritableStream({
+      start(c) {
+        if (erroring) c.error("first");
+        return new Promise(resolve => { finish = resolve; });
+      },
+      abort(reason) { events.push(reason); },
+    });
+    const abort = sink.abort("stop");
+    events.push(abort === sink.abort("again"));
+    const result = abort.catch(e => events.push(e));
+    await Promise.resolve();
+    events.push("start");
+    finish();
+    await result;
+  }
+  return events;
+}

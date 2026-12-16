@@ -232,6 +232,13 @@ export function utilTypesIsArgumentsObject() {
   ];
 }
 
+export function utilTypesIsUint16Array() {
+  return [
+    types.isUint16Array(new Uint16Array(1)), types.isUint16Array(new Uint8Array(2)),
+    types.isUint16Array(new Int16Array(1)), types.isUint16Array(new DataView(new ArrayBuffer(2))),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

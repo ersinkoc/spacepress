@@ -39,6 +39,7 @@ final class Util {
 					'isArrayBufferView' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
 					'isDataView'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDataView,
 					'isUint8Array'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
+					'isUint16Array'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint16Array' === $value->kind,
 					'isArrayBuffer'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
 					'isDate'            => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,
 					'isRegExp'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,

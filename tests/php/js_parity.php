@@ -1306,6 +1306,11 @@ $deviations = array_merge(
 			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'useGrouping' => 'min2' ) ) );
 			return array( $formatter->resolvedOptions()->p['useGrouping'], $formatter->format( 1234 ), $formatter->format( \SpacePress\JsBigInt::of( '12345' ) ) );
 		}, array( 'min2', '1234', '12,345' ) ),
+		array( 'Intl NumberFormat honors high and explicit null fraction-digit limits', function () {
+			$high  = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'minimumFractionDigits' => 21 ) ) );
+			$whole = \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'maximumFractionDigits' => null ) ) );
+			return array( $high->format( 1.25 ), $whole->format( 1.25 ) );
+		}, array( '1.25' . str_repeat( '0', 19 ), '1' ) ),
 		array( 'Intl rejects duplicate region subtags in locale tags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-US-GB' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl rejects incomplete Unicode extension subtags', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en-u' ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat.formatToParts, calendar, numberingSystem override, PluralRules digits, Collator search, unit/compact, NumberFormat.formatToParts, call_method null, and BigInt precision work', function () {

@@ -808,13 +808,13 @@ final class JsIntl {
 		}
 
 		$min_int = 1;
-		if ( isset( $opts['minimumIntegerDigits'] ) && JsUndefined::Value !== $opts['minimumIntegerDigits'] ) {
+		if ( array_key_exists( 'minimumIntegerDigits', $opts ) && JsUndefined::Value !== $opts['minimumIntegerDigits'] ) {
 			$min_int = self::digit_opt( $opts['minimumIntegerDigits'], 1, 21, 'minimumIntegerDigits' );
 			$nf->setAttribute( \NumberFormatter::MIN_INTEGER_DIGITS, $min_int );
 		}
 
-		$has_sig = ( isset( $opts['minimumSignificantDigits'] ) && JsUndefined::Value !== $opts['minimumSignificantDigits'] )
-			|| ( isset( $opts['maximumSignificantDigits'] ) && JsUndefined::Value !== $opts['maximumSignificantDigits'] );
+		$has_sig = ( array_key_exists( 'minimumSignificantDigits', $opts ) && JsUndefined::Value !== $opts['minimumSignificantDigits'] )
+			|| ( array_key_exists( 'maximumSignificantDigits', $opts ) && JsUndefined::Value !== $opts['maximumSignificantDigits'] );
 
 		$min_frac      = null;
 		$max_frac      = null;
@@ -823,24 +823,24 @@ final class JsIntl {
 		$explicit_frac = false;
 
 		if ( $has_sig ) {
-			$min_sig = isset( $opts['minimumSignificantDigits'] ) && JsUndefined::Value !== $opts['minimumSignificantDigits']
+			$min_sig = array_key_exists( 'minimumSignificantDigits', $opts ) && JsUndefined::Value !== $opts['minimumSignificantDigits']
 				? self::digit_opt( $opts['minimumSignificantDigits'], 1, 21, 'minimumSignificantDigits' )
 				: 1;
-			$max_sig = isset( $opts['maximumSignificantDigits'] ) && JsUndefined::Value !== $opts['maximumSignificantDigits']
+			$max_sig = array_key_exists( 'maximumSignificantDigits', $opts ) && JsUndefined::Value !== $opts['maximumSignificantDigits']
 				? self::digit_opt( $opts['maximumSignificantDigits'], $min_sig, 21, 'maximumSignificantDigits' )
 				: 21;
 			$nf->setAttribute( \NumberFormatter::SIGNIFICANT_DIGITS_USED, 1 );
 			$nf->setAttribute( \NumberFormatter::MIN_SIGNIFICANT_DIGITS, $min_sig );
 			$nf->setAttribute( \NumberFormatter::MAX_SIGNIFICANT_DIGITS, $max_sig );
 		} else {
-			$has_min = isset( $opts['minimumFractionDigits'] ) && JsUndefined::Value !== $opts['minimumFractionDigits'];
-			$has_max = isset( $opts['maximumFractionDigits'] ) && JsUndefined::Value !== $opts['maximumFractionDigits'];
+			$has_min = array_key_exists( 'minimumFractionDigits', $opts ) && JsUndefined::Value !== $opts['minimumFractionDigits'];
+			$has_max = array_key_exists( 'maximumFractionDigits', $opts ) && JsUndefined::Value !== $opts['maximumFractionDigits'];
 			if ( $has_min ) {
-				$min_frac      = self::digit_opt( $opts['minimumFractionDigits'], 0, 20, 'minimumFractionDigits' );
+				$min_frac      = self::digit_opt( $opts['minimumFractionDigits'], 0, 100, 'minimumFractionDigits' );
 				$explicit_frac = true;
 			}
 			if ( $has_max ) {
-				$max_frac      = self::digit_opt( $opts['maximumFractionDigits'], 0, 20, 'maximumFractionDigits' );
+				$max_frac      = self::digit_opt( $opts['maximumFractionDigits'], 0, 100, 'maximumFractionDigits' );
 				$explicit_frac = true;
 			}
 			if ( null !== $min_frac && null !== $max_frac && $min_frac > $max_frac ) {

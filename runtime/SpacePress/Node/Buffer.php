@@ -41,6 +41,9 @@ final class Buffer {
 	/** Node's `buffer.constants.MAX_LENGTH`, as Node reports it. */
 	public const MAX_LENGTH = 9007199254740991;
 
+	/** Node 22 uses TypedArray.set below half its default 8 KiB pool size. */
+	private const POOL_THRESHOLD = 4096;
+
 	/** read/write method suffix => [bytes, signed, big-endian]. */
 	private const INTS = array(
 		'UInt8'    => array( 1, false, false ),
@@ -192,7 +195,14 @@ final class Buffer {
 
 	/** `Buffer.from(value, encodingOrOffset?, length?)`. */
 	public static function from( mixed $value = JsUndefined::Value, mixed $encoding = JsUndefined::Value, mixed $length = JsUndefined::Value ): JsTypedArray {
-		for ( $depth = 0; $value instanceof JsObject || $value instanceof JsArray; ++$depth ) {
+		for ( $depth = 0; ; ++$depth ) {
+			if ( is_string( $value ) ) {
+				$known = is_string( $encoding ) && '' !== $encoding ? self::knownEncoding( $encoding ) : 'utf8';
+				return self::wrap( self::decode( $value, $known ) );
+			}
+			if ( ! $value instanceof JsObject && ! $value instanceof JsArray ) {
+				break;
+			}
 			if ( 1024 === $depth ) {
 				throw new JsError( 'Maximum call stack size exceeded', 'RangeError' );
 			}
@@ -208,10 +218,6 @@ final class Buffer {
 				break;
 			}
 			$value = $converted;
-		}
-		if ( is_string( $value ) ) {
-			$known = is_string( $encoding ) && '' !== $encoding ? self::knownEncoding( $encoding ) : 'utf8';
-			return self::wrap( self::decode( $value, $known ) );
 		}
 		if ( $value instanceof JsArrayBuffer ) {
 			$offset = JsUndefined::Value === $encoding ? 0 : Js::toNumber( $encoding );
@@ -257,7 +263,7 @@ final class Buffer {
 					}
 					// Node 22 checks pool capacity, allocates, copies, then advances the pool offset.
 					// Only getters can observe these reads. PHP never shares the backing storage.
-					if ( Js::toNumber( Js::dynamicGet( $value, 'length' ) ) < 4096 ) {
+					if ( Js::toNumber( Js::dynamicGet( $value, 'length' ) ) < self::POOL_THRESHOLD ) {
 						Js::toNumber( Js::dynamicGet( $value, 'length' ) );
 						$buffer = self::copy_array_like( $value );
 						Js::dynamicGet( $value, 'length' );
@@ -316,7 +322,11 @@ final class Buffer {
 	private static function octets( JsArray|JsTypedArray $source ): string {
 		$array = $source instanceof JsArray;
 		$count = self::allocation_size( $array ? count( $source->a ) : $source->length );
-		$out   = '';
+		// The larger typed-array constructor consumes the iterable before converting any values.
+		if ( $array && $count >= self::POOL_THRESHOLD ) {
+			$source = clone $source;
+		}
+		$out = '';
 		for ( $i = 0; $i < $count; ++$i ) {
 			$number = $array ? ( $source->a[ $i ] ?? null ) : $source->at( $i );
 			$out   .= is_int( $number ) && abs( $number ) <= self::MAX_LENGTH ? chr( $number & 255 ) : JsTypedArray::encode( 'Uint8Array', Js::toNumber( $number ) );

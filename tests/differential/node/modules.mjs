@@ -203,6 +203,13 @@ export function utilTypesIsArrayBufferView() {
   ];
 }
 
+export function utilTypesIsDataView() {
+  return [
+    types.isDataView(new DataView(new ArrayBuffer(1))),
+    types.isDataView(new Uint8Array(1)), types.isDataView(new ArrayBuffer(1)),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

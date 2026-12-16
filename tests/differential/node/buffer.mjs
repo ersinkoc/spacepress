@@ -176,3 +176,11 @@ export function bufferFillUnusedPattern() {
     caught(() => Buffer.alloc(0).fill(pattern)),
   ];
 }
+
+export function bufferBase64ByteLength() {
+  const values = ["😀", "xx😀", "😀=", "😀==", "a=", "==", "===", "", "YWI="];
+  return [
+    values.map((value) => Buffer.byteLength(value, "base64")),
+    values.map((value) => Buffer.byteLength(value, "base64url")),
+  ];
+}

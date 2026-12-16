@@ -324,11 +324,11 @@ final class Buffer {
 			// Node estimates from the length, ignoring characters outside the alphabet.
 			'base64', 'base64url' => ( static function ( string $text ): int {
 				$n = Js::length( $text );
-				if ( $n > 0 && Js::strAt( $text, $n - 1 ) === '=' ) {
+				if ( str_ends_with( $text, '=' ) ) {
 					$n--;
-				}
-				if ( $n > 1 && Js::strAt( $text, $n - 1 ) === '=' ) {
-					$n--;
+					if ( $n > 1 && str_ends_with( $text, '==' ) ) {
+						$n--;
+					}
 				}
 				return ( $n * 3 ) >> 2;
 			} )( $value ),

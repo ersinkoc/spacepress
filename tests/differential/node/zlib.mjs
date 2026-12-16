@@ -106,6 +106,12 @@ export function zlibFinishFlushModes() {
     zlib.gunzipSync(truncated, partial).toString(),
     zlib.gunzipSync(compressed, partial).toString(),
     compressed.toString("hex"),
+    zlib.gzipSync("", partial).toString("hex"),
+    zlib.deflateSync("", { finishFlush: zlib.constants.Z_PARTIAL_FLUSH }).toString("hex"),
+    zlib.deflateRawSync("", { finishFlush: zlib.constants.Z_BLOCK }).toString("hex"),
+    errorOf(() => zlib.deflateSync("", { ...partial, maxOutputLength: 2 })),
+    errorOf(() => zlib.gzipSync("hi", { flush: 6 })),
+    zlib.gunzipSync(packed, { windowBits: null }).toString(),
     errorOf(() => zlib.gunzipSync(Buffer.from("xx"), partial)),
     errorOf(() => zlib.gzipSync("hi", { finishFlush: 6 })),
   ];

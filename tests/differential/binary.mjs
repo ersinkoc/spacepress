@@ -206,3 +206,18 @@ export async function pipeToRejectsWithoutLeakingReader() {
   await pipe;
   return [rejected, rejectedLocks, activeLocks, [source.locked, destination.locked]];
 }
+
+export async function pipeThroughValidatesPairBeforePiping() {
+  const output = new ReadableStream();
+  const destination = new WritableStream();
+  const source = new ReadableStream({ start(controller) { controller.close(); } });
+  const errors = [];
+  for (const pair of [{}, { readable: {}, writable: destination }]) {
+    try { source.pipeThrough(pair); } catch (error) { errors.push(error.name); }
+  }
+  const writer = destination.getWriter();
+  try { source.pipeThrough({ readable: output, writable: destination }); } catch (error) { errors.push(error.name); }
+  const sourceLocked = source.locked;
+  writer.releaseLock();
+  return [errors, sourceLocked, source.pipeThrough({ readable: output, writable: destination }) === output];
+}

@@ -439,6 +439,12 @@ final class JsReadableStream {
 	public function pipeThrough( mixed $transform, mixed $options = JsUndefined::Value ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		$writable = Js::dynamicGet( $transform, 'writable' );
 		$readable = Js::dynamicGet( $transform, 'readable' );
+		if ( ! $writable instanceof JsWritableStream || ! $readable instanceof self ) {
+			throw new JsError( 'pipeThrough needs a readable and writable stream', 'TypeError' );
+		}
+		if ( $this->locked() || $writable->get( 'locked' ) ) {
+			throw new JsError( 'Cannot pipe a locked stream', 'TypeError' );
+		}
 		$this->pipeTo( $writable, $options )->then( null, null, false );
 		return $readable;
 	}

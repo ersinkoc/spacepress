@@ -29,6 +29,13 @@ $re = Js::re( ... );
 
 $cases = array(
 	array(
+		'[Object.keys(3n), Object.values(3n), Object.entries(3n), Object.hasOwn(3n, "toString")]',
+		function () {
+			$args = new JsArray( array( \SpacePress\JsBigInt::of( '3' ) ) );
+			return array( Js::dynamicStaticCall( 'Object', 'keys', $args ), Js::dynamicStaticCall( 'Object', 'values', $args ), Js::dynamicStaticCall( 'Object', 'entries', $args ), Js::dynamicStaticCall( 'Object', 'hasOwn', new JsArray( array( $args->a[0], 'toString' ) ) ) );
+		},
+	),
+	array(
 		'(() => { const array = [1, 2]; array.extra = 3; array["4294967295"] = 4; return [Reflect.ownKeys(array), Object.keys(array)]; })()',
 		function () {
 			$array = new JsArray( array( 1, 2 ) );

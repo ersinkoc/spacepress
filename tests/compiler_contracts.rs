@@ -1279,6 +1279,15 @@ fn binary_data_matches_node_through_generated_php() {
             try { $buffer->invoke($method, $args); $results[] = 'accepted'; }
             catch (\SpacePress\JsError $error) { $results[] = $error->node_code; }
         }
+        $source = new \SpacePress\JsObject(['length' => 40 * 1024 * 1024]);
+        foreach ([
+            fn () => \SpacePress\JsArrayBuffer::allocate(40 * 1024 * 1024),
+            fn () => \SpacePress\JsTypedArray::from('Uint8Array', [$source]),
+            fn () => \SpacePress\JsTypedArray::construct('Uint16Array', [20 * 1024 * 1024]),
+        ] as $allocate) {
+            try { $allocate(); $results[] = 'accepted'; }
+            catch (\SpacePress\JsError $error) { $results[] = $error->jsName; }
+        }
         echo json_encode($results);
         "#,
         &[&content.join("plugins/spacepress-runtime/sp/bootstrap.php")],
@@ -1290,7 +1299,10 @@ fn binary_data_matches_node_through_generated_php() {
             "ERR_BUFFER_TOO_LARGE",
             "ERR_BUFFER_TOO_LARGE",
             "ERR_BUFFER_TOO_LARGE",
-            "ERR_BUFFER_TOO_LARGE"
+            "ERR_BUFFER_TOO_LARGE",
+            "RangeError",
+            "RangeError",
+            "RangeError"
         ])
     );
     // JSON has no byte type: an action result holding bytes is refused, with the text fix.
@@ -2861,8 +2873,30 @@ export function probe() {
   const fresh = Symbol("local");
   const list = [1];
   const holder = class_instance();
+  const events = [];
+  const source = { [Symbol.iterator]() {
+    let n = 0;
+    return {
+      next() { events.push("next"); if (n++ === 0) return { value: 1 }; throw new RangeError("late"); },
+      return() { events.push("return"); throw new RangeError("close"); }
+    };
+  }};
+  const nullable = new WeakMap([[plain, null]]);
+  const entry = Uint8Array.of(1, 2);
+  const object = Object.fromEntries([[LOCAL, 3], [{ toString() { return fresh; } }, 4], entry]);
+  const receiver = { add: 10 };
+  const callbacks = [];
+  new Map([[1, 2]]).forEach(function (v, k, owner) { callbacks.push(this.add + v + k, owner instanceof Map); }, receiver);
+  new Set([3]).forEach(function (v, k, owner) { callbacks.push(this.add + v + k, owner instanceof Set); }, receiver);
+  callbacks.push(Array.from([1, 2], function (v, i) { return this.add + v + i; }, receiver));
   holder[LOCAL] = "changed";
   return {
+    oversized: attempt(() => Array.from({ length: 4294967296 }, () => { throw new TypeError("mapper ran"); })),
+    nullable: [nullable.get(plain) === null, nullable.has(plain), nullable.delete(plain), nullable.get(plain) === undefined],
+    invalid: [attempt(() => new WeakMap([[1n, 1]])), attempt(() => new WeakSet([1n]))],
+    close: [attempt(() => new WeakMap(source)), attempt(() => Object.fromEntries(source)), events],
+    entries: [new Map([entry]).get(1), object[1], object[LOCAL], object[fresh], Object.keys(object)],
+    callbacks,
     typeofs: [typeof BRAND, typeof Symbol.iterator, typeof Symbol, typeof WeakMap, typeof globalThis.Symbol, typeof globalThis.window, typeof globalThis.Bun, typeof internals],
     identity: [BRAND === Symbol.for("files-sdk.FilesError"), LOCAL === fresh, LOCAL === local(), Symbol.keyFor(BRAND), Symbol.keyFor(LOCAL) === undefined, Symbol.iterator === Symbol.iterator, BRAND == Symbol.for("files-sdk.FilesError")],
     strings: [String(BRAND), LOCAL.toString(), LOCAL.description, BARE.description === undefined, String(BARE), String(Symbol.asyncIterator), Symbol.hasInstance.description, Symbol.toStringTag.toString(), String(Symbol(42))],
@@ -3092,13 +3126,12 @@ fn unsupported_builtin_overloads_are_located_in_both_phases() {
         "[1].map(n => n, ...[{}])",
         "'a]'.replace(/[a[b]]/, 'X')",
         "'a]'.replace(/[^]]/, 'X')",
-        "'abc'.includes('a', 1)",
-        "'abc'.startsWith('b', 1)",
-        "'abc'.endsWith('b', 2)",
+        "'abc'.includes('a', 1, 3)",
+        "'abc'.startsWith('b', 1, 3)",
+        "'abc'.endsWith('b', 2, 3)",
         "'a'.trim('x')",
         "(42).toString(16)",
         "[1].map(n => n, {})",
-        "Array.from([1], n => n, {})",
         "parseFloat('1', 2)",
         "Math.abs(1, 2)",
         "parseInt('120101100002111211120012010111012200200201', 3)",
@@ -3970,6 +4003,10 @@ fn deferred_lexical_captures_and_missing_required_callback_slots_are_located_ref
             "before its lexical declaration",
         ),
         (
+            "return Array.from([1], function(this:{add:number}, v){return this.add + v;}, {add:'bad'});",
+            "but it receives",
+        ),
+        (
             "function cb(x:number,i:number,a:number[],missing:null){return String(missing);}return [1].map(cb);",
             "never supplies required parameter 4",
         ),
@@ -4477,6 +4514,7 @@ fn wordpress_own_abilities_match_the_registered_ones() {
     // Both include `-revisions`, the sync trio, the auth create's `password` and the agent job.
     assert!(
         registered["own/notes-revisions"].is_array()
+            && registered["own/guides-stage-block"][1] == serde_json::json!(["_rev", "block", "id", "path"])
             && registered["own/members-create"][0].to_string().contains("password")
     );
     assert_eq!(compiled, registered);

@@ -76,7 +76,7 @@
   },
   {
     "name": "replacementNames",
-    "expression": "'ab'.replace(/(?<first>a)(b)/, '$<first>|$<missing>|$1|$2')",
+    "expression": "['ab'.replace(/(?<first>a)(b)/, '$<first>|$<missing>|$1|$2'), 'a'.replace(/(a)/, '$<x$1>'), 'a'.replaceAll('a', '$<$$>')]",
     "fold": true
   },
   {
@@ -199,6 +199,21 @@
   {
     "name": "splitNullishLimits",
     "expression": "['a,b'.split(',', null), 'a,b'.split(',', undefined)]",
+    "fold": true
+  },
+  {
+    "name": "positionedSearch",
+    "expression": "['😀x'.includes('x', 1), '😀x'.includes('😀', 1), '😀x'.startsWith('x', 1), 'a😀'.endsWith('a', 2), 'a😀'.includes('', 2), 'abc'.startsWith('b', 1.8), 'abc'.endsWith('bc', Infinity), 'ab'.endsWith('b', undefined), 'ab'.endsWith('b', null), 'ab'.endsWith('b', NaN), 'ab'.startsWith('a', -1)]",
+    "fold": true
+  },
+  {
+    "name": "globalStickyReplace",
+    "expression": "['ba'.replace(/a/gy, 'X'), 'aaba'.replaceAll(/a/gy, 'X'), 'aa'.replace(/^a/gy, 'X'), 'ba'.replace(/a*/gy, 'X')]",
+    "fold": true
+  },
+  {
+    "name": "emptyRepeat",
+    "expression": "[''.repeat(1e19), ''.repeat(1e300), ''.repeat(-0.5), 'x'.repeat(2.9)]",
     "fold": true
   },
   {
@@ -1105,6 +1120,20 @@
     "name": "functionDeclarationsAndAnonymousExpressionsKeepScope",
     "declarations": "function namedScopeProbe():string{return typeof namedScopeProbe;}",
     "expression": "[namedScopeProbe(),(function(){return 'anonymous';})()]",
+    "fold": true
+  },
+  {
+    "name": "arrayFromMapperReceiver",
+    "expression": "(() => {const receiver={add:4};return Array.from([1,2],function(this:{add:number},value:number,index:number){return value+index+this.add;},receiver);})()",
+    "fold": true
+  },
+  {
+    "name": "collectionForEachReceiver",
+    "expression": "(() => {const result:number[]=[]; const s=new Set<number>(); s.add(3); s.forEach(function(this:{add:number}, v){ result.push(this.add + v); }, {add:4}); return result;})()"
+  },
+  {
+    "name": "arrayFromRangeReceiver",
+    "expression": "Array.from({ length: 2 }, function shift(this:{add:number}, _, i){return i + this.add;}, {add: 4})",
     "fold": true
   }
 ]

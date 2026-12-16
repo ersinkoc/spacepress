@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SpacePress\Wp;
 
+use SpacePress\Access;
 use SpacePress\Db;
 use SpacePress\Extensions;
 use SpacePress\HttpError;
@@ -29,11 +30,12 @@ use SpacePress\Viewer;
  *             update and field rules, validation, hooks, unique checks, the revision, purges, change
  *             notices and webhooks are an update's, in one transaction with the staged version's end
  *   schedule  a promote at a time, on core's own `publish_future_post` cron event; it runs then as
- *             the user who scheduled it, under the rules as they are then
+ *             the user who scheduled it, under the rules as they are then. A new edit cancels it.
  *   discard   the staged version ends; the revision stays in the item's history
  *
- * Access: every operation needs the item's update rule. Anyone else gets the 404 a missing item
- * gets, whether or not something is staged, so nothing here says that a staged version exists.
+ * Access: writers with a collection grant can propose changes to published copy and read
+ * their own open proposal. All other operations need the item's update rule. Unauthorized
+ * callers get the 404 a missing item gets, whether or not something is staged.
  * A preview token ({@see preview()}) is the one exception: it is signed, expires, names one staged
  * revision, and reads it through an anonymous visitor's field masks.
  */
@@ -87,13 +89,46 @@ final class Staged {
 
 	// ================================================================ operations
 
+	/**
+	 * Batch the review marker for an authorized page of published posts in the editor.
+	 *
+	 * @param list<int> $ids
+	 * @return list<int>
+	 */
+	public static function proposal_ids( array $ids ): array {
+		$viewer = CoreAccess::viewer();
+		if ( null === $viewer || ! Access::editor( $viewer ) || ! $ids ) {
+			return array();
+		}
+		$store = Plugin::instance()?->db()->store();
+		$held  = $store instanceof CompositeStore ? $store->posts->stagedIds( $ids ) : array();
+		if ( ! $held ) {
+			return array();
+		}
+		update_meta_cache( 'post', array_values( $held ) );
+		$pending = array();
+		foreach ( $held as $id => $rid ) {
+			if ( self::pending_proposal( $rid, self::read_meta( $rid ) ) ) {
+				$pending[] = $id;
+			}
+		}
+
+		return $pending;
+	}
+
+	private static function pending_proposal( int $rid, array $meta ): bool {
+		// An older worker can consume the event without recognizing the proposal.
+		return isset( $meta['proposal'] ) && ( ! isset( $meta['promoteAt'] )
+			|| ( strtotime( $meta['promoteAt'] ) <= self::now() && false === wp_next_scheduled( self::CRON, array( $rid ) ) ) );
+	}
+
 	/** The staged version as $viewer reads it: the row once promoted, and what was staged. */
 	public static function get( string $collection, int|string $pk, ?Viewer $viewer ): array {
 		[$db, $posts, $spec] = self::kind( $collection );
 
 		return $db->snapshot(
 			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer ): array {
-				[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer );
+				[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer, proposals: true );
 
 				return self::view( $spec, $collection, $live, $state ?? throw self::nothing( $collection, $pk ), $viewer );
 			}
@@ -119,30 +154,131 @@ final class Staged {
 		return $db->transaction(
 			static fn (): array => Js::atInstant(
 				static function () use ( $db, $posts, $spec, $collection, $pk, $patch, $rev, $takeover, $viewer ): array {
-				$live = self::item( $db, $spec, $collection, $pk );
-				$id   = (int) $pk;
-				if ( null !== $viewer && ! $db->permits( $collection, 'update', $id, $viewer, $patch ) ) {
+				$writer = null !== $viewer && Access::contributes( $spec['access']['update'] ?? array(), $viewer );
+				$live   = self::item( $db, $spec, $collection, $pk, $viewer, $writer );
+				$id     = (int) $pk;
+				if ( ! $writer && null !== $viewer && ! $db->permits( $collection, 'update', $id, $viewer, $patch ) ) {
 					throw self::missing( $spec, $collection, $pk );
 				}
-				$rid = $posts->stagedLock( $id );
-				Rev::require( $collection, $id, $rev, $takeover, $viewer, staged: true, data: $patch );
+				$rid   = $posts->stagedLock( $id );
 				$state = self::state( $posts, $spec, $collection, $id, $rid );
-				$norm  = self::checked( $db, $spec, $collection, $patch, $live, array_replace( $live, $state['values'] ?? array() ), $viewer );
+				if ( $writer ) {
+					self::require_owner( $spec, $collection, $pk, $viewer, $state, $rid );
+					$editable = array_intersect( array_filter( array( $spec['title'] ?? null, $spec['content'] ?? null ) ), array_keys( self::masked( $spec, $collection, $live, $viewer ) ) );
+					if ( $takeover || array_diff( array_keys( $patch ), $editable ) ) {
+						throw Access::deny( $viewer->user, 'propose these changes' );
+					}
+					Rev::proposal( $collection, $id, $rev, $rid );
+				} else {
+					Rev::require( $collection, $id, $rev, $takeover, $viewer, staged: true, data: $patch, revision: $rid );
+					if ( null !== $state ) {
+						self::require_review( $state, $rev );
+					}
+					if ( isset( $state['meta']['proposal'], $state['meta']['promoteAt'] ) ) {
+						throw new HttpError( 409, 'conflict', 'Cancel the scheduled publication before editing this proposal' );
+					}
+				}
+				$norm = self::checked( $db, $spec, $collection, $patch, $live, array_replace( $live, $state['values'] ?? array() ), $viewer );
+				if ( isset( $state['meta']['promoteAt'] ) ) {
+					if ( Js::sameJson( $state['values'], array_replace( $state['values'], $norm ) ) ) {
+						return self::view( $spec, $collection, $live, $state, $viewer );
+					}
+					// Keep the scheduled snapshot in history. A new revision cannot inherit its cron event or preview links.
+					self::retire( $posts, $id, $rid, 'superseded', $viewer );
+					$rid = null;
+				}
 				// Every staged field in storage form, in schema order: what was staged before, then this patch over it.
 				$stored = $state['stored'] ?? array();
 				foreach ( $norm as $name => $value ) {
 					$stored[ $name ] = Schema::store( $spec['columns'][ $name ], $value );
 				}
 				$stored = array_replace( array_intersect_key( $spec['columns'], $stored ), $stored );
-				$rid    = $posts->stagedWrite( $collection, $id, $rid, $stored, $viewer?->user['id'] ?? null );
-				$meta   = array_diff_key( $state['meta'] ?? array(), array( 'error' => true ) );
-				self::write_meta( $rid, array( 'fields' => array_map( 'strval', array_keys( $stored ) ) ) + $meta );
-				self::reschedule( $rid, $meta ); // core clears the revision's cron event whenever the revision is saved
+				$meta   = array( 'fields' => array_map( 'strval', array_keys( $stored ) ) );
+				if ( $writer ) {
+					$meta['proposal'] = $viewer->user['id'];
+				} elseif ( isset( $state['meta']['proposal'] ) ) {
+					$meta['proposal']  = $state['meta']['proposal'];
+					$meta['reviewing'] = true; // An editor has taken over this revision.
+				}
+				$rid = $posts->stagedWrite( $collection, $id, $rid, $stored, $viewer?->user['id'] ?? null, isset( $meta['proposal'] ) );
+				self::write_meta( $rid, $meta );
 
 				return self::view( $spec, $collection, $live, self::state( $posts, $spec, $collection, $id, $rid ) ?? throw self::nothing( $collection, $pk ), $viewer );
 				}
 			)
 		);
+	}
+
+	/** Replace one named block in the visible version. The write rechecks its revision under lock. */
+	public static function stage_block( string $collection, int|string $pk, array $input, Viewer $viewer ): array {
+		[$db, $posts, $spec] = self::kind( $collection );
+		$path                = $input['path'] ?? null;
+		$block               = $input['block'] ?? null;
+		$rev                 = $input[ Rev::FIELD ] ?? null;
+		if ( ! is_string( $rev ) || '' === $rev ) {
+			throw HttpError::invalidInput( 'Send the _rev of the version you read', '/_rev' );
+		}
+		if ( ! is_array( $path ) || ! array_is_list( $path ) || ! $path || array_filter( $path, static fn ( $n ) => ! is_int( $n ) || $n < 0 ) ) {
+			throw HttpError::invalidInput( 'Use a nonempty array of zero-based block positions', '/path' );
+		}
+		if ( ! is_string( $block ) || self::block_range( $block, array( 0 ) ) !== array( 0, strlen( $block ) ) ) {
+			throw HttpError::invalidInput( 'Supply exactly one complete WordPress block', '/block' );
+		}
+		$field            = $spec['content'];
+		$text             = $db->snapshot(
+			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer, $field, $rev ): string {
+				[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer, proposals: true );
+				Rev::proposal( $collection, (int) $pk, $rev, $state['id'] ?? null );
+				$row = self::masked( $spec, $collection, array_replace( $live, $state['values'] ?? array() ), $viewer );
+				return $row[ $field ] ?? throw self::missing( $spec, $collection, $pk );
+			}
+		);
+		[$start, $length] = self::block_range( $text, $path ) ?? throw HttpError::invalidInput( 'No complete block at this path', '/path' );
+
+		return self::stage(
+			$collection,
+			$pk,
+			array(
+				$field     => substr_replace( $text, $block, $start, $length ),
+				Rev::FIELD => $rev,
+			),
+			$viewer
+		);
+	}
+
+	/** Core provides byte offsets. Preserve whitespace, unknown blocks and attributes outside the edit. */
+	private static function block_range( string $text, array $path ): ?array {
+		$scanner = new \WP_Block_Processor( $text );
+		$stack   = array();
+		$at      = array( 0 );
+		$start   = null;
+		while ( $scanner->next_delimiter() ) {
+			$kind = $scanner->get_delimiter_type();
+			$name = $scanner->get_block_type();
+			if ( \WP_Block_Processor::CLOSER === $kind ) {
+				if ( array_pop( $stack ) !== $name ) {
+					return null;
+				}
+				array_pop( $at );
+			} else {
+				if ( $at === $path ) {
+					$start = $scanner->get_span()->start;
+				}
+				if ( \WP_Block_Processor::OPENER === $kind ) {
+					$stack[] = $name;
+					$at[]    = 0;
+					continue;
+				}
+			}
+			if ( null !== $start && $at === $path ) {
+				$span = $scanner->get_span();
+
+				return array( $start, $span->start + $span->length - $start );
+			}
+			++$at[ count( $stack ) ];
+		}
+
+		return null;
 	}
 
 	/** The staged fields whose value differs from live, in schema order, as $viewer may read each side. */
@@ -151,7 +287,7 @@ final class Staged {
 
 		return $db->snapshot(
 			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer ): array {
-				[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer );
+				[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer, proposals: true );
 				$state        ??= throw self::nothing( $collection, $pk );
 				$before         = self::masked( $spec, $collection, $live, $viewer );
 				$after          = self::masked( $spec, $collection, array_replace( $live, $state['values'] ), $viewer );
@@ -170,7 +306,8 @@ final class Staged {
 				return array(
 					'id'      => $state['id'],
 					'changes' => $changes,
-				) + self::who( $state ) + array( Rev::FIELD => Rev::staged( $collection, (int) $pk ) );
+				) + self::who( $state ) + array( Rev::FIELD => Rev::staged( $collection, (int) $pk, $state['id'] ) )
+				+ ( self::pending_proposal( $state['id'], $state['meta'] ) && ( null === $viewer || Access::editor( $viewer ) ) ? array( 'proposal' => true ) : array() );
 			}
 		);
 	}
@@ -181,9 +318,8 @@ final class Staged {
 
 		return $db->transaction(
 			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover ): array {
-				self::open( $db, $posts, $spec, $collection, $pk, $viewer );
-				$rid = $posts->stagedLock( (int) $pk ) ?? throw self::nothing( $collection, $pk );
-				Rev::require( $collection, (int) $pk, $rev, $takeover, $viewer, staged: true );
+				[, $state] = self::open_for_write( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover );
+				$rid       = $state['id'];
 				self::retire( $posts, (int) $pk, $rid, 'discarded', $viewer );
 
 				return array( 'revision' => $rid );
@@ -196,17 +332,20 @@ final class Staged {
 	 * staged version ends in the same transaction. Returns the updated row as $viewer reads it.
 	 */
 	public static function promote( string $collection, int|string $pk, ?Viewer $viewer, mixed $rev = null, bool $takeover = false ): array {
+		return self::apply( $collection, $pk, $viewer, $rev, $takeover );
+	}
+
+	/** Scheduled promotions already hold the row lock. Use a savepoint so a failed update can be recorded. */
+	private static function apply( string $collection, int|string $pk, ?Viewer $viewer, mixed $rev, bool $takeover, ?int $locked_revision = null ): array {
 		[$db, $posts, $spec] = self::kind( $collection );
 
 		return $db->transaction(
-			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover ): array {
-				[$live] = self::open( $db, $posts, $spec, $collection, $pk, $viewer );
-				$id     = (int) $pk;
-				$rid    = $posts->stagedLock( $id ) ?? throw self::nothing( $collection, $pk );
-				Rev::require( $collection, $id, $rev, $takeover, $viewer, staged: true );
-				$state    = self::state( $posts, $spec, $collection, $id, $rid ) ?? throw self::nothing( $collection, $pk );
-				$patch    = self::patch( $spec, $collection, $state, $live, $viewer );
-				$previous = $db->actor();
+			static function () use ( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover, $locked_revision ): array {
+				[$live, $state] = self::open_for_write( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover, $locked_revision );
+				$id             = (int) $pk;
+				$rid            = $state['id'];
+				$patch          = self::patch( $spec, $collection, $state, $live, $viewer );
+				$previous       = $db->actor();
 				$db->setActor( $viewer?->user );
 				try {
 					$row = $db->update( $collection, $patch, array( $spec['primaryKey'] => $id ), true, $viewer )[0]
@@ -242,12 +381,10 @@ final class Staged {
 
 		return $db->transaction(
 			static function () use ( $db, $posts, $spec, $collection, $pk, $time, $viewer, $rev, $takeover ): array {
-				[$live] = self::open( $db, $posts, $spec, $collection, $pk, $viewer );
-				$id     = (int) $pk;
-				$rid    = $posts->stagedLock( $id ) ?? throw self::nothing( $collection, $pk );
-				Rev::require( $collection, $id, $rev, $takeover, $viewer, staged: true );
-				$state = self::state( $posts, $spec, $collection, $id, $rid ) ?? throw self::nothing( $collection, $pk );
-				$meta  = array_diff_key(
+				[$live, $state] = self::open_for_write( $db, $posts, $spec, $collection, $pk, $viewer, $rev, $takeover );
+				$id             = (int) $pk;
+				$rid            = $state['id'];
+				$meta           = array_diff_key(
 					$state['meta'],
 					array(
 						'promoteAt' => true,
@@ -262,9 +399,19 @@ final class Staged {
 						}
 						self::checked( $db, $spec, $collection, self::patch( $spec, $collection, $state, $live, $viewer ), $live, array_replace( $live, $state['values'] ), $viewer );
 					}
+					$actor = self::actor( $viewer );
+					if ( isset( $meta['proposal'] ) ) {
+						// Older workers only accept a scalar actor. Keep the reviewer and approval
+						// together so a rollback refuses the event and leaves the proposal for review.
+						$meta['reviewing'] = true;
+						$actor             = array(
+							'reviewer' => $actor,
+							'approved' => self::approval( $collection, $id, $state ),
+						);
+					}
 					$meta += array(
 						'promoteAt' => gmdate( 'Y-m-d\TH:i:s.000\Z', $time ),
-						'promoteBy' => self::actor( $viewer ),
+						'promoteBy' => $actor,
 					);
 				}
 				self::write_meta( $rid, $meta );
@@ -277,7 +424,7 @@ final class Staged {
 
 	/**
 	 * A signed link to the staged version that works without signing in until it expires, the staged
-	 * version is promoted or discarded, or the site's keys change.
+	 * version is promoted, discarded or superseded, or the site's keys change.
 	 *
 	 * @return array{token: string, expiresAt: string, api: string, url: ?string}
 	 */
@@ -455,29 +602,63 @@ final class Staged {
 
 	/**
 	 * `publish_future_post` for a staged revision: its scheduled promote is due. It runs as the user
-	 * who scheduled it, as a request of theirs would now. A promote that is refused or fails is not
-	 * retried: the reason is kept on the staged version for its editors to read.
+	 * who scheduled it, as a request of theirs would now. Transient failures retry after rollback. Other
+	 * promotion failures stay on the staged version for its editors to read.
 	 */
 	public static function due( mixed $revision ): void {
 		$plugin = Plugin::instance();
 		$post   = get_post( is_object( $revision ) ? $revision : (int) $revision );
 		if ( null === $plugin || ! $post instanceof \WP_Post || 'revision' !== $post->post_type
-			|| $post->post_name !== WpPostStore::stagedName( (int) $post->post_parent ) // phpcs:ignore WordPress.PHP.YodaConditions.NotYoda -- Preserve the existing comparison order.
+			|| ! in_array( $post->post_name, WpPostStore::staged_names( (int) $post->post_parent ), true )
 			|| ( $collection = CoreAccess::collection( (string) get_post_type( $post->post_parent ) ) ) === null // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Keep the assignment and its test together.
 			|| ! self::enabled( $plugin->schema->collection( $collection ) ) ) {
 			return;
 		}
-		$meta = self::read_meta( $post->ID );
-		$at   = is_string( $meta['promoteAt'] ?? null ) ? strtotime( $meta['promoteAt'] ) : false;
-		if ( false === $at ) {
+		if ( null !== $plugin->unavailable() ) {
+			self::enqueue( $post->ID, time() + 60 );
 			return;
 		}
-		if ( $at > self::now() || $plugin->unavailable() !== null ) {
-			wp_schedule_single_event( max( $at, time() + 60 ), self::CRON, array( $post->ID ) ); // early, or storage is behind
-			return;
+
+		// Cron can already be running when an editor cancels, replaces or discards this revision.
+		// Hold the item lock through both the promotion and any failure recorded against it.
+		[$db, $posts] = self::kind( $collection );
+		$promote      = static function () use ( $posts, $collection, $post ): void {
+			$rid = $posts->stagedLock( (int) $post->post_parent );
+			if ( $rid !== $post->ID ) {
+				return;
+			}
+			$meta = self::read_meta( $rid );
+			$at   = is_string( $meta['promoteAt'] ?? null ) ? strtotime( $meta['promoteAt'] ) : false;
+			if ( false === $at ) {
+				return;
+			}
+			if ( $at > self::now() ) {
+				self::enqueue( $rid, $at );
+				return;
+			}
+			self::run_due( $collection, $post, $meta );
+		};
+		$previous     = get_current_user_id();
+		try {
+			$plugin->connection()->isolatingAfterCommit(
+				static function ( \Throwable $error ) use ( $post ): void {
+					error_log( '[spacepress] Scheduled revision ' . $post->ID . ' committed but a callback failed: ' . $error::class );
+				},
+				static fn () => $db->transaction( $promote )
+			);
+		} catch ( DbError | HttpError $error ) {
+			if ( $error instanceof DbError ? ! $error->is_transient() : 409 !== $error->status ) {
+				throw $error;
+			}
+			// Core consumed this event. Retry after rollback, rechecking the same revision under lock.
+			self::enqueue( $post->ID, time() + 60 );
+		} finally {
+			wp_set_current_user( $previous );
 		}
-		$by       = $meta['promoteBy'] ?? null;
-		$previous = get_current_user_id();
+	}
+
+	private static function run_due( string $collection, \WP_Post $post, array $meta ): void {
+		$by = isset( $meta['proposal'] ) ? ( $meta['promoteBy']['reviewer'] ?? null ) : ( $meta['promoteBy'] ?? null );
 		try {
 			// The promote runs as exactly who scheduled it. Only the trusted CLI's own schedule
 			// promotes trusted; anything else unrecognised is refused, never promoted as the system.
@@ -495,8 +676,11 @@ final class Staged {
 			} else {
 				throw new HttpError( 403, 'forbidden', 'This scheduled promote names no one who may make it' );
 			}
-			self::promote( $collection, (int) $post->post_parent, $viewer );
+			self::apply( $collection, (int) $post->post_parent, $viewer, null, false, $post->ID );
 		} catch ( \Throwable $e ) {
+			if ( $e instanceof DbError && $e->is_transient() ) {
+				throw $e;
+			}
 			$problem = \SpacePress\App::problem( $e );
 			self::write_meta(
 				$post->ID,
@@ -516,8 +700,6 @@ final class Staged {
 				)
 			);
 			self::reschedule( $post->ID, array() );
-		} finally {
-			wp_set_current_user( $previous );
 		}
 	}
 
@@ -533,9 +715,8 @@ final class Staged {
 		if ( ! $store instanceof CompositeStore ) {
 			return $response;
 		}
-		// Every staged revision that was promoted or discarded (they keep their record,
-		// `_sp_staged`): none of them is a version a reader saw. Core counts `inherit` revisions
-		// only, so the current staged revision, with its own status, is not in its count.
+		// Retired staged revisions keep their `_sp_staged` record. None was a version readers saw.
+		// Core counts only `inherit` revisions, which already excludes the current staged version.
 		$wpdb   = $store->db->wpdb();
 		$hidden = array_map(
 			'intval',
@@ -697,7 +878,7 @@ final class Staged {
 			if ( $op['name'] !== $name ) {
 				continue;
 			}
-			if ( ! in_array( $op['op'], array( 'stage', 'staged-get', 'staged-compare', 'staged-promote', 'staged-discard', 'staged-preview' ), true ) ) {
+			if ( ! in_array( $op['op'], array( 'stage', 'stage-block', 'staged-get', 'staged-compare', 'staged-promote', 'staged-discard', 'staged-preview' ), true ) ) {
 				return true;
 			}
 			$plugin     = Plugin::instance();
@@ -709,6 +890,9 @@ final class Staged {
 			$plugin->app(); // rule functions live in the app's functions.php
 			$spec = $plugin->schema->collection( $collection );
 			$rule = \SpacePress\Access::collectionRules( $spec )['update'];
+			if ( isset( $rule['contributor'] ) && ! Access::editor( $viewer ) ) {
+				return Access::contributes( $rule, $viewer ) && in_array( $op['op'], array( 'stage', 'stage-block', 'staged-get', 'staged-compare' ), true );
+			}
 			try {
 				$r = $plugin->db()->current( static fn () => \SpacePress\Access::evaluate( $rule, $viewer, 'update', null, $spec['columns'], $collection ) );
 			} catch ( \Throwable ) {
@@ -737,10 +921,43 @@ final class Staged {
 	}
 
 	/** The item's stored row, or the 404 of a missing item. */
-	private static function item( Db $db, array $spec, string $collection, int|string $pk ): array {
+	private static function item( Db $db, array $spec, string $collection, int|string $pk, ?Viewer $viewer, bool $writer = false ): array {
+		if ( null !== $viewer && isset( $spec['access']['update']['contributor'] ) && ! Access::editor( $viewer ) ) {
+			$post = $writer && ( is_int( $pk ) || preg_match( '/^[1-9]\d{0,17}$/D', $pk ) ) ? get_post( (int) $pk ) : null;
+			if ( ! $post instanceof \WP_Post || 'publish' !== $post->post_status || '' !== $post->post_password || ! ( $spec['api']['get'] ?? true )
+				|| ! $db->permits( $collection, 'read', (int) $pk, $viewer ) ) {
+				throw self::missing( $spec, $collection, $pk );
+			}
+		}
 		$row = is_int( $pk ) || preg_match( '/^\d{1,18}$/D', $pk ) ? $db->editorRow( $collection, (int) $pk ) : null;
 
 		return $row ?? throw self::missing( $spec, $collection, $pk );
+	}
+
+	/**
+	 * Authorize and check the same locked revision. An update rule can depend on the staged fields,
+	 * so the lock and token check must see the payload that granted access in open().
+	 *
+	 * @return array{array, array}
+	 */
+	private static function open_for_write( Db $db, WpPostStore $posts, array $spec, string $collection, int|string $pk, ?Viewer $viewer, mixed $rev, bool $takeover, ?int $locked_revision = null ): array {
+		// Reject unauthorized requests before they can wait on another editor's lock.
+		// Cron already holds it. Successful writes always recheck access on the locked data.
+		if ( null !== $viewer && null === $locked_revision ) {
+			self::open( $db, $posts, $spec, $collection, $pk, $viewer );
+		}
+		[$live, $state] = self::open( $db, $posts, $spec, $collection, $pk, $viewer, true, $locked_revision );
+		if ( null === $state ) {
+			throw self::nothing( $collection, $pk );
+		}
+		Rev::require( $collection, (int) $pk, $rev, $takeover, $viewer, staged: true, data: $state['values'], revision: $state['id'] );
+		if ( null === $locked_revision ) {
+			self::require_review( $state, $rev );
+		} elseif ( isset( $state['meta']['proposal'] ) && ( $state['meta']['promoteBy']['approved'] ?? null ) !== self::approval( $collection, (int) $pk, $state ) ) {
+			throw new HttpError( 409, 'stale_revision', 'The item changed after review. Review the changes again before publishing.' );
+		}
+
+		return array( $live, $state );
 	}
 
 	/**
@@ -750,16 +967,27 @@ final class Staged {
 	 *
 	 * @return array{array, ?array}
 	 */
-	private static function open( Db $db, WpPostStore $posts, array $spec, string $collection, int|string $pk, ?Viewer $viewer ): array {
-		$live  = self::item( $db, $spec, $collection, $pk );
-		$id    = (int) $pk;
-		$state = self::state( $posts, $spec, $collection, $id, $posts->stagedId( $id ) );
+	private static function open( Db $db, WpPostStore $posts, array $spec, string $collection, int|string $pk, ?Viewer $viewer, bool $write = false, ?int $locked_revision = null, bool $proposals = false ): array {
+		$writer = $proposals && null !== $viewer && Access::contributes( $spec['access']['update'] ?? array(), $viewer );
+		$live   = self::item( $db, $spec, $collection, $pk, $viewer, $writer );
+		$id     = (int) $pk;
+		$rid    = $locked_revision ?? ( $write ? $posts->stagedLock( $id ) : $posts->stagedId( $id ) );
+		$state  = self::state( $posts, $spec, $collection, $id, $rid );
+		if ( $writer ) {
+			self::require_owner( $spec, $collection, $pk, $viewer, $state, $rid );
+
+			return array( $live, $state );
+		}
 		// Whatever is staged, a caller the rule doesn't cover gets the same 404, even from a rule
 		// that throws on the staged data.
-		$permits = static function ( ?array $data ) use ( $db, $collection, $id, $viewer ): bool {
+		$permits = static function ( ?array $data ) use ( $db, $collection, $id, $viewer, $locked_revision ): bool {
 			try {
 				return $db->permits( $collection, 'update', $id, $viewer, $data );
-			} catch ( \Throwable ) {
+			} catch ( \Throwable $error ) {
+				// Cron can retry a failed database read without disclosing the item to a caller.
+				if ( null !== $locked_revision && $error instanceof DbError && $error->is_transient() ) {
+					throw $error;
+				}
 				return false;
 			}
 		};
@@ -772,6 +1000,24 @@ final class Staged {
 		}
 
 		return array( $live, $state );
+	}
+
+	/** Never reveal another writer's proposal, a reviewer's edits or a scheduled version. */
+	private static function require_owner( array $spec, string $collection, int|string $pk, Viewer $viewer, ?array $state, ?int $rid ): void {
+		if ( null !== $rid && ( ( $state['meta']['proposal'] ?? null ) !== $viewer->user['id'] || isset( $state['meta']['reviewing'] ) || isset( $state['meta']['promoteAt'] ) ) ) {
+			throw self::missing( $spec, $collection, $pk );
+		}
+	}
+
+	/** Schedule metadata changes the staged token. Bind approval to the live base and the exact proposed values. */
+	private static function approval( string $collection, int $id, array $state ): string {
+		return hash( 'sha256', (string) Js::jsonStringify( array( Rev::live( $collection, $id ), $state['id'], $state['stored'] ) ) );
+	}
+
+	private static function require_review( array $state, mixed $rev ): void {
+		if ( isset( $state['meta']['proposal'] ) && null === $rev ) {
+			throw HttpError::invalidInput( 'Send the _rev of the proposal you reviewed', '/_rev' );
+		}
 	}
 
 	private static function missing( array $spec, string $collection, int|string $pk ): HttpError {
@@ -790,7 +1036,7 @@ final class Staged {
 	 */
 	private static function state( WpPostStore $posts, array $spec, string $collection, int $id, ?int $rid ): ?array {
 		$revision = null === $rid ? null : $posts->revision( $collection, $id, $rid );
-		if ( null === $revision || get_post( $rid )?->post_name !== WpPostStore::stagedName( $id ) ) {
+		if ( null === $revision || ! in_array( get_post( $rid )?->post_name, WpPostStore::staged_names( $id ), true ) ) {
 			return null;
 		}
 		$meta   = self::read_meta( $rid );
@@ -816,7 +1062,7 @@ final class Staged {
 			'row'    => $row,
 			'fields' => array_values( array_filter( $state['fields'], static fn ( string $name ): bool => array_key_exists( $name, $row ) ) ),
 		)
-			+ self::who( $state ) + array( Rev::FIELD => Rev::staged( $collection, (int) $live[ $spec['primaryKey'] ] ) );
+			+ self::who( $state ) + array( Rev::FIELD => Rev::staged( $collection, (int) $live[ $spec['primaryKey'] ], $state['id'] ) );
 	}
 
 	/** Who staged last and when, and the scheduled promote (or why it did not run). */
@@ -914,7 +1160,7 @@ final class Staged {
 		return $norm;
 	}
 
-	/** The staged revision becomes an ordinary one, recorded as promoted or discarded and by whom. */
+	/** The staged revision becomes an ordinary one, recording who promoted, discarded or superseded it. */
 	private static function retire( WpPostStore $posts, int $id, int $rid, string $how, ?Viewer $viewer ): void {
 		$meta = self::read_meta( $rid );
 		self::reschedule( $rid, array() );
@@ -957,9 +1203,24 @@ final class Staged {
 		}
 		Plugin::instance()?->connection()->touchOption( 'cron' ); // a rollback must not leave the cached schedule behind
 		wp_clear_scheduled_hook( self::CRON, array( $rid ) );
-		if ( false !== $at ) {
-			wp_schedule_single_event( $at, self::CRON, array( $rid ) );
+		if ( false !== $at && ! self::enqueue( $rid, $at ) ) {
+			throw new HttpError( 503, 'unavailable', 'WordPress could not schedule this promotion. Please retry.' );
 		}
+	}
+
+	/** Core also returns false for a duplicate. An earlier event rechecks the due time. */
+	private static function enqueue( int $rid, int $at ): bool {
+		$args = array( $rid );
+		if ( wp_schedule_single_event( $at, self::CRON, $args ) ) {
+			return true;
+		}
+		$next = wp_next_scheduled( self::CRON, $args );
+		if ( false !== $next && $next <= $at ) {
+			return true;
+		}
+		error_log( '[spacepress] WordPress could not schedule promotion for revision ' . $rid );
+
+		return false;
 	}
 
 	/** @return ?array{collection: string, id: int, revision: int} what a valid, unexpired token names, while it is still staged */
@@ -973,7 +1234,7 @@ final class Staged {
 			return null;
 		}
 		$revision = get_post( $claim[2] );
-		if ( ! $revision instanceof \WP_Post || (int) $revision->post_parent !== $claim[1] || $revision->post_name !== WpPostStore::stagedName( $claim[1] ) ) { // phpcs:ignore WordPress.PHP.YodaConditions.NotYoda -- Preserve the existing comparison order.
+		if ( ! $revision instanceof \WP_Post || (int) $revision->post_parent !== $claim[1] || ! in_array( $revision->post_name, WpPostStore::staged_names( $claim[1] ), true ) ) { // phpcs:ignore WordPress.PHP.YodaConditions.NotYoda -- Preserve the existing comparison order.
 			return null;
 		}
 

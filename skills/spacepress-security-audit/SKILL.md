@@ -1,7 +1,7 @@
 ---
 name: spacepress-security-audit
 description: "Use when auditing or hardening a SpacePress project's authorization and safety: checking collection/table access rules, field-level .access(), viewer-scoped db.<kind> vs db.system.<kind>, HTTP route access rules, and WordPress Abilities readonly/destructive annotations."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Audit authorization and security

@@ -12,15 +12,20 @@ type Release = {
 export const releases: Release[] = [
   {
     id: "latest",
-    title: "Latest release",
+    title: "What’s new",
     date: "",
     dateLabel: "Changes since 1.0.1",
-    compare: "v1.0.1...09b7164a3857ffd57147a66f796cc0b47fc6d8e2",
+    compare: "v1.0.1...main",
     changes: [
       {
         topic: "Upgrade",
         href: "/docs/getting-started/installation#upgrade-an-existing-app",
         text: "Update the project CLI, then run `spacepress generate` to recreate local types, the client, OpenAPI and theme CSS. Commit migrations and locks alongside the source.",
+      },
+      {
+        topic: "Action inputs",
+        href: "/docs/core/actions-jobs-routes#server-functions",
+        text: "Define query and mutation inputs with field builders or reuse a column’s constraints. SpacePress validates each call and uses the same fields for the typed client and OpenAPI.",
       },
       {
         topic: "Editable imports",

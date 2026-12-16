@@ -214,16 +214,9 @@ final class JsJobs {
 		);
 	}
 
-	/**
-	 * Fast-path `await` for synchronous runtime calls (`db.*`, `globals.*`, etc.) that produce a
-	 * directly settled value: avoids allocating `JsPromise`, `Closure`, and `SplQueue` entries when
-	 * outside a Fiber and no microtasks are queued, while preserving exact ES2019 semantics otherwise.
-	 */
+	/** Compatibility with callers of the synchronous shortcut. await() handles idle roots directly. */
 	public static function sync( mixed $value ): mixed {
-		if ( \Fiber::getCurrent() !== null || $value instanceof JsPromise || ( null !== self::$queue && ! self::$queue->isEmpty() ) ) {
-			return self::await( $value );
-		}
-		return $value;
+		return self::await( $value );
 	}
 
 	/**
@@ -234,22 +227,23 @@ final class JsJobs {
 		if ( '' !== $site ) {
 			self::$last_site = $site;
 		}
-		if ( \Fiber::getCurrent() === null && ( null === self::$queue || self::$queue->isEmpty() ) ) {
-			if ( ! $value instanceof JsPromise ) {
-				return $value;
-			}
-			if ( JsPromise::FULFILLED === $value->state ) {
-				return $value->result;
-			}
-		}
-		$promise = JsPromise::from( $value );
-		if ( \Fiber::getCurrent() !== null ) {
-			[$rejected, $result] = \Fiber::suspend( $promise );
+		if ( null !== \Fiber::getCurrent() ) {
+			[$rejected, $result] = \Fiber::suspend( JsPromise::from( $value ) );
 			if ( $rejected ) {
 				throw Js::throwable( $result ); }
 			return $result;
 		}
-		return self::settle( $promise, $site );
+		if ( null === self::$queue || self::$queue->isEmpty() ) {
+			if ( ! is_object( $value ) ) {
+				return $value; }
+			if ( $value instanceof JsPromise ) {
+				if ( JsPromise::FULFILLED === $value->state ) {
+					return $value->result; }
+			} elseif ( ! JsPromise::may_adopt_thenable( $value ) ) {
+				return $value;
+			}
+		}
+		return self::settle( JsPromise::from( $value ), $site );
 	}
 
 	/**

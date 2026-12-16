@@ -29,7 +29,7 @@ import {
  * @param {string} [props.stylesId] - The ID of the user's global styles to use.
  * @return Editor settings.
  */
-export function useEditorSettings( { stylesId }: { stylesId: string } ) {
+export function useEditorSettings( { stylesId, post }: { stylesId: string; post?: number } ) {
 	const { baseGlobalStyles, editorSettings } = useSelect< {
 		baseGlobalStyles: GlobalStylesConfig | undefined;
 		editorSettings: {
@@ -41,9 +41,9 @@ export function useEditorSettings( { stylesId }: { stylesId: string } ) {
 				select(
 					coreStore
 				).__experimentalGetCurrentThemeBaseGlobalStyles(),
-			editorSettings: select( coreDataNextStore ).getEditorSettings(),
+			editorSettings: select( coreDataNextStore ).getEditorSettings( post ),
 		} ),
-		[]
+		[ post ]
 	);
 	const { user: userGlobalStyles } = useUserGlobalStyles( stylesId );
 	// The block styles in the config need the block types, which the editor

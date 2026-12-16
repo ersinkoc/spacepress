@@ -1,7 +1,7 @@
 ---
 name: spacepress-markdown-sync
 description: "Use when setting up or troubleshooting two-way Markdown and Git sync in a SpacePress project: configuring sync globs on collections, syncing with spacepress sync, handling UIDs and 3-way merge conflicts, or enabling GitHub sync workflows."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Configure two-way Markdown and Git sync

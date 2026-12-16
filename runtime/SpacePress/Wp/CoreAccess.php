@@ -230,6 +230,10 @@ final class CoreAccess {
 		if ( null === $viewer || ( 'read_post' !== $cap && null === $viewer->user ) ) {
 			return false;
 		}
+		if ( in_array( $cap, array( 'publish_post', 'delete_post' ), true )
+			&& isset( self::schema()->collection( $collection )['access']['update']['contributor'] ) && ! Access::editor( $viewer ) ) {
+			return false;
+		}
 		if ( 'auto-draft' === $post->post_status ) {
 			// "Add New" makes an auto-draft the editor loads and saves: its author's, under the create rule.
 			return null !== $viewer->user && (int) $post->post_author === $viewer->user['id'] && self::rule_may_allow( $collection, 'create', $viewer );
@@ -274,6 +278,7 @@ final class CoreAccess {
 			) !== array(),
 			'manage' => self::rule_may_allow( $collection, 'create', $viewer ) || self::rule_may_allow( $collection, 'update', $viewer ) || self::rule_may_allow( $collection, 'delete', $viewer ),
 			'create' => self::rule_may_allow( $collection, 'create', $viewer ),
+			'publish' => Access::editor( $viewer ),
 			'edit' => self::rule_may_allow( $collection, 'update', $viewer ) || self::rule_may_allow( $collection, 'create', $viewer ),
 			'delete' => self::rule_may_allow( $collection, 'delete', $viewer ),
 			'updateAll' => self::unrestricted( $collection, 'update', $viewer ),
@@ -293,7 +298,7 @@ final class CoreAccess {
 				self::$primitives += array(
 					"create_$t"           => array( $name, 'create' ),
 					"edit_$t"             => array( $name, 'edit' ),
-					"publish_$t"          => array( $name, 'edit' ),
+					"publish_$t"          => array( $name, isset( $spec['access']['update']['contributor'] ) ? 'publish' : 'edit' ),
 					"edit_others_$t"      => array( $name, 'updateAll' ),
 					"edit_published_$t"   => array( $name, 'updateAll' ),
 					"edit_private_$t"     => array( $name, 'updateAll' ),
@@ -513,6 +518,20 @@ final class CoreAccess {
 	}
 
 	// ================================================================ viewers
+
+	/** Only expose the signed-in writer's own grants, never other users' roles or capabilities. */
+	public static function contributions( Plugin $plugin, ?Viewer $viewer ): array {
+		$kinds = array();
+		if ( null !== $viewer && null !== $viewer->user && ! Access::editor( $viewer ) ) {
+			foreach ( $plugin->schema->collections() as $name => $spec ) {
+				if ( Access::contributes( $spec['access']['update'] ?? array(), $viewer ) ) {
+					$kinds[ $name ] = $viewer->user['id'];
+				}
+			}
+		}
+
+		return $kinds;
+	}
 
 	/** The viewer of this request (null when the account is suspended). */
 	public static function viewer(): ?Viewer {
@@ -1186,6 +1205,7 @@ final class CoreAccess {
 			$data['status'] = array(
 				'publish' => 'published',
 				'future'  => 'scheduled',
+				'pending' => isset( $spec['access']['update']['contributor'] ) ? 'pending' : 'draft',
 			)[ $status ] ?? 'draft';
 		}
 		// Core `meta` (PostMeta): each field under its own name, in SpacePress's value form.

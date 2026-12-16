@@ -114,40 +114,11 @@ function sp_admin_screens() {
 /** The entity a screen is in WordPress's entity fields and actions registries: kind, then name. */
 const SP_ADMIN_SCREEN_ENTITY_KIND = 'spAdminScreen';
 
-/**
- * WordPress 7.2 holds fields and actions per entity in core registries (`wp_register_entity_fields()`,
- * `wp_register_entity_actions()`, served at `/wp/v2/entity-fields` and `/wp/v2/entity-actions`).
- * When the running WordPress has them, every screen's fields and actions are registered there, as the
- * entity `spAdminScreen` / `<id>`, and the screen reads them back from there: core is the registry,
- * and anything that reads core's registries sees them. On 7.1 (SpacePress's floor) the declaration is the
- * registry. The declared shapes are core's (a field is a DataViews field; an action carries core's
- * `id`, `label`, `isPrimary`, `supportsBulk`, `context`), plus `ability` and `input`, which core
- * keeps because its action schema allows more properties.
- *
- * @return array{fields: bool, actions: bool}
- */
-function sp_admin_screen_core_registries() {
-	return array(
-		'fields'  => function_exists( 'wp_register_entity_fields' ) && function_exists( 'wp_get_registered_entity_fields' ),
-		'actions' => function_exists( 'wp_register_entity_actions' ) && function_exists( 'wp_get_registered_entity_actions' ),
-	);
-}
-
-/** A screen's fields: the list's or the form's. */
-function sp_admin_screen_fields( $screen ) {
-	return array_values( (array) ( $screen['view']['fields'] ?? $screen['form']['fields'] ?? array() ) );
-}
-
-/** A field as core's registry takes it: the declaration's own (core's type list includes `array`). */
-function sp_admin_screen_core_field( $field ) {
-	return $field;
-}
-
 add_action(
 	'wp_entity_fields_api_init',
 	static function () {
 		foreach ( sp_admin_screens() as $id => $screen ) {
-			$fields = array_map( 'sp_admin_screen_core_field', sp_admin_screen_fields( $screen ) );
+			$fields = array_values( (array) ( $screen['view']['fields'] ?? $screen['form']['fields'] ?? array() ) );
 			if ( $fields ) {
 				wp_register_entity_fields( 'spacepress-admin', SP_ADMIN_SCREEN_ENTITY_KIND, $id, $fields );
 			}
@@ -169,7 +140,7 @@ add_action(
 
 /**
  * The declaration as the component reads it: data resolved for the current user; fields and actions
- * from core's registries when WordPress has them, else from the declaration.
+ * from core's entity registries, including changes by other plugins.
  *
  * @param array $screen A registered screen.
  * @return array
@@ -181,23 +152,18 @@ function sp_admin_screen_payload( $screen ) {
 	if ( $data instanceof \Closure ) {
 		$data = $data();
 	}
-	$core    = sp_admin_screen_core_registries();
-	$fields  = sp_admin_screen_fields( $screen );
-	$actions = array_values( (array) $screen['actions'] );
-	if ( $core['fields'] ) {
-		// Core's definition, with the declared `array` type kept for how the screen shows a list value.
-		$declared = array_column( $fields, null, 'id' );
-		$fields   = array();
-		foreach ( wp_get_registered_entity_fields( SP_ADMIN_SCREEN_ENTITY_KIND, $screen['id'] ) as $field ) {
-			unset( $field['origin'] );
-			$fields[] = array_merge( $field, array_intersect_key( $declared[ $field['id'] ] ?? array(), array( 'type' => true ) ) );
-		}
+	$fields = array();
+	foreach ( wp_get_registered_entity_fields( SP_ADMIN_SCREEN_ENTITY_KIND, $screen['id'] ) as $field ) {
+		unset( $field['origin'] );
+		$fields[] = $field;
 	}
-	if ( $core['actions'] ) {
-		$actions = array();
-		foreach ( wp_get_registered_entity_actions( SP_ADMIN_SCREEN_ENTITY_KIND, $screen['id'] ) as $action ) {
+
+	// Actions without an ability need their own script module, which the screen does not load.
+	$actions = array();
+	foreach ( wp_get_registered_entity_actions( SP_ADMIN_SCREEN_ENTITY_KIND, $screen['id'] ) as $action ) {
+		if ( isset( $action['ability'] ) ) {
 			unset( $action['origin'] );
-			$actions[] = $action;
+			$actions[] = sp_admin_screen_action( $action );
 		}
 	}
 	$view = $screen['view'];
@@ -217,13 +183,11 @@ function sp_admin_screen_payload( $screen ) {
 		'description' => $screen['description'],
 		'view'        => $view,
 		'form'        => $form,
-		// Only actions bound to an ability run here; one another plugin added to the entity in core
-		// without one has a script module of its own, which this screen does not load.
-		'actions'     => array_values( array_map( 'sp_admin_screen_action', array_filter( $actions, static fn ( $a ) => isset( $a['ability'] ) ) ) ),
+		'actions'     => $actions,
 		'data'        => $data,
 		'registry'    => array(
-			'fields'  => $core['fields'] ? 'core' : 'spacepress-admin',
-			'actions' => $core['actions'] ? 'core' : 'spacepress-admin',
+			'fields'  => 'core',
+			'actions' => 'core',
 		),
 	);
 }
@@ -236,7 +200,7 @@ function sp_admin_screen_payload( $screen ) {
  * @return array
  */
 function sp_admin_screen_action( $action ) {
-	$ability     = function_exists( 'wp_get_ability' ) && wp_has_ability( $action['ability'] ) ? wp_get_ability( $action['ability'] ) : null;
+	$ability     = wp_has_ability( $action['ability'] ) ? wp_get_ability( $action['ability'] ) : null;
 	$annotations = $ability ? (array) $ability->get_meta_item( 'annotations', array() ) : array();
 	$method      = 'POST';
 	if ( ! empty( $annotations['readonly'] ) ) {

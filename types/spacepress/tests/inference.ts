@@ -1,10 +1,13 @@
 // Positive checks: inferred types are exactly what the 1.0 spec says.
-import { defineConfig, f, job, mutation, type AccessCtx, type BlockValue, type InferInsertModel, type InferSelectModel, type MediaRow, type MutationCtx, type User, type ValidateCtx } from "spacepress";
+import { collection, defineConfig, f, job, mutation, type AccessCtx, type BlockValue, type InferInsertModel, type InferSelectModel, type MediaRow, type MutationCtx, type User, type ValidateCtx } from "spacepress";
 import { db } from "spacepress/server";
 import { authors, comments, items, locations, notes, posts, settings, shoppingList } from "./schema";
 
 export type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 export declare function expectType<T extends true>(): void;
+
+const guides = collection({ title: f.text() }, { contributors: true });
+expectType<Equal<InferSelectModel<typeof guides>["status"], "draft" | "pending" | "published" | "scheduled">>();
 
 type Item = InferSelectModel<typeof items>;
 type Location = InferSelectModel<typeof locations>;

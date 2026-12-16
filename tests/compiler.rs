@@ -1308,8 +1308,29 @@ fn rejects_access_rules_that_cant_hold() {
         "spacepress.config.ts:3:39",
     );
 
-    // Additional read-only enforcement checks: global writes and kind writes are refused in access rules.
+    // Reject invalid contribution grants and writes from access rules.
     for (name, body, needle) in [
+        (
+            "contributors-table",
+            r#"import { table, f, defineConfig } from "spacepress";
+export const items = table({ title: f.text() }, { contributors: true });
+export default defineConfig({});"#,
+            "WordPress authorship",
+        ),
+        (
+            "contributors-author",
+            r#"import { collection, f, defineConfig } from "spacepress";
+export const items = collection({ title: f.text(), author: f.text() }, { contributors: true });
+export default defineConfig({});"#,
+            "WordPress authorship",
+        ),
+        (
+            "contributors-access",
+            r#"import { collection, f, defineConfig } from "spacepress";
+export const items = collection({ title: f.text() }, { contributors: true, access: { update: "author" } });
+export default defineConfig({});"#,
+            "editor-only writes",
+        ),
         (
             "global-write",
             r#"import { table, global, f, defineConfig } from "spacepress";
@@ -4508,7 +4529,7 @@ fn rejects_phase2_static_contracts() {
             "function bump(value: { count: 0 | 1 }) { value.count++; } bump({ count: 2 }); return true;",
             "function expects",
         ),
-        ("return 'ab'.startsWith('b', 1);", "with a position isn't supported"),
+        ("return 'ab'.startsWith('b', 1, 2);", "unsupported overload"),
         (
             "return 'ab'.lastIndexOf('b', Number(undefined)) === 1;",
             "position must be a literal number, null or undefined",

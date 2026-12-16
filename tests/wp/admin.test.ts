@@ -45,8 +45,8 @@ test("the built artifact ships spacepress-admin and the harness activated it aft
   assert.match(assets.data.scripts.iris.src, /iris/);
   assert.match(assets.data.scripts.xfn.src, /xfn/);
   assert.match(assets.data.styles['wp-color-picker'].src, /color-picker/);
-  assert.equal(assets.data.scripts['wp-color-picker'].version, 'plugin-kept');
-  assert.equal(assets.data.styles['wp-color-picker'].version, 'style-kept');
+  assert.deepEqual(new URL(assets.data.scripts['wp-color-picker'].src).searchParams.getAll('ver'), ['plugin-kept']);
+  assert.deepEqual(new URL(assets.data.styles['wp-color-picker'].src).searchParams.getAll('ver'), ['style-kept']);
   assert.match(assets.data.inline_scripts.before['wp-color-picker'], /window.spPickerConfig = true/);
 });
 
@@ -150,6 +150,22 @@ test("activating SpacePress Admin from the Plugins screen registers WordPress re
   }
 });
 
+test("the native attachment editor uses core fields with SpacePress sorting and actions", async () => {
+  const request = async (endpoint: string) => {
+    const response = await fetch(`${site}/wp-json/wp/v2/${endpoint}?kind=postType&name=attachment`, { headers: auth("editor") });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const { fields } = await request("entity-fields");
+  for (const id of ["mime_type", "attached_to"]) {
+    const field = fields.find((f: { id: string }) => f.id === id);
+    assert.equal(field.origin.registeredBy, "core");
+    assert.equal(field.enableSorting, true, id);
+  }
+  const { actions } = await request("entity-actions");
+  assert.deepEqual(actions.filter((a: { id: string }) => ["duplicate-post", "move-to-trash"].includes(a.id)), []);
+});
+
 test("a declared screen: its declaration is served to users who may open it, with each action's method", async () => {
   const anon = await fetch(`${site}/wp-json/spacepress-admin/v1/screens/test-comments`);
   assert.equal(anon.status, 401);
@@ -162,19 +178,11 @@ test("a declared screen: its declaration is served to users who may open it, wit
   // The method comes from the ability's annotations: an update runs over POST.
   assert.deepEqual(screen.actions.map((a: { id: string; method: string }) => [a.id, a.method]), [["approve", "POST"]]);
   assert.deepEqual(screen.data, ["Approving a comment publishes it."]);
-  // WordPress 7.2 keeps fields and actions per entity in its own registries: when the running
-  // WordPress has them, the screen's are registered there (entity spAdminScreen/<id>) and read
-  // back from there; on 7.1 the declaration is the registry. Either way the screen is the same.
-  const core = JSON.parse(wp("eval", "echo wp_json_encode(['fields' => function_exists('wp_register_entity_fields'), 'actions' => function_exists('wp_register_entity_actions')]);"));
-  assert.deepEqual(screen.registry, { fields: core.fields ? "core" : "spacepress-admin", actions: core.actions ? "core" : "spacepress-admin" });
-  if (core.fields) {
-    const registered = await (await fetch(`${site}/wp-json/wp/v2/entity-fields?kind=spAdminScreen&name=test-comments`, { headers: auth("editor") })).json();
-    assert.deepEqual(registered.fields.map((f: { id: string; origin: { registeredBy: string } }) => [f.id, f.origin.registeredBy]), [["name", "spacepress-admin"], ["body", "spacepress-admin"], ["approved", "spacepress-admin"]]);
-  }
-  if (core.actions) {
-    const registered = await (await fetch(`${site}/wp-json/wp/v2/entity-actions?kind=spAdminScreen&name=test-comments`, { headers: auth("editor") })).json();
-    assert.deepEqual(registered.actions.map((a: { id: string; ability: string }) => [a.id, a.ability]), [["approve", "blog/comments-update"]]);
-  }
+  assert.deepEqual(screen.registry, { fields: "core", actions: "core" });
+  const fields = await (await fetch(`${site}/wp-json/wp/v2/entity-fields?kind=spAdminScreen&name=test-comments`, { headers: auth("editor") })).json();
+  assert.deepEqual(fields.fields.map((f: { id: string; origin: { registeredBy: string } }) => [f.id, f.origin.registeredBy]), [["name", "spacepress-admin"], ["body", "spacepress-admin"], ["approved", "spacepress-admin"]]);
+  const actions = await (await fetch(`${site}/wp-json/wp/v2/entity-actions?kind=spAdminScreen&name=test-comments`, { headers: auth("editor") })).json();
+  assert.deepEqual(actions.actions.map((a: { id: string; ability: string }) => [a.id, a.ability]), [["approve", "blog/comments-update"]]);
   // Each table kind is a screen too, with delete bound to the kind's delete ability; the method is
   // whatever that ability's annotations make core's run route require.
   const table = await (await fetch(`${site}/wp-json/spacepress-admin/v1/screens/table-comments`, { headers: auth("admin") })).json();

@@ -38,13 +38,13 @@ export const getEntityFieldCollections =
  * @return Promise resolving when the data is fetched.
  */
 export const getEditorSettings =
-	() =>
+	( post?: number ) =>
 	async ( { dispatch }: { dispatch: any } ) => {
 		const response = await apiFetch( {
-			path: '/wp/v2/editor/settings',
+			path: addQueryArgs( '/wp/v2/editor/settings', { post } ),
 		} );
 
-		dispatch.receiveEditorSettings( response );
+		dispatch.receiveEditorSettings( response, post );
 	};
 
 /**
@@ -54,13 +54,13 @@ export const getEditorSettings =
  * @return Promise resolving when the data is fetched.
  */
 export const getEditorAssets =
-	() =>
+	( post?: number ) =>
 	async ( { dispatch }: { dispatch: any } ) => {
 		const response = await apiFetch( {
-			path: '/wp/v2/editor/assets',
+			path: addQueryArgs( '/wp/v2/editor/assets', { post } ),
 		} );
 
-		dispatch.receiveEditorAssets( response );
+		dispatch.receiveEditorAssets( response, post );
 	};
 
 /**

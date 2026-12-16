@@ -13,9 +13,7 @@
 	},
 	"dependencies": {
 		"@spacepress-admin/admin-toolkit": "workspace:*",
-		"@spacepress-admin/core-data-next": "workspace:*",
 		"@spacepress-admin/design-system": "workspace:*",
-		"@spacepress-admin/fields-next": "workspace:*",
 		"@spacepress-admin/image-cropper": "workspace:*",
 		"@spacepress-admin/dataviews": "workspace:*",
 		"@wordpress/base-styles": "catalog:",

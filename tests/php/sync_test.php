@@ -2084,11 +2084,23 @@ $store   = $argv[3];
 $build   = $argv[4];
 $meta    = json_decode( (string) file_get_contents( "$siteDir/site.json" ), true, 512, JSON_THROW_ON_ERROR );
 wpDefine( $siteDir, $meta['url'] );
-require_once ABSPATH . 'wp-settings.php';
+try {
+	require_once ABSPATH . 'wp-settings.php';
+} catch ( RuntimeException $error ) {
+	echo json_encode( array( 'mountError' => $error->getMessage(), 'cause' => $error->getPrevious()?->getMessage() ) ), "\n";
+	exit;
+}
 try {
 	$receipt = \SpacePress\Loader\Loader::initialize( $store, $build );
+	// A standalone app can still call the runtime after the managed build mounted.
+	$managed = \SpacePress\Wp\Runtime::plugin();
+	$other   = \SpacePress\Wp\Runtime::app( __DIR__, __FILE__ );
+	ob_start();
+	do_action( 'admin_notices' );
+	$notices = ob_get_clean();
 	echo json_encode(
 		array(
+			'duplicate'  => array( $other, $managed === \SpacePress\Wp\Runtime::plugin(), str_contains( $notices, 'only one SpacePress app can be active' ) ),
 			'ok'         => true,
 			'receipt'    => $receipt,
 			'articles'   => \SpacePress\db()->findMany( 'seedArticles' ),
@@ -2275,6 +2287,7 @@ eq(
 
 $goodInit = $runLoader( $goodBuildId );
 eq( 'a subsequent fixed build initializes cleanly through Loader::initialize()', $goodInit['ok'], true );
+eq( 'a later standalone app leaves the managed app running and reports a notice', $goodInit['duplicate'], array( null, true, true ) );
 eq( 'the fixed build writes ready/<build>.json and leaves the refused build unready', array( is_file( "$loaderStore/ready/$goodBuildId.json" ), is_file( "$loaderStore/ready/$badBuildId.json" ) ), array( true, false ) );
 eq(
 	'the fixed build commits both collections and links the resolved reference',
@@ -2286,6 +2299,15 @@ eq(
 	),
 	array( 1, 1, $goodInit['articles'][0]['id'] ?? -1, array( 'seedArticles', 'seedAuthors' ) )
 );
+
+// A host must see the specific platform problem when a required plugin is unavailable.
+file_put_contents(
+	"$loaderSite/content/mu-plugins/no-two-factor.php",
+	"<?php add_filter( 'option_active_plugins', static fn ( array \$plugins ): array => array_diff( \$plugins, array( 'two-factor/two-factor.php' ) ) );"
+);
+$reason = 'two-factor ' . \SpacePress\Wp\Platform::PLUGINS['two-factor']['version'] . '+ is required (found inactive)';
+eq( 'managed mount preserves the missing plugin and cause', $runLoader( $goodBuildId ), array( 'mountError' => "Cannot mount the managed SpacePress app: $reason", 'cause' => $reason ) );
+
 foreach ( array( 'seedAuthors', 'seedArticles', 'aSeedItems', 'seedNodes' ) as $name ) {
 	unlink( $seedDir . '/' . $name . '.json' ); }
 unlink( $seedDir . '/.ignored.json' );
@@ -2337,9 +2359,6 @@ try {
 	$props = array( 'title' => 'A "quote" & a backslash \ here', 'href' => '/docs?a=1&b=2' );
 	$card = get_comment_delimited_block_content( 'notes/card', $props, '' );
 	eq( 'saving a card twice preserves quotes, backslashes and query strings', parse_blocks( $save( $save( $card ) ) )[0]['attrs'], $props );
-	if ( ! function_exists( 'wp_sanitize_html_kses' ) ) {
-		eq( 'the legacy pre_kses hook also preserves standalone block filtering', parse_blocks( wp_kses_post( $card ) )[0]['attrs'], $props );
-	}
 	// A save that does not run KSES must leave even noncanonical block spacing alone.
 	$unfiltered = str_replace( '<!-- wp:', '<!--  wp:', $card );
 	remove_filter( 'content_save_pre', 'wp_filter_post_kses' );
@@ -2350,6 +2369,15 @@ try {
 	}
 	$unsafe   = "<!-- wp:notes/card {\"title\":\"\\u003cscript\\u003epwn()\\u003c/script\\u003eA \\u0026 B\",\"href\":\"/x?a=1\\u0026b=2\",\"undeclared\":\"\\u003cscript\\u003eevil()\\u003c/script\\u003eok\"} -->\n<!-- wp:paragraph -->\n<p>Safe <script>alert(1)</script><img src=\"x\" onerror=\"alert(2)\">text</p>\n<!-- /wp:paragraph -->\n<!-- /wp:notes/card -->\n\n<!-- wp:paragraph {\"className\":\"\\u003cscript\\u003ex\\u003c/script\\u003eok\"} -->\n<p>After</p>\n<!-- /wp:paragraph -->";
 	$filtered = $save( $unsafe );
+	// A host can opt out of the default HTML API parser on WordPress 7.2.
+	add_filter( 'wp_kses_force_legacy_parser', '__return_true', 11 );
+	try {
+		$excerpt = wp_unslash( apply_filters( 'excerpt_save_pre', wp_slash( $unsafe ) ) );
+		$attrs   = parse_blocks( $excerpt )[0]['attrs'];
+		eq( 'legacy KSES sanitizes card titles and preserves query strings in excerpts', array( $attrs['title'], $attrs['href'] ), array( wp_kses_post( '<script>pwn()</script>A' ) . ' & B', '/x?a=1&b=2' ) );
+	} finally {
+		remove_filter( 'wp_kses_force_legacy_parser', '__return_true', 11 );
+	}
 	// Core may remove a script's text along with its tags. Match the host's filtering of the same text.
 	$title = wp_kses_post( '<script>pwn()</script>A' );
 	check( 'KSES preserves component block ampersands while still stripping disallowed markup in declared props', str_contains( $filtered, '"title":"' . $title . ' \u0026 B"' ) && str_contains( $filtered, '"href":"/x?a=1\u0026b=2"' ), $filtered );

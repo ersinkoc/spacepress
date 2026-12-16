@@ -62,9 +62,17 @@ $schema['actions']['plain']    = array(
 $schema['collections']['posts']['hooks']['afterCreate'] = 'posts__afterCreate';
 $functions = file_get_contents( dirname( __DIR__ ) . '/fixtures/blog/functions.php' ) . <<<'PHP'
 
+function emit_failure(): void
+{
+    $emitter = \SpacePress\JsClass::builtin('EventEmitter');
+    $reason = new \SpacePress\JsObject(['bytes' => new \SpacePress\JsArrayBuffer('fixture')]);
+    $emitter->invokeOn($emitter->construct(), 'emit', ['error', $reason], false);
+}
+
 function job__notify($ctx, \SpacePress\JsObject $input)
 {
     $GLOBALS['job_notify_in_tx'][] = \SpacePress\Wp\Plugin::instance()->connection()->inTransaction();
+    if (($input->p['note'] ?? null) === 'event') emit_failure();
     if (($input->p['note'] ?? null) === 'fail') {
         // User jobs run outside an open DB tx; wrap multi-step DB writes in a short transaction for atomic rollback.
         \SpacePress\db()->transaction(static function () use ($ctx, $input): void {
@@ -87,6 +95,7 @@ function posts__afterCreate(\SpacePress\JsObject $ctx)
 
 function action__remember($ctx, \SpacePress\JsObject $input)
 {
+    if ($input->p['note'] === 'event') emit_failure();
     $key = 'remember-' . ($input->p['note'] === 'a2' ? 'a' : $input->p['note']);
 
     $result = \SpacePress\Jobs\Receipts::once('fn', $key, fn () => ['note' => $input->p['note'], 'at' => count(\SpacePress\db()->findMany('comments')), 'empty' => new \stdClass(), 'list' => []]);
@@ -518,8 +527,11 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'date'       => $date,
 			'again'      => $date,
 			'absent'     => \SpacePress\Js::undefined(),
+			'large'      => \SpacePress\JsBigInt::literal( '900719925474099312345' ),
 		)
 	);
+	$map->set( $source->p['large'], 'found' );
+	$set->add( $source->p['large'] );
 	$runs                      = 0;
 	$load                      = static function () use ( $source, &$runs ): \SpacePress\JsObject {
 		$runs++;
@@ -556,6 +568,9 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'map'         => array( $third->p['map']->size(), $third->p['map']->get( $third->p['point'] ) === $third->p['set'], $third->p['map']->get( $third->p['map'] ) === $third->p['point'] ),
 			'date'        => array( $third->p['date'] instanceof \SpacePress\JsDate, $third->p['date'] !== $date, $third->p['date'] === $third->p['again'], $third->p['date']->milliseconds ),
 			'undefined'   => $third->p['absent'] === \SpacePress\Js::undefined(),
+			'mapLookup'   => $third->p['map']->get( $source->p['large'] ),
+			'setLookup'   => $third->p['set']->has( $source->p['large'] ),
+			'bigint'      => $third->p['large'] instanceof \SpacePress\JsBigInt ? (string) $third->p['large'] : null,
 		),
 		array(
 			'runs'        => 1,
@@ -565,12 +580,12 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 			'error'       => array( true, 'snapshot', true, false ),
 			'point'       => 1,
 			'set'         => array(
-				2,
+				3,
 				true,
 				true,
 			),
 			'map'         => array(
-				2,
+				3,
 				true,
 				true,
 			),
@@ -581,6 +596,9 @@ check( 'and refuses every statement after the reconnect, which would commit on i
 				0,
 			),
 			'undefined'   => true,
+			'mapLookup'   => 'found',
+			'setLookup'   => true,
+			'bigint'      => '900719925474099312345',
 		)
 	);
 } )();
@@ -1259,5 +1277,12 @@ eq( 'a sibling rollback preserves the resumed caller’s write', count( $db->fin
 foreach ( firstJobsTransactionCases( 'notify', array( 'postId' => $pid ) ) as [$label, $actual, $expected] ) {
 	eq( $label, $actual, $expected );
 }
+
+// The same unhandled event must be safe in an HTTP response and a durable job failure.
+[$status, $problem] = $request( 'POST', '/actions/remember', array( 'note' => 'event' ) );
+eq( 'an unhandled event keeps its payload out of HTTP errors', array( $status, $problem['code'], $problem['detail'] ), array( 422, 'rejected', 'Unhandled error.' ) );
+$event_job = $db->transaction( static fn () => Jobs::enqueue( 'notify', array( 'postId' => $pid, 'note' => 'event' ) ) );
+$attempt   = Runner::run( $event_job['id'] );
+eq( 'an unhandled event keeps its payload out of job results and storage', array( $attempt['error'], $job( $event_job['id'] )['lastError'] ), array_fill( 0, 2, JsError::class . ': Unhandled error.' ) );
 
 finish( 'jobs' );

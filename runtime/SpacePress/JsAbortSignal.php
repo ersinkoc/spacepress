@@ -34,11 +34,12 @@ final class JsAbortSignal {
 	}
 
 	public static function timeout( mixed $ms ): self {
+		if ( ! is_int( $ms ) && ! is_float( $ms ) ) {
+			throw new JsError( 'AbortSignal timeout must be a number', 'TypeError' ); }
+		$delay = (float) $ms;
+		if ( ! is_finite( $delay ) || $delay < 0 || $delay > 0xFFFFFFFF || floor( $delay ) !== $delay ) {
+			throw new JsError( 'AbortSignal timeout must be an unsigned 32-bit integer', 'RangeError' ); }
 		$signal = new self();
-		$delay  = Js::toNumber( $ms );
-		if ( ! is_finite( (float) $delay ) || $delay < 0 || $delay > 9007199254740991 ) {
-			throw new JsError( "Failed to execute 'timeout' on 'AbortSignal': Value is outside the 'unsigned long long' value range.", 'TypeError' );
-		}
 		Timers::set(
 			static function () use ( $signal ): void {
 				$signal->signalAbort( new JsError( 'The operation was aborted due to timeout', 'TimeoutError' ) );
@@ -53,16 +54,20 @@ final class JsAbortSignal {
 
 	/** @param iterable<mixed> $signals */
 	public static function any( iterable $signals ): self {
-		$signals = is_array( $signals ) ? $signals : iterator_to_array( $signals, false );
-		$result  = new self();
+		$signals       = is_array( $signals ) ? $signals : iterator_to_array( $signals, false );
+		$first_aborted = null;
 		foreach ( $signals as $signal ) {
 			if ( ! $signal instanceof self ) {
 				throw new JsError( "Failed to execute 'any' on 'AbortSignal': Failed to convert value to 'AbortSignal'.", 'TypeError' ); }
 			if ( $signal->aborted ) {
-				$result->aborted = true;
-				$result->reason  = $signal->reason;
-				return $result;
+				$first_aborted ??= $signal;
 			}
+		}
+		$result = new self();
+		if ( null !== $first_aborted ) {
+			$result->aborted = true;
+			$result->reason  = $first_aborted->reason;
+			return $result;
 		}
 		// https://dom.spec.whatwg.org/#create-a-dependent-abort-signal: a composite follows the
 		// sources of its composite inputs, so nested AbortSignal.any folds flatten to the roots.
@@ -80,13 +85,8 @@ final class JsAbortSignal {
 
 	public function throwIfAborted(): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( $this->aborted ) {
-			throw self::thrown( $this->reason ); }
+			throw $this->reason instanceof \Throwable ? $this->reason : Js::throwable( $this->reason ); }
 		return JsUndefined::Value;
-	}
-
-	/** `throw reason`: SpacePress throws only errors, so a non-error reason is refused rather than wrapped. */
-	public static function thrown( mixed $reason ): \Throwable {
-		return $reason instanceof \Throwable ? $reason : new JsError( 'Throwing a non-Error abort reason is not supported; abort with an Error', 'TypeError' );
 	}
 
 	public function addEventListener( mixed $type, mixed $listener, mixed $options = JsUndefined::Value ): JsUndefined { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
@@ -144,12 +144,17 @@ final class JsAbortSignal {
 		// (there as an uncaught exception, which ends the process; here it ends the request).
 		$error = $this->dispatch();
 		foreach ( $dependents as $dependent ) {
-			$error ??= $dependent->dispatch(); }
+			$dependent_error = $dependent->dispatch();
+			$error         ??= $dependent_error;
+		}
 		if ( null !== $error ) {
 			throw $error; }
 	}
 
 	private function dispatch(): ?\Throwable {
+		if ( array() === $this->listeners ) {
+			return null;
+		}
 		$event = new JsObject(
 			array(
 				'type'          => 'abort',
@@ -172,6 +177,7 @@ final class JsAbortSignal {
 				$error ??= $e;
 			}
 		}
+		$event->p['currentTarget'] = null;
 		return $error;
 	}
 

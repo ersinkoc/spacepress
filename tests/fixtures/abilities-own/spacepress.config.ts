@@ -9,6 +9,10 @@ export const notes = collection({
   body: f.text().optional(),
   cover: f.media({ accept: "image" }).optional(),
 }, { title: "title", revisions: true, sync: "content/notes/*.json" });
+export const guides = collection({
+  title: f.text(),
+  content: f.richText().optional(),
+}, { contributors: true });
 export const members = extend("users", { fields: { name: f.text() } });
 export const settings = global({ tagline: f.text().optional() });
 

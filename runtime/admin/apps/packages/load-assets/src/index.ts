@@ -1,7 +1,6 @@
 type Style = {
 	src: string;
 	deps?: string[];
-	version?: string;
 	media?: string;
 };
 
@@ -11,7 +10,6 @@ type Script = {
 	type?: 'module';
 	src: string;
 	deps?: string[];
-	version?: string;
 	in_footer?: boolean;
 };
 
@@ -32,9 +30,7 @@ function loadStylesheet( handle: string, styleData: Style ): Promise< void > {
 
 		const link = document.createElement( 'link' );
 		link.rel = 'stylesheet';
-		link.href =
-			styleData.src +
-			( styleData.version ? '?ver=' + styleData.version : '' );
+		link.href = styleData.src;
 		link.id = handle + '-css';
 		link.media = styleData.media || 'all';
 
@@ -60,9 +56,7 @@ function loadScript( handle: string, scriptData: Script ): HTMLScriptElement {
 	}
 
 	const script = document.createElement( 'script' );
-	script.src =
-		scriptData.src +
-		( scriptData.version ? '?ver=' + scriptData.version : '' );
+	script.src = scriptData.src;
 	script.id = handle + '-js';
 	script.async = false;
 
@@ -199,7 +193,6 @@ const failedImports = new Map< string, number >();
 
 async function loadBlockAdapter( script: Script ) {
 	const url = new URL( script.src, document.baseURI );
-	if ( script.version ) url.searchParams.set( 'ver', script.version );
 	const key = url.href;
 	const attempt = failedImports.get( key ) ?? 0;
 	if ( attempt ) url.searchParams.set( 'sp-retry', String( attempt ) );
@@ -246,6 +239,9 @@ async function loadAssets(
 			adapters.push( loadBlockAdapter( scriptsData[ handle ] ) );
 			continue;
 		}
+		// Different posts can enqueue the same handle. Its registration and inline
+		// setup must run once, even when the editor switches documents.
+		if ( document.getElementById( handle + '-js' ) ) continue;
 		const beforeInline = inlineScripts.before?.[ handle ];
 		if ( beforeInline ) {
 			scriptElements.push(

@@ -66,10 +66,9 @@ test('includeSourcePath keeps compiler/runtime inputs and drops site, docs, and 
 });
 
 test('packageSourceZip emits a deterministic, unzippable trimmed archive with SOURCE.json', async () => {
-  const revision = execFileSync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-  }).trim();
-  const version = await releaseVersion();
+  const git = (...args) => execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' });
+  const revision = git('rev-parse', 'HEAD').trim();
+  const { version } = JSON.parse(git('show', `${revision}:packages/cli/package.json`));
   const dir = await mkdtemp(path.join(tmpdir(), 'spacepress-source-zip-test-'));
   try {
     const out1 = path.join(dir, 'run1');

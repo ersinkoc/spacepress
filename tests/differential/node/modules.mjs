@@ -61,7 +61,11 @@ export function nodeQueryStringCustomDecode() {
   const result = parse("a=+&b&c=%GG&&=d&d=", "&", "=", {
     decodeURIComponent(value) { calls.push(value); return "<" + value + ">"; },
   });
-  return [result, calls];
+  return [
+    result, calls,
+    parse("a=+%zz", "&", "=", { decodeURIComponent: unescape }),
+    caught(() => parse("a=3&a=4", "&", "=", { decodeURIComponent: v => v === "3" ? null : v })),
+  ];
 }
 
 export function nodeQueryStringCustomEncode() {

@@ -41,9 +41,9 @@ final class QueryString {
 		$eq_length   = count( $assignment );
 		$max         = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'maxKeys' );
 		$decoder_arg = Js::isNullish( $options ) ? JsUndefined::Value : Js::dynamicGet( $options, 'decodeURIComponent' );
-		$decoder     = $decoder_arg instanceof \Closure ? $decoder_arg : null;
-		$custom      = null !== $decoder;
-		$space       = self::utf16( $custom ? '%20' : ' ' );
+		$custom      = $decoder_arg instanceof \Closure && Module::get( 'querystring' )->member( 'unescape' ) !== $decoder_arg;
+		$decoder     = $custom ? $decoder_arg : null;
+		$space       = $custom ? self::utf16( '%20' ) : " \0";
 		$remaining   = is_int( $max ) || is_float( $max ) ? ( $max > 0 ? $max : -1 ) : 1000;
 		$query       = self::utf16( $query );
 		$length      = strlen( $query );
@@ -128,10 +128,7 @@ final class QueryString {
 		return mb_convert_encoding( $value, 'UTF-16LE', 'UTF-8' );
 	}
 
-	private static function decode_field( string $field, bool $encoded, ?\Closure $decoder ): mixed {
-		$text = mb_convert_encoding( $field, 'UTF-8', 'UTF-16LE' );
-		if ( ! $encoded || '' === $text ) {
-			return $text; }
+	private static function decode_field( string $text, ?\Closure $decoder ): mixed {
 		if ( null !== $decoder ) {
 			try {
 				return $decoder( $text );
@@ -143,10 +140,24 @@ final class QueryString {
 	}
 
 	private static function put_pair( JsObject $pairs, array $fields, array $encoded, ?\Closure $decoder ): void {
-		$key      = self::decode_field( $fields[0], $encoded[0], $decoder );
-		$value    = self::decode_field( $fields[1], $encoded[1], $decoder );
+		$key   = mb_convert_encoding( $fields[0], 'UTF-8', 'UTF-16LE' );
+		$value = mb_convert_encoding( $fields[1], 'UTF-8', 'UTF-16LE' );
+		if ( $encoded[0] && '' !== $key ) {
+			$key = self::decode_field( $key, $decoder );
+		}
+		if ( $encoded[1] && '' !== $value ) {
+			$value = self::decode_field( $value, $decoder );
+		}
+		// The result is a fresh null-prototype object. Only custom decoders can return non-string keys.
+		if ( is_string( $key ) && ! array_key_exists( $key, $pairs->p ) ) {
+			$pairs->p[ $key ] = $value;
+			return;
+		}
 		$key      = $key instanceof JsSymbol ? $key : Js::key( $key );
 		$previous = Js::dynamicGet( $pairs, $key );
+		if ( null === $previous ) {
+			throw new JsError( 'Cannot read properties of null', 'TypeError' );
+		}
 		if ( $previous instanceof JsArray ) {
 			$previous->a[] = $value;
 		} else {

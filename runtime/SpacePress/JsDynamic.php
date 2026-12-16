@@ -879,7 +879,7 @@ trait JsDynamic {
 					return JsUndefined::Value;
 				} )(),
 				'forEach' => ( static function () use ( $receiver, $get ): JsUndefined {
-					$receiver->forEach( self::callback( $get( 0 ) ) );
+					$receiver->forEach( self::callback( $get( 0 ) ), $get( 1 ) );
 					return JsUndefined::Value;
 				} )(),
 				default => throw new JsError( $name . ' is not a function', 'TypeError' ),

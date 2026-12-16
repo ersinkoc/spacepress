@@ -1,7 +1,7 @@
 ---
 name: spacepress-connect-mcp
 description: "Use when connecting an MCP client (Claude Code, Claude Desktop, Codex or another agent) to a running SpacePress site so it can use the app's data and actions: finding the endpoint, creating an application password, and writing the client configuration. Not for the development-time `spacepress mcp` server."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Connect an MCP client to a site's endpoint

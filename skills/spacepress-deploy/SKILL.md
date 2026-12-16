@@ -1,7 +1,7 @@
 ---
 name: spacepress-deploy
 description: "Use when deploying a SpacePress project to Spacefast, WP Cloud (Pressable or WordPress.com), or self-hosted WordPress: running preflight checks, previewing with --dry-run, pushing safely, syncing Markdown content, and verifying the live site."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Deploy a SpacePress project

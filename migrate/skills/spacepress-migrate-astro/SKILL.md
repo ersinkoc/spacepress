@@ -1,7 +1,7 @@
 ---
 name: spacepress-migrate-astro
 description: "Use when moving an Astro site onto SpacePress: its content collections become kinds, its pages and layouts become `sp/app/` TSX, and its islands become \"use client\" components. Covers what to keep as it is, what to convert, what to flag for the owner, and how to check the result page by page."
-compatibility: "Targets SpacePress 1.0 (WordPress 7.1+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
+compatibility: "Targets SpacePress 1.0 (WordPress 7.2+, PHP 8.2+). Requires the `spacepress` CLI and Node.js 22+."
 ---
 
 # Migrate an Astro site to SpacePress

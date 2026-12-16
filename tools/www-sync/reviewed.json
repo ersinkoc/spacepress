@@ -8,8 +8,8 @@
   "content/docs/core/index.md": {
     "uid": "zr_d0b2392cf818d42828f0",
     "before": "sha256:c72f1786343a2fdf10926dc01716b9a13bab17804f7735bb289a2a51edae5457",
-    "after": "sha256:c72f1786343a2fdf10926dc01716b9a13bab17804f7735bb289a2a51edae5457",
-    "source": "sha256:1bc6d2ccee612659bee04eba6b40a38e2ac4823bf1c4646df4891f31982d6283"
+    "after": "sha256:a43c7c0bc615c8d601743f787ed3f7d60067649e16599ccdb7c22319f4868de5",
+    "source": "sha256:23d7229b541102368b61c29dfad1740fe125899e29e799a67890ee1a094925a2"
   },
   "content/docs/core/pages-and-islands.md": {
     "uid": "zr_8ef18da62562fe42af48",
@@ -98,8 +98,8 @@
   "content/docs/operations/deploy-self-hosted.md": {
     "uid": "zr_41c9d0b1a28e7f34c004",
     "before": "sha256:69e88ea68ad5209f85a496bf5febd8aa9540a3d6d1d41ca6960837f7efb73b03",
-    "after": "sha256:3fd6bfa74a1ed2d068bb40a0f5d783ac2c349f4a346bfbb23072275a1101dd05",
-    "source": "sha256:204682d3a005e0e696c15d4818fcb0fa2e3c37f72702b8767a176d1024cfa294"
+    "after": "sha256:af90d5edc530271d5672813e1189cf5d7db41ed6392094740fd0e05480b131d5",
+    "source": "sha256:5acb6fdc1122f320b4c60c9883cb0d983b4b31e8b7c81168deefe166168a14bd"
   },
   "content/docs/operations/deploy-spacefast.md": {
     "uid": "zr_41c9d0b1a28e7f34c001",

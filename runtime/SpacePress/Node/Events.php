@@ -221,8 +221,9 @@ final class Events {
 			}
 			return $receiver;
 		}
-		if ( null === $name ) {
-			foreach ( $state->listeners->keysIterator() as $key ) {
+		$all = null === $name;
+		if ( $all ) {
+			foreach ( self::names( $receiver )->a as $key ) {
 				if ( 'removeListener' !== $key ) {
 					self::remove_all( $receiver, $key );
 				}
@@ -231,6 +232,10 @@ final class Events {
 		}
 		foreach ( array_reverse( $state->for_event( $name ) ) as $entry ) {
 			self::remove_entry( $receiver, $name, $entry['id'] );
+		}
+		if ( $all ) {
+			$state->listeners->clear();
+			$state->warned = array();
 		}
 		return $receiver;
 	}

@@ -179,6 +179,19 @@ export function nodeEventRegistrationName() {
   return [names, emitter.eventNames(), emitter.listenerCount("3")];
 }
 
+export function nodeEventRemovalSnapshot() {
+  const emitter = new EventEmitter();
+  const removed = [];
+  const listener = () => {};
+  emitter.on("x", listener);
+  emitter.on("removeListener", name => {
+    removed.push(name);
+    if (name === "x") emitter.on("z", listener);
+  });
+  emitter.removeAllListeners();
+  return [removed, emitter.eventNames()];
+}
+
 export async function nodeEventsAsync() {
   const emitter = new EventEmitter();
   const pending = once(emitter, "ready");

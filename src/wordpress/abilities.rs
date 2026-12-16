@@ -4,7 +4,7 @@
 //! The lock is written by `spacepress abilities pull` (src/commands/abilities.rs). Building reads only the
 //! lock; nothing here touches the network.
 
-use crate::schema::{ColType, Schema};
+use crate::schema::{Access, ColType, Schema};
 use crate::types::{self, Ty};
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -509,6 +509,18 @@ fn own(schema: &Schema) -> Own {
             let version = opt(&version);
             let mut comparison = vec![("changes", Ty::Array(Box::new(Ty::Map(Box::new(Ty::Unknown)))), false)];
             comparison.extend(record.iter().cloned());
+            if matches!(c.access.get("update"), Some(Access::Contributor(_))) {
+                comparison.push(("proposal", Ty::Bool, true));
+                if c.content.is_some() {
+                    let edit = opt(&[
+                        ("id", pk.clone(), false),
+                        ("_rev", Ty::Str, false),
+                        ("block", Ty::Str, false),
+                        ("path", Ty::Array(Box::new(Ty::Num)), false),
+                    ]);
+                    out.push((format!("{app}/{k}-stage-block"), (edit, version.clone())));
+                }
+            }
             let preview = opt(&[
                 ("token", Ty::Str, false),
                 ("expiresAt", Ty::Str, false),

@@ -297,7 +297,7 @@ pub fn theme_json(style: &Resolved) -> Value {
         .map(|(slug, size)| serde_json::json!({ "slug": slug, "name": slug.to_ascii_uppercase(), "size": size }))
         .collect();
     serde_json::json!({
-        "$schema": "https://schemas.wp.org/wp/7.1/theme.json",
+        "$schema": "https://schemas.wp.org/wp/7.2/theme.json",
         "version": 3,
         "settings": {
             "color": { "palette": palette },

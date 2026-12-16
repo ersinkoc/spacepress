@@ -223,6 +223,7 @@ return array(
 	'SpacePress\\Wp\\CompositeStore'               => __DIR__ . '/Wp/CompositeStore.php',
 	'SpacePress\\Wp\\Connection'                   => __DIR__ . '/Wp/Connection.php',
 	'SpacePress\\Wp\\ContentPages'                 => __DIR__ . '/Wp/ContentPages.php',
+	'SpacePress\\Wp\\ContributorEditor'            => __DIR__ . '/Wp/ContributorEditor.php',
 	'SpacePress\\Wp\\CoreAccess'                   => __DIR__ . '/Wp/CoreAccess.php',
 	'SpacePress\\Wp\\DbError'                      => __DIR__ . '/Wp/DbError.php',
 	'SpacePress\\Wp\\DestructiveMigrations'        => __DIR__ . '/Wp/DestructiveMigrations.php',

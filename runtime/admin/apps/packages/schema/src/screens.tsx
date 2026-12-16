@@ -6,6 +6,7 @@ import {
 	CollectionOverview as SharedCollectionOverview,
 	DocumentForm as SharedDocumentForm,
 	EditDocumentView as SharedEditDocumentView,
+	ProposalReview,
 	GlobalDocumentView as SharedGlobalDocumentView,
 	GlobalsOverview as SharedGlobalsOverview,
 	LoadingState,
@@ -290,6 +291,15 @@ function CollectionTable({ c }: { c: Collection }) {
 				getRowHref={(row) =>
 					href(`/collections/${collection}/${encodeURIComponent(String(row[c.primaryKey]))}`)
 				}
+				getReviewHref={(row) =>
+					href(`/collections/${collection}/${encodeURIComponent(String(row[c.primaryKey]))}`, { review: 'proposal' })
+				}
+				onReview={(row) => {
+					void navigate({
+						to: `/collections/${collection}/${encodeURIComponent(String(row[c.primaryKey]))}`,
+						search: { review: 'proposal' },
+					});
+				}}
 				visibleColumns={savedView.fields}
 				onVisibleColumnsChange={(fields) => {
 					updateView({ ...savedView, fields });
@@ -461,6 +471,7 @@ export function NewDocument() {
 }
 
 export function PlainDocument() {
+	const search = object(useSearch({ from: '/collections/$collection/$slug' }));
 	const { collection, slug: id } = useParams({
 		from: '/collections/$collection/$slug',
 	});
@@ -484,6 +495,16 @@ export function PlainDocument() {
 				</header>
 				<Loading state={state} />
 			</div>
+		);
+	}
+
+	if (search.review === 'proposal') {
+		const back = () => { void navigate({ to: `/collections/${collection}` }); };
+		return (
+			<AdminClientProvider client={client}>
+				<ProposalReview collection={state.value} id={id} onBack={back}
+					backHref={href(`/collections/${collection}`)} onReviewed={back} />
+			</AdminClientProvider>
 		);
 	}
 

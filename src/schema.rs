@@ -411,6 +411,8 @@ pub enum Access {
     Allow(bool),
     Self_,
     Owner,
+    /// A WordPress capability for this collection’s own drafts, or an editor.
+    Contributor(String),
     /// "anyone" | "authenticated" | a role.
     Role(String),
     /// Compiled function name.

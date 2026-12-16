@@ -27,10 +27,9 @@ final class Register {
 	/** @var ?list<array> */
 	private static ?array $operations = null;
 	/** @var array<string, true> */
-	private static array $names        = array();
-	private static ?string $sanitizing = null;
-	private static ?string $method     = null;
-	private static ?string $untyped    = null;
+	private static array $names       = array();
+	private static bool $query_string = false;
+	private static ?string $untyped   = null;
 	/** The REST run endpoint's JSON `input`, decoded with `{}` kept: [ability name, input]. */
 	private static ?array $raw = null;
 	/**
@@ -102,29 +101,11 @@ final class Register {
 		return self::$operations;
 	}
 
-	/**
-	 * wp_ability_validate_input: SpacePress's pipeline is the one validator of its abilities, so a bad
-	 * input gets REST's 422 problem and pointer instead of core's generic 400. While the REST run
-	 * endpoint sanitizes its `input` argument, core sanitizes only what validates: query-string
-	 * input (GET/DELETE) is then typed by core's own check, as a query string must be, and JSON
-	 * input (POST) is declared invalid so core passes it through byte-for-byte to SpacePress.
-	 */
+	/** Let the app validate its own inputs so callers get the same 422 and field pointer as REST. */
 	public static function validate( mixed $valid, mixed $input, string $name ): mixed {
 		self::operations();
-		if ( ! isset( self::$names[ $name ] ) ) {
-			return $valid;
-		}
 
-		if ( in_array( self::$sanitizing, array( 'GET', 'DELETE' ), true ) && ! self::$typed_query ) {
-			// Core sanitizes (types) a query string only when all of it validates; remember which.
-			self::$untyped = true === $valid ? null : ( $valid instanceof \WP_Error ? $valid->get_error_message() : 'Invalid input' );
-		}
-
-		return match ( true ) {
-			null === self::$sanitizing => true,
-			in_array( self::$sanitizing, array( 'GET', 'DELETE' ), true ) && ! self::$typed_query => $valid,
-			default => new \WP_Error( 'sp_raw_input', 'SpacePress validates JSON input itself' ),
-		};
+		return isset( self::$names[ $name ] ) ? true : $valid;
 	}
 
 	/** Records why this request's query-string input was left untyped (null: it was typed). */
@@ -137,17 +118,8 @@ final class Register {
 		return self::$untyped;
 	}
 
-	/**
-	 * rest_pre_dispatch (before {@see startSanitizing()}): a GET or DELETE run of one of the app's
-	 * abilities may carry its input as JSON, `?input={"limit":5,"where":{…}}` (what the typed client
-	 * sends), as well as in core's bracketed form (`input[limit]=5`, what `wp.url` builds).
-	 *
-	 * A kind's read (`-list`, `-get`) is decoded into the bracketed form's shape, with `where`, `with`
-	 * and `orderBy` as the strings the list query takes, so core and the pipeline read both forms the
-	 * same way. Any other ability (a readonly action, a revision read) takes its JSON as sent, as a
-	 * POSTed run does: its values keep their types and `{}` stays an object ({@see sentInput()}).
-	 */
-	public static function jsonInput( mixed $result, mixed $server, \WP_REST_Request $request ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
+	/** Save the enclosing request before WordPress prepares this run for permission checks and execution. */
+	public static function begin_run( mixed $result, mixed $server, \WP_REST_Request $request ): mixed {
 		if ( ! empty( $result ) || ( $name = self::run_name_for_dispatch( $request ) ) === null ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Keep the assignment and its test together.
 			return $result;
 		}
@@ -155,15 +127,44 @@ final class Register {
 		if ( null !== $selected && $selected !== $name ) {
 			return self::wrong_run_name();
 		}
-		self::$stack[]     = array( $request, self::state() );
-		self::$typed_query = false;
-		self::$queried     = null;
+		self::$stack[]   = array( $request, self::state() );
+		self::$untyped   = null;
+		self::$responded = array();
+		self::$run_route = ! \SpacePress\Wp\Facade::dispatching() && self::client_operation( $name ) ? $name : null;
+		$headers         = array();
+		foreach ( $request->get_headers() as $key => $values ) {
+			$headers[ str_replace( '_', '-', strtolower( (string) $key ) ) ] = implode( ', ', (array) $values );
+		}
+		self::$headers      = array( $name, $headers );
+		self::$raw          = self::raw_input( $request, $name );
+		self::$query_string = null === self::$raw && in_array( $request->get_method(), array( 'GET', 'DELETE' ), true );
+
+		return $result;
+	}
+
+	/**
+	 * Preserve JSON objects that WordPress decodes as arrays, including nested empty objects.
+	 * Collection reads use the same query parameters for JSON and bracketed input. Other
+	 * operations keep the JSON types the caller sent.
+	 *
+	 * @return array{string, mixed}|null The ability name and its original JSON input, if any.
+	 */
+	private static function raw_input( \WP_REST_Request $request, string $name ): ?array {
+		if ( 'POST' === $request->get_method() ) {
+			try {
+				$body = \SpacePress\Js::decodeJson( (string) $request->get_body() );
+			} catch ( \JsonException ) {
+				return null;
+			}
+
+			return $body instanceof \SpacePress\JsObject && array_key_exists( 'input', $body->p ) ? array( $name, $body->p['input'] ) : null;
+		}
 		if ( ! in_array( $request->get_method(), array( 'GET', 'HEAD', 'DELETE' ), true ) ) {
-			return $result;
+			return null;
 		}
 		$query = $request->get_query_params();
 		if ( ! is_string( $query['input'] ?? null ) || ! str_starts_with( ltrim( $query['input'] ), '{' ) ) {
-			return $result;
+			return null;
 		}
 		$op = null;
 		foreach ( self::operations() as $candidate ) {
@@ -174,28 +175,20 @@ final class Register {
 		}
 		$input = json_decode( $query['input'], true );
 		if ( null === $op || ! is_array( $input ) ) {
-			return $result;
+			return null;
 		}
-		if ( ( $op['shape']['type'] ?? null ) !== 'query' ) {
-			try {
-				$sent = \SpacePress\Js::decodeJson( $query['input'] );
-			} catch ( \JsonException ) {
-				return $result;
-			}
-			self::$typed_query = true;
-			self::$queried     = array( $name, $sent );
-			$query['input']    = $input;
-			$request->set_query_params( $query );
-
-			return $result;
-		}
-		// `where` and `with` as the JSON strings the list query takes, from the input as sent, so an
-		// empty object operand (`{ meta: { eq: {} } }`) stays `{}` and doesn't become `[]`.
 		try {
 			$sent = \SpacePress\Js::decodeJson( $query['input'] );
 		} catch ( \JsonException ) {
-			return $result;
+			return null;
 		}
+		if ( ( $op['shape']['type'] ?? null ) !== 'query' ) {
+			$query['input'] = $input;
+			$request->set_query_params( $query );
+
+			return array( $name, $sent );
+		}
+		// Encode filters from the original JSON so an empty object operand stays an object.
 		foreach ( array( 'where', 'with' ) as $key ) {
 			if ( is_array( $input[ $key ] ?? null ) && $sent instanceof \SpacePress\JsObject && array_key_exists( $key, $sent->p ) ) {
 				$input[ $key ] = (string) \SpacePress\Js::jsonStringify( $sent->p[ $key ] );
@@ -214,7 +207,7 @@ final class Register {
 		$query['input'] = $input;
 		$request->set_query_params( $query );
 
-		return $result;
+		return null;
 	}
 
 	/** The ability name of a request to core's run route (`/wp-abilities/v1/abilities/<name>/run`), or null. */
@@ -232,45 +225,6 @@ final class Register {
 		// miss returns before the cleanup hooks run, so only prepare requests core can match.
 		return in_array( $request->get_method(), array( 'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE' ), true )
 			? self::runRoute( $request ) : null;
-	}
-
-	/** rest_pre_dispatch starts the run before WordPress sanitizes its input. */
-	public static function startSanitizing( mixed $passthrough, mixed $server, \WP_REST_Request $request ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		if ( ! empty( $passthrough ) || ( $name = self::run_name_for_dispatch( $request ) ) === null ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Keep the assignment and its test together.
-			return $passthrough;
-		}
-		self::$sanitizing = $request->get_method();
-		self::$method     = self::$sanitizing;
-		self::$untyped    = null;
-		self::$responded  = array();
-		self::$run_route  = ! \SpacePress\Wp\Facade::dispatching() && self::client_operation( $name ) ? $name : null;
-		$headers          = array();
-		foreach ( $request->get_headers() as $key => $values ) {
-			$headers[ str_replace( '_', '-', strtolower( (string) $key ) ) ] = implode( ', ', (array) $values );
-		}
-		self::$headers = array( $name, $headers );
-		self::$raw     = self::raw_input( $request ) ?? self::$queried;
-		self::$queried = null;
-
-		return $passthrough;
-	}
-
-	/**
-	 * Core decodes a POSTed run body associatively, so `{}` in a json() value reaches the ability as
-	 * `[]`. SpacePress declares its JSON input invalid during sanitizing, so core passes the body through
-	 * as sent: the same input, decoded again with `{}` kept, is what the ability runs on.
-	 */
-	private static function raw_input( \WP_REST_Request $request ): ?array {
-		if ( $request->get_method() !== 'POST' || ( $ran = self::runRoute( $request ) ) === null ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure -- Keep the assignment and its test together.
-			return null;
-		}
-		try {
-			$body = \SpacePress\Js::decodeJson( (string) $request->get_body() );
-		} catch ( \JsonException ) {
-			return null;
-		}
-
-		return $body instanceof \SpacePress\JsObject && array_key_exists( 'input', $body->p ) ? array( $ran, $body->p['input'] ) : null;
 	}
 
 	/**
@@ -305,8 +259,6 @@ final class Register {
 
 	/** @var array{string, mixed}|null the facade's input as sent for one ability it runs ({@see withSentInput()}) */
 	private static ?array $given = null;
-	/** @var array{string, mixed}|null a GET/DELETE run's JSON query input, for the request {@see startSanitizing()} starts next */
-	private static ?array $queried = null;
 
 	/** rest_post_dispatch: the request that carried the input is over; its operation's headers go out with it. */
 	public static function dispatched( mixed $response, mixed $server = null, mixed $request = null ): mixed {
@@ -337,7 +289,7 @@ final class Register {
 
 	/** @return array this request's state, as {@see restore()} puts it back */
 	private static function state(): array {
-		return array( self::$sanitizing, self::$method, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route, self::$typed_query, self::$queried );
+		return array( self::$query_string, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route );
 	}
 
 	/**
@@ -346,13 +298,14 @@ final class Register {
 	 */
 	public static function beginCallbacks( mixed $response, mixed $handler, \WP_REST_Request $request ): mixed { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		if ( self::runRoute( $request ) === null && array() !== self::$stack ) {
-			self::$stack[]     = array( $request, self::state() );
-			self::$method      = self::$untyped = self::$run_route = null; // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments.Found -- Keep the assignment and its test together.
-			self::$raw         = self::$headers = self::$queried = null; // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments.Found -- Keep the assignment and its test together.
-			self::$responded   = array();
-			self::$typed_query = false;
+			self::$stack[]      = array( $request, self::state() );
+			self::$query_string = false;
+			self::$untyped      = null;
+			self::$run_route    = null;
+			self::$raw          = null;
+			self::$headers      = null;
+			self::$responded    = array();
 		}
-		self::$sanitizing = null;
 
 		return $response;
 	}
@@ -390,7 +343,7 @@ final class Register {
 			if ( self::$stack[ $i ][0] === $request ) {
 				if ( $i < $count - 1 ) {
 					// The frame above holds this request's state as the first abandoned request saved it.
-					[self::$sanitizing, self::$method, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route, self::$typed_query, self::$queried] = self::$stack[ $i + 1 ][1];
+					[self::$query_string, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route] = self::$stack[ $i + 1 ][1];
 					array_splice( self::$stack, $i + 1 );
 				}
 
@@ -403,7 +356,7 @@ final class Register {
 	private static function restore( mixed $request ): void {
 		for ( $i = count( self::$stack ) - 1; $i >= 0; $i-- ) {
 			if ( self::$stack[ $i ][0] === $request ) {
-				[self::$sanitizing, self::$method, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route, self::$typed_query, self::$queried] = self::$stack[ $i ][1];
+				[self::$query_string, self::$untyped, self::$raw, self::$headers, self::$responded, self::$run_route] = self::$stack[ $i ][1];
 				array_splice( self::$stack, $i );
 
 				return;
@@ -469,14 +422,11 @@ final class Register {
 	 * values core types. JSON input in the query of a non-query ability is read as sent instead.
 	 */
 	public static function queryString(): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
-		return in_array( self::$method, array( 'GET', 'DELETE' ), true ) && ! self::$typed_query;
+		return self::$query_string;
 	}
 
-	/** This run's query carries an ability's JSON input as sent ({@see jsonInput()}). */
-	private static bool $typed_query = false;
-
 	/**
-	 * One of the app's abilities core's run route is serving in this request, as {@see startSanitizing()}
+	 * One of the app's abilities core's run route is serving in this request, as {@see begin_run()}
 	 * recorded it: an operation of the app's own schema, which its typed client calls even when it is
 	 * `agents: false`. One a feature or plugin adds (`sp_ability_operations`: WooCommerce's stock and
 	 * order steps) is not: hidden from agents, it has no HTTP route either.
@@ -582,6 +532,7 @@ final class Register {
 				$collection  = $first['collection'];
 				$columns     = $schema->collection( $collection )['columns'];
 				$op['shape'] = match ( $op['op'] ) {
+					'stage-block' => array( 'path' => array( 'type' => 'repeater' ) ),
 					'create' => $columns,
 					'update', 'stage' => array(
 						'id'    => null,
@@ -888,9 +839,8 @@ final class Register {
 
 	/**
 	 * A post kind's staged version ({@see \SpacePress\Wp\Staged}), one ability per step, so that a
-	 * credential can be given `-stage` without `-staged-promote`. Each needs the item's update rule;
-	 * the operation itself decides it (`defer`), so a caller it doesn't cover gets the 404 a missing
-	 * item gets and never learns whether anything is staged.
+	 * credential can be given `-stage` without `-staged-promote`. The operation itself checks the
+	 * item's update rule or the writer's proposal grant (`defer`) and hides inaccessible revisions.
 	 *
 	 * @return list<array>
 	 */
@@ -952,7 +902,37 @@ final class Register {
 		);
 		$conditions = static fn ( array $in ): array => array( $in[ \SpacePress\Wp\Rev::FIELD ] ?? null, ( $in[ \SpacePress\Wp\Rev::TAKEOVER ] ?? false ) === true );
 
+		$blocks = array();
+		if ( isset( $rule['contributor'], $spec['content'] ) ) {
+			$blocks[] = $op(
+				'stage-block',
+				'stage-block',
+				"Suggest a block change to $name",
+				'Replace one Gutenberg block for review. Read the staged version first, or the live row when there is no proposal. Send its _rev, a zero-based path counting only named blocks (e.g. [1,0] for the first child of the second block), and one serialized replacement block. Live content stays unchanged.',
+				JsonSchema::input(
+					array(
+						'id'    => $pk,
+						'_rev'  => array( 'type' => 'string' ),
+						'block' => array( 'type' => 'string' ),
+						'path'  => array(
+							'type'     => 'array',
+							'minItems' => 1,
+							'items'    => array(
+								'type'    => 'integer',
+								'minimum' => 0,
+							),
+						),
+					),
+					array( 'id', '_rev', 'path', 'block' )
+				),
+				$version,
+				array(),
+				static fn ( int|string $id, array $in, \SpacePress\Viewer $viewer ): array => \SpacePress\Wp\Staged::stage_block( $name, $id, $in, $viewer )
+			);
+		}
+
 		return array(
+			...$blocks,
 			$op(
 				'stage',
 				'stage',
@@ -1002,7 +982,7 @@ final class Register {
 								'properties' => array( 'field' => array( 'type' => 'string' ) ),
 							),
 						),
-					) + $record,
+					) + $record + ( isset( $rule['contributor'] ) ? array( 'proposal' => array( 'type' => 'boolean' ) ) : array() ),
 				),
 				$readonly,
 				static fn ( int|string $id, array $in, \SpacePress\Viewer $viewer ): array => \SpacePress\Wp\Staged::compare( $name, $id, $viewer )

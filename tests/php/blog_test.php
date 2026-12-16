@@ -30,6 +30,24 @@ $open['wp']                         = array(
 	'fieldKeyPrefix' => 'field_sp_open_notes_',
 );
 $schema['collections']['openNotes'] = $open;
+$grant = array( 'role' => 'editor', 'contributor' => 'sp_contribute_guides' );
+$schema['collections']['guides'] = array(
+	'primaryKey' => 'id',
+	'title'      => 'title',
+	'wp'         => array( 'postType' => 'sp_guides', 'groupKey' => 'group_sp_guides', 'metaPrefix' => 'sp_', 'fieldKeyPrefix' => 'field_sp_guides_' ),
+	'drafts'     => true,
+	'revisions'  => true,
+	'api'        => $open['api'],
+	'columns'    => array(
+		'id'          => $open['columns']['id'],
+		'title'       => $open['columns']['title'],
+		'memo'        => array( 'type' => 'text', 'access' => array( 'read' => array( 'role' => 'admin' ) ) ),
+		'status'      => array( 'type' => 'text', 'enum' => array( 'draft', 'pending', 'published' ), 'system' => true ),
+		'publishedAt' => array( 'type' => 'timestamp', 'system' => true ),
+		'author'      => array( 'type' => 'integer', 'readOnly' => true, 'system' => true ),
+	),
+	'access'     => array( 'read' => array( 'role' => 'anyone' ), 'create' => $grant, 'update' => $grant, 'delete' => array( 'role' => 'editor' ) ),
+);
 // Signed-in-only action: on a site without spacepress-identity, only WordPress itself can sign anyone in.
 $schema['actions']['signedInCount']               = array( 'access' => array( 'role' => 'authenticated' ) ) + $schema['actions']['publishedCount'];
 $schema['collections']['posts']['access']['read'] = array( 'fn' => 'test_posts_access' );
@@ -928,6 +946,51 @@ eq(
 );
 eq( 'table() kinds have native revisions by default', req( 'GET', "/comments/{$c1['id']}/revisions", as: 'ed' )[0], 200 );
 isProblem( 'collections without revisions', req( 'GET', "/openNotes/{$openNote['id']}/revisions", as: 'ed' ), 404, 'not_found' );
+
+// An ordinary revision can include a private value, bypassing the bulk update path.
+// Compile locking reads as on MySQL so the observer can publish just before the lock.
+get_userdata( $wp->userId( 'sub' ) )->add_cap( 'sp_contribute_guides' );
+$guide = req( 'POST', '/guides', array( 'title' => 'First', 'status' => 'draft' ), 'sub' )[1]['id'];
+$revision = $db->revisions( 'guides', $guide )[0]['id'];
+$db->update( 'guides', array( 'title' => 'Second', 'memo' => 'Changed' ), array( 'id' => $guide ) );
+$store = $db->store();
+$mysql = new \SpacePress\Wp\CompositeStore(
+	$app->schema,
+	$store->db,
+	$store->posts,
+	new \SpacePress\Wp\WpTableStore( $store->db, $app->schema, \SpacePress\Dialect::mysql() )
+);
+$locked = new \SpacePress\Db( $mysql, $app->schema, $db->media() );
+\SpacePress\Wp\Connection::$observer = static function ( string $sql ) use ( $guide ): void {
+	if ( str_ends_with( $sql, ' FOR UPDATE' ) ) {
+		\SpacePress\Wp\Connection::$observer = null;
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_status' => 'publish' ), array( 'ID' => $guide ) );
+	}
+};
+try {
+	problem( 'a contributor cannot restore over a concurrent publish', fn () => $locked->restoreRevision( 'guides', $guide, $revision, new \SpacePress\Viewer( $users['sub'] ) ), 404, 'not_found' );
+} finally {
+	\SpacePress\Wp\Connection::$observer = null;
+}
+$current = $db->findFirst( 'guides', array( 'where' => array( 'id' => $guide ) ) );
+eq( 'the refused restore writes neither public nor private fields', array( $current['title'], $current['memo'] ), array( 'Second', 'Changed' ) );
+[$s, $restored] = req( 'POST', "/guides/$guide/revisions/$revision/restore", as: 'sub' );
+eq( 'the contributor can restore the unchanged draft', array( $s, $restored['title'] ?? null, array_key_exists( 'memo', $restored ) ), array( 200, 'First', false ) );
+// Under repeatable read, a plain SELECT still sees the initial title after a different writer commits.
+\SpacePress\Wp\Connection::$observer = static function ( string $sql ) use ( $guide ): void {
+	if ( str_contains( $sql, "post_type = 'sp_guides'" ) && str_contains( $sql, 'post_title AS' ) ) {
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_title' => str_ends_with( $sql, ' FOR UPDATE' ) ? 'Latest' : 'First' ), array( 'ID' => $guide ) );
+	}
+};
+try {
+	$saved = $locked->update( 'guides', array(), array( 'id' => $guide ), true, new \SpacePress\Viewer( $users['sub'] ) );
+	eq( 'an empty contributor update returns the locked title', $saved[0]['title'], 'Latest' );
+} finally {
+	\SpacePress\Wp\Connection::$observer = null;
+}
+get_userdata( $wp->userId( 'sub' ) )->remove_cap( 'sp_contribute_guides' );
 
 // ================================================================ globals (§3.6)
 

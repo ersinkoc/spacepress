@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SpacePress\Node;
 
 use SpacePress\Js;
+use SpacePress\JsArrayBuffer;
 use SpacePress\JsError;
 use SpacePress\JsJobs;
 use SpacePress\JsObject;
@@ -23,6 +24,12 @@ final class Zlib {
 		$exports = array(
 			'constants' => new JsObject(
 				array(
+					'Z_NO_FLUSH'            => 0,
+					'Z_PARTIAL_FLUSH'       => 1,
+					'Z_SYNC_FLUSH'          => 2,
+					'Z_FULL_FLUSH'          => 3,
+					'Z_FINISH'              => 4,
+					'Z_BLOCK'               => 5,
 					'Z_NO_COMPRESSION'      => 0,
 					'Z_BEST_SPEED'          => 1,
 					'Z_BEST_COMPRESSION'    => 9,
@@ -68,47 +75,77 @@ final class Zlib {
 		return JsUndefined::Value;
 	}
 
-	/** @return array{window: int, level: int, memory: int, strategy: int, limit: int} */
-	private static function options( string $mode, mixed $options ): array {
-		$props  = $options instanceof JsObject ? $options->p : array();
-		$window = $props['windowBits'] ?? null;
-		if ( ( 0 === $window || 0.0 === $window ) && \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
-			$window = null;
-		}
-		$min_window  = 'gzip' === $mode ? 9 : 8;
-		$window_bits = self::number_option( 'windowBits', $window, $min_window, 15, 15 );
-		if ( 'deflateRaw' === $mode && ( 8 === $window || 8.0 === $window ) ) {
-			// Node lifts an exact 8 to 9 so the zlib window is valid for raw deflation.
-			$window_bits = 9;
-		}
-		return array(
-			'window'   => $window_bits,
-			'level'    => self::number_option( 'level', $props['level'] ?? null, -1, 9, -1 ),
-			'memory'   => self::number_option( 'memLevel', $props['memLevel'] ?? null, 1, 9, 8 ),
-			'strategy' => self::number_option( 'strategy', $props['strategy'] ?? null, 0, 4, 0 ),
-			'limit'    => \min( self::MAX_OUTPUT, self::number_option( 'maxOutputLength', $props['maxOutputLength'] ?? null, 1, Buffer::MAX_LENGTH, self::MAX_OUTPUT ) ),
-		);
-	}
+	// In Node's validation order. Only forward options understood by the PHP codec.
+	private const OPTIONS = array(
+		'windowBits'      => array( 'window', 8, 15 ),
+		'level'           => array( 'level', -1, 9 ),
+		'memLevel'        => array( 'memory', 1, 9 ),
+		'strategy'        => array( 'strategy', 0, 4 ),
+		'dictionary'      => null,
+		'chunkSize'       => array( 'chunk', 64, Buffer::MAX_LENGTH ),
+		'flush'           => array( null, 0, 5 ),
+		'finishFlush'     => array( 'finish', 0, 5 ),
+		'maxOutputLength' => array( 'limit', 1, Buffer::MAX_LENGTH ),
+	);
 
-	private static function number_option( string $name, mixed $value, int $min, int $max, int $fallback ): int {
-		if ( null === $value || JsUndefined::Value === $value ) {
-			return $fallback;
+	private static function options( string $mode, mixed $options ): array {
+		if ( ! $options instanceof JsObject ) {
+			return array();
 		}
-		if ( ! \is_int( $value ) && ! \is_float( $value ) ) {
-			throw JsError::node( "The \"options.$name\" property must be of type number", 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		$config = array();
+		$plain  = null === $options->class && ! $options->hidden;
+		$fields = $plain ? array_intersect_key( self::OPTIONS, $options->p ) : self::OPTIONS;
+		foreach ( $fields as $name => $spec ) {
+			$value = $plain ? $options->p[ $name ] : Js::dynamicGet( $options, $name );
+			if ( 'windowBits' === $name ) {
+				// DeflateRaw writes back the adjusted window before Node reads it again.
+				if ( 'deflateRaw' === $mode ) {
+					if ( 8 === $value || 8.0 === $value ) {
+						$value = Js::dynamicSet( $options, $name, 9 );
+					}
+					if ( ! $plain ) {
+						$value = Js::dynamicGet( $options, $name );
+					}
+				}
+				// Getters can change between the null, zero and range checks.
+				if ( ( Js::isNullish( $value ) || Js::strictEq( $plain ? $value : Js::dynamicGet( $options, $name ), 0 ) )
+					&& \in_array( $mode, array( 'inflate', 'gunzip', 'unzip' ), true ) ) {
+					continue;
+				}
+				if ( ! $plain ) {
+					$value = Js::dynamicGet( $options, $name );
+				}
+			}
+			if ( JsUndefined::Value === $value ) {
+				continue;
+			}
+			if ( 'dictionary' === $name ) {
+				if ( ! $value instanceof JsArrayBuffer && ! Buffer::isView( $value ) ) {
+					throw JsError::node( 'The "options.dictionary" property must be an ArrayBuffer or view', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				$config['dictionary'] = Buffer::bytes( $value, 'options.dictionary' );
+				continue;
+			}
+			[ $key, $min, $max ] = $spec;
+			if ( 'window' === $key && 'gzip' === $mode ) {
+				$min = 9;
+			}
+			if ( ! \is_int( $value ) && ! \is_float( $value ) ) {
+				throw JsError::node( "The \"options.$name\" property must be of type number", 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+			}
+			if ( $value < $min || $value > $max ) {
+				throw JsError::node( "The value of \"options.$name\" must be between $min and $max", 'RangeError', 'ERR_OUT_OF_RANGE' );
+			}
+			if ( null !== $key && ! \is_nan( $value ) ) {
+				$config[ $key ] = (int) $value;
+			}
 		}
-		if ( ! \is_finite( $value ) ) {
-			return $fallback;
-		}
-		if ( $value < $min || $value > $max ) {
-			throw JsError::node( "The value of \"options.$name\" must be between $min and $max", 'RangeError', 'ERR_OUT_OF_RANGE' );
-		}
-		return (int) $value;
+		return $config;
 	}
 
 	/** Bun-style compression takes default options, returns a plain Uint8Array, and reads one gzip member. */
 	public static function single_stream( string $mode, string $bytes ): JsTypedArray {
-		return JsTypedArray::fromBytes( self::run( $mode, self::options( $mode, JsUndefined::Value ), $bytes, false ) );
+		return JsTypedArray::fromBytes( self::run( $mode, array(), $bytes, false ) );
 	}
 
 	private static function run( string $mode, array $options, string $bytes, bool $multiple_members = true ): string {
@@ -121,14 +158,16 @@ final class Zlib {
 			'unzip' => \str_starts_with( $bytes, "\x1f\x8b" ) ? ZLIB_ENCODING_GZIP : ZLIB_ENCODING_DEFLATE,
 			default => ZLIB_ENCODING_DEFLATE,
 		};
-		$limit = $options['limit'];
-		unset( $options['limit'] );
+		$limit  = \min( self::MAX_OUTPUT, $options['limit'] ?? self::MAX_OUTPUT );
+		$finish = $options['finish'] ?? ZLIB_FINISH;
+		$chunk  = $options['chunk'] ?? 16384;
+		unset( $options['limit'], $options['finish'], $options['chunk'] );
 		return \in_array( $mode, array( 'gzip', 'deflate', 'deflateRaw' ), true )
-			? self::deflate( $bytes, $format, $options, $limit )
-			: self::inflate( $bytes, $format, $options['window'], $limit, $multiple_members );
+			? self::deflate( $bytes, $format, $options, $limit, $finish )
+			: self::inflate( $bytes, $format, $options, $limit, $finish, $chunk, $multiple_members );
 	}
 
-	private static function deflate( string $bytes, int $format, array $options, int $limit ): string {
+	private static function deflate( string $bytes, int $format, array $options, int $limit, int $finish ): string {
 		$context = @\deflate_init( $format, $options ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 		if ( false === $context ) {
 			throw JsError::node( 'Could not initialize compression', 'Error', 'Z_STREAM_ERROR' );
@@ -137,9 +176,18 @@ final class Zlib {
 		$length = \strlen( $bytes );
 		for ( $offset = 0; ; $offset += self::INPUT_CHUNK ) {
 			$last  = $offset + self::INPUT_CHUNK >= $length;
-			$chunk = @\deflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? ZLIB_FINISH : ZLIB_NO_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+			$chunk = @\deflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? $finish : ZLIB_NO_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 			if ( false === $chunk ) {
 				throw JsError::node( 'Could not compress data', 'Error', 'Z_STREAM_ERROR' );
+			}
+			if ( 0 === $length && ZLIB_FINISH !== $finish ) {
+				// PHP skips an empty non-final write. A buffered byte produces just the
+				// wrapper header. Append zlib's empty fixed or stored flush block.
+				$chunk = \deflate_add( $context, "\0", ZLIB_NO_FLUSH ) . match ( $finish ) {
+					ZLIB_PARTIAL_FLUSH => "\x02",
+					ZLIB_SYNC_FLUSH, ZLIB_FULL_FLUSH => "\0\0\0\xff\xff",
+					default => '',
+				};
 			}
 			self::append( $result, $chunk, $limit );
 			if ( $last ) {
@@ -153,20 +201,23 @@ final class Zlib {
 		return $result;
 	}
 
-	private static function inflate( string $bytes, int $format, int $window, int $limit, bool $multiple_members ): string {
+	private static function inflate( string $bytes, int $format, array $options, int $limit, int $finish, int $chunk_size, bool $multiple_members ): string {
+		unset( $options['level'], $options['memory'], $options['strategy'] );
 		$result  = '';
 		$offset  = 0;
 		$length  = \strlen( $bytes );
-		$context = self::inflate_context( $format, $window );
+		$context = self::inflate_context( $format, $options );
+		$block   = ZLIB_BLOCK === $finish;
+		$size    = $block ? self::INPUT_CHUNK - 1 : self::INPUT_CHUNK;
 		while ( true ) {
 			$read_before = \inflate_get_read_len( $context );
-			$last        = $offset + self::INPUT_CHUNK >= $length;
-			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, self::INPUT_CHUNK ), $last ? ZLIB_FINISH : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+			$last        = $offset + $size >= $length;
+			$chunk       = @\inflate_add( $context, \substr( $bytes, $offset, $size ), ( $last || $block ) ? $finish : ZLIB_SYNC_FLUSH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 			$status      = \inflate_get_status( $context );
 			if ( false === $chunk ) {
 				throw match ( $status ) {
 					ZLIB_BUF_ERROR => self::unexpected_end(),
-					ZLIB_NEED_DICT => JsError::node( 'Missing dictionary', 'Error', 'Z_NEED_DICT' ),
+					ZLIB_NEED_DICT => JsError::node( isset( $options['dictionary'] ) ? 'Bad dictionary' : 'Missing dictionary', 'Error', 'Z_NEED_DICT' ),
 					default => JsError::node( 'Invalid compressed data', 'Error', 'Z_DATA_ERROR' ),
 				};
 			}
@@ -178,15 +229,33 @@ final class Zlib {
 				if ( ! $multiple_members || ZLIB_ENCODING_GZIP !== $format || $offset >= $length || "\0" === $bytes[ $offset ] ) {
 					return $result;
 				}
-				$context = self::inflate_context( $format, $window );
+				$context = self::inflate_context( $format, $options );
+			} elseif ( $block ) {
+				// Node requests more input when the block exactly fills its output buffer.
+				$full = '' !== $chunk && 0 === \strlen( $result ) % $chunk_size;
+				if ( 0 === $read || $offset >= $length || ( $read < $size && ! $full ) ) {
+					return $result;
+				}
+				// PHP exposes a block boundary only as a short read. A decoder
+				// one byte ahead detects boundaries exactly at the input limit.
+				if ( ! $last ) {
+					$probe ??= self::inflate_context( $format, $options );
+					$start   = \inflate_get_read_len( $probe );
+					$ok      = false !== @\inflate_add( $probe, \substr( $bytes, $start, $offset + 1 - $start ), ZLIB_BLOCK ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The primary decoder handles errors.
+					if ( ! $full && $ok && \inflate_get_read_len( $probe ) === $offset ) {
+						return $result;
+					}
+				}
+			} elseif ( $last && ZLIB_FINISH !== $finish ) {
+				return $result;
 			} elseif ( $last || 0 === $read ) {
 				throw self::unexpected_end();
 			}
 		}
 	}
 
-	private static function inflate_context( int $format, int $window ): \InflateContext {
-		$context = @\inflate_init( $format, array( 'window' => $window ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
+	private static function inflate_context( int $format, array $options ): \InflateContext {
+		$context = @\inflate_init( $format, $options ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Return zlib errors to JavaScript.
 		if ( false === $context ) {
 			throw JsError::node( 'Could not initialize decompression', 'Error', 'Z_STREAM_ERROR' );
 		}

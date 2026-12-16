@@ -22,3 +22,9 @@ export const notes = collection({
   excerpt: f.text({ multiline: true }).optional(),
   mood: f.text().max(20).optional(),
 }, { title: "title", content: "body", drafts: true, revisions: true, comments: true, access: { create: "author", update: "author" } });
+
+export const guides = collection({
+  slug: f.slug({ source: "title" }).optional(),
+  title: f.text(),
+  content: f.richText().optional(),
+}, { contributors: true });

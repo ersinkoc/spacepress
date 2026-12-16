@@ -58,7 +58,7 @@ export interface State {
 	fieldCollections: Record< string, FieldCollection< any >[] >;
 	viewConfigs: Record< string, ViewConfig | null >;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-redundant-type-constituents -- untyped editor data from WordPress
-	editorSettings: any | null;
+	editorSettings: Record< number, any >;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-redundant-type-constituents -- untyped editor data from WordPress
-	editorAssets: any | null;
+	editorAssets: Record< number, any >;
 }

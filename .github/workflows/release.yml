@@ -177,7 +177,7 @@ jobs:
           tar -xzf "release/spacepress-v${version}-x86_64-unknown-linux-musl.tar.gz" -C compiler spacepress
           SP_SETUP_BINARY="$PWD/compiler/spacepress" \
             SP_SETUP_RUNTIME_ARCHIVE="$PWD/release/spacepress-runtime-v${version}.tar.gz" \
-            SP_SETUP_EVIDENCE="/tmp/spacepress-framework-setup-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            SP_SETUP_EVIDENCE="/tmp/spacepress-setup-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             node scripts/release/acceptance.mjs
       - name: Retain setup evidence
         if: always()
@@ -185,10 +185,10 @@ jobs:
         with:
           name: setup-acceptance
           path: |
-            /tmp/spacepress-framework-setup-ci-*/result.json
-            /tmp/spacepress-framework-setup-ci-*/cleanup.txt
-            /tmp/spacepress-framework-setup-ci-*/dev-output.txt
-            /tmp/spacepress-framework-setup-ci-*/commands.log
+            /tmp/spacepress-setup-ci-*/result.json
+            /tmp/spacepress-setup-ci-*/cleanup.txt
+            /tmp/spacepress-setup-ci-*/dev-output.txt
+            /tmp/spacepress-setup-ci-*/commands.log
           if-no-files-found: warn
 
   assemble:

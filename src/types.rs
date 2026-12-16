@@ -633,15 +633,22 @@ impl Ty {
     /// The type with a recursive alias reference at its top (alone or in a union) replaced by the
     /// alias's body, one level: what reading a value of the type sees.
     pub fn unfold(&self) -> Ty {
+        self.unfold_ref().into_owned()
+    }
+
+    /// Borrow an already unfolded type when inspecting a large union.
+    pub(crate) fn unfold_ref(&self) -> std::borrow::Cow<'_, Ty> {
+        use std::borrow::Cow;
+
         match self {
             Ty::Rec { id, runtime } => {
                 let body = REC_TYPES.with(|t| t.borrow()[*id].1.clone());
-                if *runtime { runtime_type(body) } else { body }
+                Cow::Owned(if *runtime { runtime_type(body) } else { body })
             }
             Ty::Union(items) if items.iter().any(|t| matches!(t, Ty::Rec { .. })) => {
-                Ty::union(items.iter().map(Ty::unfold))
+                Cow::Owned(Ty::union(items.iter().map(Ty::unfold)))
             }
-            other => other.clone(),
+            other => Cow::Borrowed(other),
         }
     }
 }

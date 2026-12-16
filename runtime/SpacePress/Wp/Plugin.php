@@ -1148,6 +1148,11 @@ final class Plugin {
 					'show_in_abilities'     => false,
 				)
 			);
+			if ( isset( $spec['content'], $spec['access']['update']['contributor'] ) ) {
+				add_post_type_support( $type, 'editor', array( 'notes' => true ) );
+				add_filter( 'rest_endpoints', array( ContributorEditor::class, 'endpoints' ) );
+				add_filter( 'rest_prepare_comment', array( ContributorEditor::class, 'note' ), 10, 2 );
+			}
 			// Set after registration too: a register_post_type_args filter that exposes every post type
 			// must not expose a kind. Core resolves the exposure from this property on every call.
 			$object = get_post_type_object( $type );

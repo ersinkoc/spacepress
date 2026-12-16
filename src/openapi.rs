@@ -131,6 +131,12 @@ fn access(rule: &Access) -> (Value, String) {
             json!(role),
             format!("Users with the `{role}` role or a higher one may do this."),
         ),
+        Access::Contributor(cap) => (
+            json!("contributor"),
+            format!(
+                "Editors may write. A WordPress user with `{cap}` may write their own drafts and submit them for review."
+            ),
+        ),
         Access::Owner => (json!("owner"), "Only the user who owns the row may do this.".into()),
         Access::Self_ => (
             json!("self"),

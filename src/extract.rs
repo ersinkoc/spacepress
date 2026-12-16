@@ -197,6 +197,7 @@ const COLLECTION_OPTIONS: &[&str] = &[
     "softDelete",
     "retention",
     "staged",
+    "contributors",
     "comments",
     "feed",
     "title",
@@ -1054,7 +1055,11 @@ pub fn extract(config: &Value, ev: &mut Evaluator<'_>, config_span: Span, defaul
         if coll.drafts {
             let mut status = Column::new("status", ColType::Text);
             status.not_null = true;
-            status.enum_values = Some(vec!["draft".into(), "published".into(), "scheduled".into()]);
+            let mut statuses = vec!["draft".into(), "published".into(), "scheduled".into()];
+            if matches!(coll.access.get("create"), Some(Access::Contributor(_))) {
+                statuses.push("pending".into());
+            }
+            status.enum_values = Some(statuses);
             status.default = Some(DefaultKind::Value(Json::String("published".into())));
             status.system = true;
             let mut published_at = Column::new("publishedAt", ColType::Timestamp);
@@ -2822,6 +2827,31 @@ fn collection_options(
             }
             let name = format!("{}__access__{op}", c.table());
             access.insert(op.clone(), access_rule(rule, sp, &owner, op, name, out)?);
+        }
+    }
+
+    if flag("contributors")? == Some(true) {
+        if !editor || native || columns.contains_key("author") {
+            return Err(Diag::new(
+                span("contributors"),
+                "contributors need a collection() with WordPress authorship",
+            ));
+        }
+        if access.iter().any(|(op, rule)| {
+            if op == "read" {
+                !matches!(rule, Access::Role(r) if r == "anyone" || r == "authenticated")
+            } else {
+                *rule != Access::editor()
+                    && !(matches!(op.as_str(), "delete" | "restore" | "purge") && *rule == Access::Allow(false))
+            }
+        }) {
+            return Err(Diag::new(
+                span("access"),
+                "contributors need public or signed-in reads and editor-only writes",
+            ));
+        }
+        for op in ["create", "update"] {
+            access.insert(op.into(), Access::Contributor(format!("sp_contribute_{}", c.table())));
         }
     }
 
@@ -5517,6 +5547,9 @@ fn validate_phase2(cfg: &IndexMap<String, Value>, ev: &Evaluator<'_>, span: Span
             add(format!("{}-{op}", kebab(&c.table)))?;
         }
         if c.editor && c.revisions && c.staged && c.api.update {
+            if c.content.is_some() && matches!(c.access.get("update"), Some(Access::Contributor(_))) {
+                add(format!("{}-stage-block", kebab(&c.table)))?;
+            }
             for op in [
                 "stage",
                 "staged-get",

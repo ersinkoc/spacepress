@@ -17,8 +17,8 @@ import "./home.css";
 export const prerender = true;
 
 export const metadata = {
-  title: "Full-stack TypeScript & React framework that compiles to WordPress",
-  description: "Full-stack TypeScript & React framework that compiles to WordPress. Runs everywhere PHP runs with no server-side JavaScript.",
+  title: "Full-stack TypeScript & React toolkit that compiles to WordPress",
+  description: "Full-stack TypeScript & React toolkit that compiles to WordPress. Runs everywhere PHP runs with no server-side JavaScript.",
 };
 
 const commands = scaffoldCommand + "\ncd my-app\nnpx spacepress check\nnpm run dev";
@@ -28,7 +28,7 @@ export default function HomePage() {
     <div className="home">
       <section id="prompt" className="launchpad" aria-labelledby="launch-title">
         <div className="home-wrap">
-          <h1 id="launch-title">Full-stack TypeScript &amp; React framework that compiles to WordPress.</h1>
+          <h1 id="launch-title">Full-stack TypeScript &amp; React toolkit that compiles to WordPress.</h1>
           <p className="launch-intro">Runs everywhere PHP runs with no server-side JavaScript.</p>
           <HomeHighlights />
           <AgentPrompt />

@@ -31,6 +31,8 @@ $wp = wpSite(
 			'alice' => 'author',
 			'bob'   => 'author',
 			'sub'   => 'subscriber',
+			'writer' => 'subscriber',
+			'peer' => 'subscriber',
 		),
 	)
 );
@@ -51,6 +53,200 @@ function facade( string $method, string $path, mixed $body = null, ?string $as =
 		wp_set_current_user( 0 );
 	}
 }
+
+// Give a subscriber just this collection's WordPress capability. Their blog role stays unchanged.
+$writer = get_userdata( $wp->userId( 'writer' ) );
+$writer->add_cap( 'sp_contribute_guides' );
+get_userdata( $wp->userId( 'peer' ) )->add_cap( 'sp_contribute_guides' );
+$wp->actAs( 'writer' );
+check( 'the Guides capability opens the editor without blog or publishing rights',
+	current_user_can( 'edit_sp_guides' ) && ! current_user_can( 'publish_sp_guides' )
+	&& ! current_user_can( 'edit_posts' ) && ! current_user_can( 'edit_sp_notes' ) && ! current_user_can( 'upload_files' ) );
+$wp->actAs( null );
+[$s, $me] = facade( 'GET', '/me', null, 'writer' );
+check( 'the admin learns which collections accept my drafts', 200 === $s && array( 'guides' => $writer->ID ) === ( $me['contributions'] ?? null ), $me );
+[$s, $me] = facade( 'GET', '/me', null, 'sub' );
+check( 'no contribution controls without a grant', 200 === $s && ! isset( $me['contributions'] ), $me );
+[$s, $guide] = $wp->call( 'POST', '/guides', array( 'title' => 'First guide', 'status' => 'draft' ), 'writer' );
+check( 'the writer creates an owned draft', 201 === $s && $guide['author'] === $writer->ID && 'draft' === $guide['status'], array( $s, $guide ) );
+$guide_id = (int) ( $guide['id'] ?? 0 );
+eq( 'draft creation leaves the public address for the editor', get_post_field( 'post_name', $guide_id ), '' );
+[$s] = $wp->call( 'PATCH', "/guides/$guide_id", array( 'slug' => 'private-title' ), 'writer' );
+eq( 'a contributor cannot probe for existing slugs', $s, 403 );
+foreach ( array( 'sub', 'alice' ) as $unassigned ) {
+	[$s] = $wp->call( 'POST', '/guides', array( 'title' => 'Unassigned', 'status' => 'draft' ), $unassigned );
+	eq( 'other accounts need the collection grant', $s, 403 );
+}
+[$s] = $wp->call( 'POST', '/guides', array( 'title' => 'Implicit publish' ), 'writer' );
+eq( 'omitting the status cannot publish', $s, 403 );
+[$s, $submitted] = facade( 'PATCH', "/guides/$guide_id", array( 'status' => 'pending' ), 'writer' );
+check( 'WordPress and SpacePress agree on Pending Review', 200 === $s && 'pending' === $submitted['status'] && 'pending' === get_post_status( $guide_id ), array( $s, $submitted ) );
+[$s, $peer_draft] = $wp->call( 'POST', '/guides', array( 'title' => 'Private draft', 'status' => 'draft' ), 'peer' );
+eq( 'another writer can draft independently', $s, 201 );
+[$s, $queue] = $wp->call( 'GET', '/guides', null, 'ed', array( 'status' => 'pending' ) );
+check( 'the reviewer can filter pending submissions', 200 === $s && array( $guide_id ) === array_column( $queue, 'id' ), array( $s, $queue ) );
+foreach ( array( null, 'peer', 'sub' ) as $other ) {
+	[$s] = $wp->call( 'GET', "/guides/$guide_id", null, $other );
+	eq( 'unpublished guides are private to the writer and reviewers', $s, 404 );
+}
+[$s] = $wp->call( 'PATCH', "/guides/$guide_id", array( 'title' => 'Taken over' ), 'peer' );
+eq( 'another contributor cannot edit the guide', $s, 404 );
+[$s, $original] = facade( 'GET', "/guides/$guide_id", null, 'ed' );
+check( 'the review identifies the submitted revision', 200 === $s && isset( $original['_rev'] ), $original );
+$wp->actAs( 'writer' );
+$list = new WP_REST_Request( 'GET', '/wp/v2/sp_guides' );
+$list->set_query_params( array( 'context' => 'view', 'author' => (string) $writer->ID, 'status' => 'draft,pending', 'orderby' => 'id', 'order' => 'desc' ) );
+$response = rest_do_request( $list );
+check( 'the admin lists my submissions', 200 === $response->get_status() && array( $guide_id ) === array_column( $response->get_data(), 'id' ), $response->get_data() );
+$list->set_query_params( array( 'status' => 'draft,pending' ) );
+$response = rest_do_request( $list );
+check( 'removing the author filter cannot reveal a peer draft', 200 === $response->get_status() && array( $guide_id ) === array_column( $response->get_data(), 'id' ), $response->get_data() );
+$read = new WP_REST_Request( 'GET', "/wp/v2/sp_guides/$guide_id" );
+$read->set_query_params( array( 'context' => 'edit' ) );
+$response = rest_do_request( $read );
+check( 'the writer can reopen the submitted draft in the form', 200 === $response->get_status() && 'pending' === $response->get_data()['status'] && $writer->ID === $response->get_data()['author'], $response->get_data() );
+$create = new WP_REST_Request( 'POST', '/wp/v2/sp_guides' );
+$create->set_header( 'Content-Type', 'application/json' );
+$create->set_body( json_encode( array( 'title' => 'Another submission', 'content' => '<p>Draft text</p>', 'status' => 'draft' ) ) );
+$response = rest_do_request( $create );
+check( 'the collection form can create a WordPress draft', 201 === $response->get_status() && $writer->ID === (int) get_post( $response->get_data()['id'] )->post_author && 'draft' === $response->get_data()['status'], $response->get_data() );
+check( 'core grants edit but denies publish and delete', current_user_can( 'edit_post', $guide_id ) && ! current_user_can( 'publish_post', $guide_id ) && ! current_user_can( 'delete_post', $guide_id ) );
+$core_guide = static function ( array $data ) use ( $guide_id ) {
+	$request = new WP_REST_Request( 'POST', "/wp/v2/sp_guides/$guide_id" );
+	$request->set_header( 'Content-Type', 'application/json' );
+	$request->set_body( json_encode( $data ) );
+	return rest_do_request( $request );
+};
+$response = $core_guide( array( 'author' => $wp->userId( 'peer' ) ) );
+check( 'writers cannot transfer ownership', $response->get_status() >= 400 && $writer->ID === (int) get_post( $guide_id )->post_author, $response->get_data() );
+foreach ( array( 'publish', 'future', 'private' ) as $status ) {
+	$response = $core_guide( array( 'status' => $status ) );
+	check( "core refuses $status", 403 === $response->get_status() && 'pending' === get_post_status( $guide_id ), $response->get_data() );
+}
+$response = $core_guide( array( 'title' => 'Updated guide', 'status' => 'pending' ) );
+check( 'the core route can save a pending guide', 200 === $response->get_status() && 'Updated guide' === get_post( $guide_id )->post_title && 'pending' === get_post_status( $guide_id ), $response->get_data() );
+$wp->actAs( null );
+foreach ( array( 'published', 'scheduled' ) as $status ) {
+	[$s] = $wp->call( 'PATCH', "/guides/$guide_id", array( 'status' => $status, 'publishedAt' => '2099-01-01T00:00:00.000Z' ), 'writer' );
+	check( "the writer cannot switch a submission to $status", in_array( $s, array( 403, 404 ), true ) && 'pending' === get_post_status( $guide_id ), $s );
+}
+[$s] = facade( 'PATCH', "/guides/$guide_id/staged", array( 'title' => 'Not a review' ), 'writer' );
+eq( 'contributors cannot change staged revisions', $s, 404 );
+$writer->remove_cap( 'sp_contribute_guides' );
+[$s] = $wp->call( 'GET', "/guides/$guide_id", null, 'writer' );
+eq( 'revocation hides a pending submission', $s, 404 );
+[$s] = $wp->call( 'PATCH', "/guides/$guide_id", array( 'title' => 'Revoked' ), 'writer' );
+check( 'revocation stops further writes', 403 === $s && 'Updated guide' === get_post( $guide_id )->post_title, $s );
+$writer->add_cap( 'sp_contribute_guides' );
+[$s, $stale] = facade( 'PATCH', "/guides/$guide_id", array( 'status' => 'published', '_rev' => $original['_rev'] ?? null ), 'ed' );
+check( 'a stale review cannot publish revised content', 409 === $s && 'pending' === get_post_status( $guide_id ), $stale );
+[$s, $latest] = facade( 'GET', "/guides/$guide_id", null, 'ed' );
+[$s, $reviewed] = facade( 'PATCH', "/guides/$guide_id", array( 'status' => 'published', '_rev' => $latest['_rev'] ?? null ), 'ed' );
+check( 'an editor can publish the submission', 200 === $s && 'publish' === get_post_status( $guide_id ), $reviewed );
+eq( 'publication assigns the reviewed address', get_post_field( 'post_name', $guide_id ), 'updated-guide' );
+[$s] = $wp->call( 'PATCH', "/guides/$guide_id", array( 'status' => 'draft', 'title' => 'Replace live' ), 'writer' );
+check( 'the writer cannot replace or unpublish live content', 404 === $s && 'Updated guide' === get_post( $guide_id )->post_title && 'publish' === get_post_status( $guide_id ), $s );
+
+$wp->actAs( 'writer' );
+$response = $core_guide( array( 'title' => 'Overwrite published text', 'status' => 'draft' ) );
+check( 'WordPress refuses to reopen a published submission', 403 === $response->get_status() && 'publish' === get_post_status( $guide_id ) && 'Updated guide' === get_post( $guide_id )->post_title, $response->get_data() );
+$wp->actAs( null );
+
+// A writer suggests a change to someone else's live guide without ever getting edit_post.
+$paragraph = '<!-- wp:paragraph --><p>First</p><!-- /wp:paragraph -->';
+$replacement = '<!-- wp:paragraph --><p>Second</p><!-- /wp:paragraph -->';
+$body = "<!-- wp:separator /-->\n\n<!-- wp:group --><div class=\"wp-block-group\">$paragraph</div><!-- /wp:group -->";
+[$s, $published] = facade( 'POST', '/guides', array( 'title' => 'Editorial guide', 'content' => $body, 'status' => 'published' ), 'ed' );
+$pid = (int) ( $published['id'] ?? 0 );
+[$s, $base] = facade( 'GET', "/guides/$pid", null, 'writer' );
+check( 'a writer can read the live version token', 200 === $s && isset( $base['_rev'] ) && $base['content'] === $body, $base );
+$path = "/guides/$pid/staged";
+eq( 'proposal requires the live token', facade( 'PATCH', $path, array( 'title' => 'Proposed' ), 'writer' )[0], 422 );
+foreach ( array( 'slug' => 'hijack', 'status' => 'draft', 'author' => $writer->ID, 'takeover' => true ) as $key => $value ) {
+	eq( "a writer cannot propose $key", facade( 'PATCH', $path, array( 'title' => 'Proposed', '_rev' => $base['_rev'], $key => $value ), 'writer' )[0], 403 );
+}
+$wp->actAs( 'writer' );
+$ability = wp_get_ability( 'nativeposts/guides-stage-block' );
+$offered = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/nativeposts/guides-stage-block' ) );
+$restricted = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/nativeposts/guides-staged-promote' ) );
+eq( 'the writer can discover the block edit but cannot discover publishing', array( $offered->get_status(), $restricted->get_status() ), array( 200, 404 ) );
+$proposal = array( 'id' => $pid, '_rev' => $base['_rev'], 'path' => array( 1, 0 ), 'block' => $replacement );
+foreach ( array( array( 'path' => array( 1, 4 ) ), array( 'block' => $replacement . $replacement ), array( 'block' => '<!-- wp:paragraph -->' ) ) as $invalid ) {
+	$result = $ability->execute( $invalid + $proposal );
+	check( 'the block edit rejects invalid input', is_wp_error( $result ) && 422 === $result->get_error_data()['status'], $result );
+}
+$run = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/nativeposts/guides-stage-block/run' );
+$run->set_header( 'Content-Type', 'application/json' );
+$run->set_body( json_encode( array( 'input' => $proposal ) ) );
+$changed = rest_do_request( $run );
+$output = json_decode( (string) wp_json_encode( $changed->get_data() ), true );
+check( 'the ability changes only the nested paragraph', 200 === $changed->get_status() && $output['row']['content'] === str_replace( $paragraph, $replacement, $body ), $output );
+$stale = $ability->execute( $proposal );
+check( 'the agent cannot replay a stale block edit', is_wp_error( $stale ) && 409 === $stale->get_error_data()['status'], $stale );
+check( 'the writer still lacks live edit permission', ! current_user_can( 'edit_post', $pid ) && get_post( $pid )->post_content === $body );
+eq( 'a writer cannot discover pending reviews', \SpacePress\Wp\Staged::proposal_ids( array( $pid ) ), array() );
+$wp->actAs( 'ed' );
+eq( 'review markers identify the guide awaiting review', \SpacePress\Wp\Staged::proposal_ids( array( $pid, $guide_id ) ), array( $pid ) );
+$wp->actAs( null );
+[$s, $own] = facade( 'GET', $path, null, 'writer' );
+check( 'the writer can reopen the submitted change', 200 === $s && $own['by']['id'] === $writer->ID && $own['_rev'] !== $base['_rev'], $own );
+[$s, $writer_diff] = facade( 'GET', "$path/compare", null, 'writer' );
+eq( 'the writer can compare with live', $writer_diff['changes'][0]['live'], $body );
+eq( 'the writer sees no review marker', $writer_diff['proposal'] ?? null, null );
+foreach ( array( 'peer', 'sub', null ) as $other ) {
+	eq( 'other people cannot read the proposal', facade( 'GET', $path, null, $other )[0], 404 );
+	eq( 'other people cannot replace the proposal', facade( 'PATCH', $path, array( 'title' => 'No', '_rev' => $base['_rev'] ), $other )[0], 404 );
+}
+foreach ( array( array( 'POST', '/promote', array() ), array( 'POST', '/promote', array( 'at' => '2099-01-01T00:00:00Z' ) ), array( 'POST', '/preview', array() ), array( 'DELETE', '', array() ) ) as [$method, $suffix, $data] ) {
+	eq( "the writer cannot $method $suffix", facade( $method, $path . $suffix, $data + array( '_rev' => $own['_rev'] ), 'writer' )[0], 404 );
+}
+$writer->remove_cap( 'sp_contribute_guides' );
+eq( 'grant removal stops proposal access immediately', facade( 'GET', $path, null, 'writer' )[0], 404 );
+$writer->add_cap( 'sp_contribute_guides' );
+[$s, $updated] = facade( 'PATCH', $path, array( 'title' => 'Proposed', '_rev' => $own['_rev'] ), 'writer' );
+check( 'the writer can make another suggestion', 200 === $s && $updated['row']['title'] === 'Proposed', $updated );
+eq( 'review requires the token', facade( 'POST', "$path/promote", array(), 'ed' )[0], 422 );
+eq( 'review cannot accept an earlier version', facade( 'POST', "$path/promote", array( '_rev' => $own['_rev'] ), 'ed' )[0], 409 );
+[$s, $comparison] = facade( 'GET', "$path/compare", null, 'ed' );
+eq( 'the reviewer can identify an active suggestion', $comparison['proposal'] ?? null, true );
+[$s, $scheduled] = facade( 'POST', "$path/promote", array( 'at' => '2099-01-01T00:00:00Z', '_rev' => $comparison['_rev'] ), 'ed' );
+check( 'the editor schedules the reviewed version', 200 === $s && isset( $scheduled['promoteAt'] ), $scheduled );
+// A pre-proposal editor finds staged revisions by this exact name and rewrites their metadata.
+eq( 'a legacy scheduler cannot find the proposal', $wp->scalar( 'SELECT ID FROM {prefix}posts WHERE post_parent = ? AND post_name = ?', array( $pid, "$pid-autosave-staged-v1" ) ), null );
+// The previous cron handler accepts scalar user IDs, 'system' and 'anonymous' without checking approval.
+$approval = json_decode( get_post_meta( $scheduled['id'], \SpacePress\Wp\Staged::META, true ), true )['promoteBy'];
+check( 'a worker without proposal support cannot act as the reviewer', is_array( $approval ) && $approval['reviewer'] === $wp->userId( 'ed' ), $approval );
+eq( 'the writer cannot change the approved version', facade( 'PATCH', $path, array( 'title' => 'No', '_rev' => $scheduled['_rev'] ), 'writer' )[0], 404 );
+eq( 'editing a scheduled proposal needs an explicit cancellation', facade( 'PATCH', $path, array( 'title' => 'No', '_rev' => $scheduled['_rev'] ), 'ed' )[0], 409 );
+eq( 'scheduling preserves the live guide', get_post( $pid )->post_title, 'Editorial guide' );
+eq( 'a scheduled version is no longer a pending suggestion', facade( 'GET', "$path/compare", null, 'ed' )[1]['proposal'] ?? null, null );
+$wp->actAs( 'ed' );
+eq( 'scheduled proposals leave the review list', \SpacePress\Wp\Staged::proposal_ids( array( $pid ) ), array() );
+$wp->actAs( null );
+putenv( 'SP_NOW=2099-01-02T00:00:00Z' );
+do_action( 'publish_future_post', $scheduled['id'] );
+putenv( 'SP_NOW' );
+check( 'only the reviewed version goes live', 'Proposed' === get_post( $pid )->post_title && str_replace( $paragraph, $replacement, $body ) === get_post( $pid )->post_content, facade( 'GET', $path, null, 'ed' ) );
+[, $current] = facade( 'GET', "/guides/$pid", null, 'writer' );
+[, $second] = facade( 'PATCH', $path, array( 'title' => 'Obsolete', '_rev' => $current['_rev'] ), 'writer' );
+[, $planned] = facade( 'POST', "$path/promote", array( 'at' => '2099-01-01T00:00:00Z', '_rev' => $second['_rev'] ), 'ed' );
+// An old worker may consume the WordPress event without being able to run it.
+wp_clear_scheduled_hook( 'publish_future_post', array( $planned['id'] ) );
+putenv( 'SP_NOW=2099-01-02T00:00:00Z' );
+$wp->actAs( 'ed' );
+eq( 'a missed schedule returns to review', \SpacePress\Wp\Staged::proposal_ids( array( $pid ) ), array( $pid ) );
+putenv( 'SP_NOW' );
+facade( 'PATCH', "/guides/$pid", array( 'title' => 'New live copy' ), 'ed' );
+putenv( 'SP_NOW=2099-01-02T00:00:00Z' );
+do_action( 'publish_future_post', $planned['id'] );
+putenv( 'SP_NOW' );
+[, $blocked] = facade( 'GET', $path, null, 'ed' );
+check( 'a later live edit stops the scheduled proposal', 'New live copy' === get_post( $pid )->post_title && 'stale_revision' === ( $blocked['error']['code'] ?? null ) && null === $blocked['promoteAt'], $blocked );
+eq( 'the reviewer can accept the proposal after a fresh review', facade( 'POST', "$path/promote", array( '_rev' => $blocked['_rev'] ), 'ed' )[0], 200 );
+[$s, $held] = facade( 'PATCH', $path, array( 'title' => 'Editor working' ), 'ed' );
+eq( 'an ordinary staged version is not a suggestion', facade( 'GET', "$path/compare", null, 'ed' )[1]['proposal'] ?? null, null );
+eq( 'writers cannot open an editor’s staged changes', facade( 'GET', $path, null, 'writer' )[0], 404 );
+eq( 'writers cannot replace an editor’s staged changes', facade( 'PATCH', $path, array( 'title' => 'No', '_rev' => $held['_rev'] ), 'writer' )[0], 404 );
 
 // A post as the WordPress editor writes one, with the app's field as its post meta.
 wp_set_current_user( $wp->userId( 'ed' ) );
@@ -299,7 +495,7 @@ update_post_meta( $apiId, 'sp_imprint', 'Imprint' );
 eq( 'the save still applies update rules', $edit_field( 'imprint', 'Overwrite' ), 403 );
 \SpacePress\Wp\FieldBindings::enqueue();
 $before = wp_scripts()->get_data( 'spacepress-field-bindings', 'before' );
-$fields = json_decode( substr( $before[0], strlen( 'window.spFieldBindings = ' ), -1 ), true );
+$fields = json_decode( substr( end( $before ), strlen( 'window.spFieldBindings = ' ), -1 ), true );
 eq( 'the catalogue includes no hidden fields or values', $fields['post'], array(
 	'tagline' => array( 'label' => 'tagline', 'writable' => true ),
 	'imprint' => array( 'label' => 'imprint', 'writable' => false ),
@@ -443,7 +639,7 @@ $schemaOption  = 'sp_' . $plugin->schema->name() . '_schema';
 $adopted       = 'sp_' . $plugin->schema->name() . '_adopted_posts';
 $nativeInstall = array(
 	'schemaHash' => get_option( $schemaOption ),
-	'types'      => array( 'post', 'sp_notes' ),
+	'types'      => array( 'post', 'sp_notes', 'sp_guides' ),
 );
 eq( 'installation records the app’s actual post types', get_option( $postTypes ), $nativeInstall );
 check(

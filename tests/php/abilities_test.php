@@ -102,6 +102,15 @@ $created = Call::run(
 	)
 );
 eq( 'the app\'s own ability runs SpacePress\'s pipeline', array( $created->p['title'] ?? null, is_int( $created->p['id'] ?? null ) ), array( 'Through an ability', true ) );
+// Through PHP, WordPress prepares inputs just as it does for REST. Only query strings need
+// coercion. An app still rejects a string in a boolean field and identifies the field.
+problem(
+	'a direct ability call keeps the app validation error and pointer',
+	static fn () => Call::run( 'blog/posts-create', new JsObject( array( 'title' => 'Draft', 'seo' => new JsObject( array( 'noindex' => 'false' ) ) ) ) ),
+	422,
+	'invalid_input',
+	'/seo/noindex'
+);
 $wp->actAs( null );
 eq( 'and its own errors come back as SpacePress problems', $problem( static fn () => Call::run( 'blog/posts-create', new JsObject( array( 'title' => 'x' ) ) ) ), '401 unauthenticated' );
 
@@ -113,22 +122,18 @@ eq(
 	array( false, false )
 );
 eq( 'the filter did run: a core post type it exposes keeps that', get_post_type_object( 'post' )->show_in_abilities ?? null, true );
-if ( wp_has_ability( 'core/content-query' ) ) {
-	// WordPress 7.2+: the ability exists, lists only exposed types and refuses a kind.
-	$enum = wp_get_ability( 'core/content-query' )->get_input_schema()['properties']['where']['properties']['type']['enum'] ?? array();
-	eq( 'core/content-query offers posts but no kind', array( in_array( 'post', $enum, true ), in_array( 'sp_posts', $enum, true ), in_array( 'sp_authors', $enum, true ) ), array( true, false, false ) );
-	$wp->actAs( 'admin' );
-	$posts   = wp_get_ability( 'core/content-query' )->execute( array( 'where' => array( 'type' => 'post' ) ) );
-	$refused = wp_get_ability( 'core/content-query' )->execute( array( 'where' => array( 'type' => 'sp_posts' ) ) );
-	check(
-		'even for an administrator, core/content-query reads posts but refuses a kind',
-		is_array( $posts ) && $refused instanceof WP_Error,
-		array( $posts, $refused )
-	);
-	$wp->actAs( null );
-} else {
-	echo '  (WordPress ' . get_bloginfo( 'version' ) . " has no core/content-query; checked the post type args only)\n";
-}
+$content = wp_get_ability( 'core/content-query' );
+$enum    = $content->get_input_schema()['properties']['where']['properties']['type']['enum'] ?? array();
+eq( 'core/content-query offers posts but no kind', array( in_array( 'post', $enum, true ), in_array( 'sp_posts', $enum, true ), in_array( 'sp_authors', $enum, true ) ), array( true, false, false ) );
+$wp->actAs( 'admin' );
+$posts   = $content->execute( array( 'where' => array( 'type' => 'post' ) ) );
+$refused = $content->execute( array( 'where' => array( 'type' => 'sp_posts' ) ) );
+check(
+	'even for an administrator, core/content-query reads posts but refuses a kind',
+	is_array( $posts ) && $refused instanceof WP_Error,
+	array( $posts, $refused )
+);
+$wp->actAs( null );
 
 // Core's run route serves an `agents: false` operation of the app's own schema (its typed client
 // runs it) only while that run is the request; a nested internal REST request keeps the outer one's

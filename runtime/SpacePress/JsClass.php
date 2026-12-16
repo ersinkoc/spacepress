@@ -283,6 +283,15 @@ final class JsClass {
 		return false;
 	}
 
+	/** Prototype member names without invoking inherited getters. */
+	public function member_keys(): array {
+		$keys = array();
+		for ( $class = $this; null !== $class; $class = $class->lookup_parent( false ) ) {
+			$keys += array_fill_keys( array_keys( $class->accessors + $class->methods + $class->prototypeData ), true ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
+		}
+		return $keys;
+	}
+
 	/** The nearest accessor pair for a key along the prototype chain, or null. */
 	public function accessor( string $name, bool $static ): ?array { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.staticFound -- Preserve the existing PHP parameter name.
 		$own = ( $static ? $this->staticAccessors : $this->accessors )[ $name ] ?? null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.

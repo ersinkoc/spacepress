@@ -5129,6 +5129,11 @@ impl<'a, 'p> Compiler<'a, 'p> {
     }
 
     fn apply_effects(&mut self, span: Span) {
+        // With no writes or numeric widening, both transforms would just
+        // clone every local type in every enclosing scope.
+        if !self.effects.has_local_effects(span) {
+            return;
+        }
         self.effects
             .record_writes(span, &mut self.fx.as_mut().expect("fn").written);
         // A closure's body is compiled now, but its captured writes occur at
@@ -9448,6 +9453,12 @@ impl<'a, 'p> Compiler<'a, 'p> {
             )
             && matches!(self.resolve(name, callee.span)?, Resolved::Global(_))
         {
+            // Fixed arities were checked above. Spreads still need the runtime arity check.
+            if name != "Promise" && !args.iter().any(|arg| matches!(arg, ArrEl::Spread(_))) {
+                let list = self.javascript_argument_list(args)?;
+                self.mark_job_suspends();
+                return Ok(Out::atom(format!("(new \\SpacePress\\Js{name}({list}))"), Ty::Dynamic));
+            }
             let argv = self.javascript_args(args)?;
             self.mark_job_suspends();
             return Ok(Out::atom(
@@ -11582,13 +11593,13 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     .iterable_element(&signals.ty)
                     .is_some_and(|el| el.all(|t| *t == Ty::AbortSignal));
                 need(ok, *at, "an array of AbortSignals")?;
-                Out::atom(
-                    format!(
-                        "\\SpacePress\\JsAbortSignal::any(\\SpacePress\\Js::iter({}))",
-                        signals.php
-                    ),
-                    Ty::AbortSignal,
-                )
+                let values = match signals.ty {
+                    Ty::Array(_) | Ty::NonEmptyArray(_) | Ty::Tuple(_) | Ty::ArrayLiteral(_) => {
+                        format!("({})->a", signals.php)
+                    }
+                    _ => format!("\\SpacePress\\Js::iter({})", signals.php),
+                };
+                Out::atom(format!("\\SpacePress\\JsAbortSignal::any({values})"), Ty::AbortSignal)
             }
             _ => return err(span, format!("`{g}.{m}` isn't supported")),
         })
@@ -12752,8 +12763,6 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 Ty::Str,
             ));
         }
-        // Only String.prototype.lastIndexOf reads an `undefined` position as omitted; everywhere
-        // else (and for arrays) null and undefined are both 0, which the runtime does.
         let argv = match m {
             "lastIndexOf" => self.position_args(args, 1, m)?,
             _ => self.plain_args(args)?,
@@ -12802,13 +12811,6 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "toLowerCase" => Out::atom(format!("\\mb_strtolower({}, 'UTF-8')", s.php), Ty::Str),
             "toUpperCase" => Out::atom(format!("\\mb_strtoupper({}, 'UTF-8')", s.php), Ty::Str),
             "trim" | "trimStart" | "trimEnd" => js(m, &[]),
-            "includes" | "startsWith" | "endsWith" if argv.len() > 1 => {
-                return err_help(
-                    span,
-                    format!("`{m}()` with a position isn't supported"),
-                    "slice the string first, for example `s.slice(start).startsWith(x)`",
-                );
-            }
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.
@@ -12822,7 +12824,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     };
                     format!("\\{builtin}({}, {needle})", s.php)
                 } else {
-                    format!("\\SpacePress\\Js::stringSearch({}, {}, {needle})", s.php, php_str(m))
+                    js("stringSearch", &[Some(php_str(m)), Some(needle), a(1)]).php
                 };
                 Out::atom(php, Ty::Bool)
             }
@@ -12833,6 +12835,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     ..js(m, &[a(0), a(1)])
                 }
             }
+            "repeat" if self.native_string(receiver) && argv.first().is_some_and(numeric_literal_php) => js(m, &[a(0)]),
             "slice" | "substring" | "padStart" | "padEnd" | "repeat" | "charAt" => Out::atom(dispatch(), Ty::Str),
             "at" => Out::atom(
                 format!(

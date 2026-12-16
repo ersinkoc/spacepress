@@ -9,7 +9,7 @@ Scaffold a ready-to-run **SpacePress** (`spacepress.dev`) project with TypeScrip
 ## Usage
 
 ```bash
-npm create spacepress@1.0.1 my-app
+npm create spacepress@latest my-app
 cd my-app
 npm run dev
 ```
@@ -17,20 +17,12 @@ npm run dev
 Pass `-- --no-install` to create the directory without running `npm install`:
 
 ```bash
-npm create spacepress@1.0.1 my-app -- --no-install
+npm create spacepress@latest my-app -- --no-install
 ```
 
 Existing destination directories are never overwritten.
 
-## What Gets Created
+## Documentation & License
 
-- `spacepress.config.ts` — defines a synced `notes` WordPress collection (`/notes/:slug`) and the public site title in `meta.title`
-- `sp/server.ts` — a sample mutation (`greet`) compiled to PHP
-- `sp/app/` — root `layout.tsx`, `page.tsx` with `<form action={greet}>` and `useFormState()`, dynamic `notes/[slug]/page.tsx`, `account/`, `not-found.tsx`, and `site.css`
-- `content/notes/` — sample Markdown notes synced into WordPress
-- `AGENTS.md`, `.mcp.json`, and skills — generated automatically by `spacepress init` for AI coding agents
-- `package.json` scripts: `dev`, `build`, `check`, `generate`, `typecheck`, `stop`, `status`, and `wp`
-
-## License
-
-MIT
+- [Quick Start](https://spacepress.dev/quick-start) · [Installation & Setup](https://spacepress.dev/docs/getting-started/installation)
+- License: MIT

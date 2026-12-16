@@ -72,7 +72,7 @@ final class JsUrlSearchParams implements \Stringable {
 			}
 			return new self( $params );
 		}
-		if ( $init instanceof JsDate || $init instanceof RegExp ) {
+		if ( $init instanceof JsDate || $init instanceof RegExp || $init instanceof JsUrl ) {
 			return new self( new WhatwgParams() );
 		}
 		return new self( new WhatwgParams( Js::str( $init ) ) );

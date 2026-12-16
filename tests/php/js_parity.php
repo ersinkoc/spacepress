@@ -828,6 +828,21 @@ $cases = array(
 	),
 	// ---- objects
 	array(
+		'(() => { const e = new Error("m"); e.note = 1; const frozen = Object.freeze(e); let error; try { Object.defineProperty(e, "note", { value: 2 }); } catch (caught) { error = caught.name; } return [Object.freeze(e) === frozen, error, e.note]; })()',
+		function () {
+			$error            = \SpacePress\JsClass::builtin( 'Error' )->construct( 'm' );
+			$error->p['note'] = 1;
+			$frozen           = Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $error ) ) );
+			try {
+				Js::dynamicStaticCall( 'Object', 'defineProperty', new JsArray( array( $error, 'note', new JsObject( array( 'value' => 2 ) ) ) ) );
+				$name = Js::undefined();
+			} catch ( JsError $caught ) {
+				$name = $caught->jsName;
+			}
+			return array( Js::dynamicStaticCall( 'Object', 'freeze', new JsArray( array( $error ) ) ) === $frozen, $name, $error->p['note'] );
+		},
+	),
+	array(
 		'(() => { const a = Object.freeze([1]); let error; try { a.push(2); } catch (e) { error = e.name; } return [Object.freeze(a) === a, error, a]; })()',
 		function () {
 			$array  = new JsArray( array( 1 ) );

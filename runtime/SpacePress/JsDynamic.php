@@ -1413,7 +1413,7 @@ trait JsDynamic {
 					$source->frozen = true;
 					return $source;
 				}
-				if ( $source instanceof JsObject && null === $source->class ) {
+				if ( $source instanceof JsObject ) {
 					$source->freeze();
 					return $source;
 				}

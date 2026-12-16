@@ -35,6 +35,7 @@ final class Events {
 				array_column( self::emitter_state( $emitter )->for_event( self::key( $name ) ), 'listener' )
 			),
 			'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => self::emitter_state( $emitter )->limit(),
+			'setMaxListeners'   => self::set_many( ... ),
 		);
 	}
 
@@ -114,6 +115,18 @@ final class Events {
 	private static function set_max( mixed $receiver, mixed $limit = JsUndefined::Value ): JsObject {
 		self::state( $receiver )->max_listeners = self::checked_limit( $limit, 'setMaxListeners' );
 		return $receiver;
+	}
+
+	private static function set_many( mixed $limit = JsUndefined::Value, mixed ...$emitters ): JsUndefined {
+		$limit = self::checked_limit( $limit, 'setMaxListeners' );
+		if ( ! $emitters ) {
+			self::$default_max_listeners = $limit;
+			return JsUndefined::Value;
+		}
+		foreach ( $emitters as $emitter ) {
+			self::emitter_state( $emitter )->max_listeners = $limit;
+		}
+		return JsUndefined::Value;
 	}
 
 	private static function checked_limit( mixed $limit, string $name ): int|float {

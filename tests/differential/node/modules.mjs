@@ -2,7 +2,7 @@ import path, { posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, once } from "node:events";
+import EventEmitter, { EventEmitter as NamedEmitter, getEventListeners, getMaxListeners, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -304,6 +304,19 @@ export function nodeGetMaxListeners() {
   const initial = getMaxListeners(emitter);
   emitter.setMaxListeners(3);
   return [initial, getMaxListeners(emitter), caught(() => getMaxListeners({}))];
+}
+
+export function nodeSetMaxListeners() {
+  const first = new EventEmitter();
+  const second = new EventEmitter();
+  const result = setMaxListeners(3, first, second);
+  const previous = EventEmitter.defaultMaxListeners;
+  setMaxListeners(7);
+  const changedDefault = new EventEmitter().getMaxListeners();
+  EventEmitter.defaultMaxListeners = previous;
+  const partial = new EventEmitter();
+  const invalid = caught(() => setMaxListeners(4, partial, {}));
+  return [result, first.getMaxListeners(), second.getMaxListeners(), changedDefault, invalid, partial.getMaxListeners()];
 }
 
 export function nodeEventRegistrationName() {

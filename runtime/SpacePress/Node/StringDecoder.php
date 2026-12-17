@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SpacePress\Node;
 
+use SpacePress\Js;
 use SpacePress\JsError;
 use SpacePress\JsUndefined;
 
@@ -28,7 +29,7 @@ final class StringDecoder implements Dispatch {
 	public function read( string $key ): mixed {
 		return match ( $key ) {
 			'encoding' => $this->encoding,
-			'write', 'end' => Module::method(
+			'write', 'end', 'text' => Module::method(
 				'StringDecoder.' . $key,
 				static function ( mixed $receiver, array $args ) use ( $key ): string {
 					if ( ! $receiver instanceof self ) {
@@ -46,6 +47,7 @@ final class StringDecoder implements Dispatch {
 		return match ( $name ) {
 			'write' => $this->write( $input ),
 			'end' => $this->end( $input ),
+			'text' => $this->text( $input, $args[1] ?? 0 ),
 			default => Module::inherited( $this, $name ),
 		};
 	}
@@ -57,6 +59,15 @@ final class StringDecoder implements Dispatch {
 	public function end( mixed $input = JsUndefined::Value ): string {
 		$out = JsUndefined::Value === $input ? '' : $this->write( $input );
 		return $out . $this->end_bytes();
+	}
+
+	public function text( mixed $input = JsUndefined::Value, mixed $offset = 0 ): string {
+		$bytes         = self::bytes( $input );
+		$length        = strlen( $bytes );
+		$offset        = Js::toInteger( Js::toNumber( $offset ) );
+		$offset        = $offset < 0 ? max( 0, $length + $offset ) : min( $length, $offset );
+		$this->pending = '';
+		return $this->write_bytes( substr( $bytes, $offset ) );
 	}
 
 	private static function bytes( mixed $input ): string {

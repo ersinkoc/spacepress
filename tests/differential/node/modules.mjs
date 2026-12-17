@@ -186,6 +186,15 @@ export function nodeStringDecoder() {
   ];
 }
 
+export function nodeStringDecoderText() {
+  const decoder = new StringDecoder("utf8");
+  const complete = decoder.text(Buffer.from("€a"), 0);
+  const pending = decoder.text(Buffer.from([0xe2]), 0);
+  const ended = decoder.end(Buffer.from([0x82, 0xac]));
+  const sliced = new StringDecoder("utf8").text(Buffer.from("abc"), 1);
+  return [typeof decoder.text, complete, pending, ended, sliced];
+}
+
 class UtilityBase {
   method() { return "base"; }
   static staticMethod() { return "static"; }

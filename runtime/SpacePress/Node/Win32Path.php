@@ -11,6 +11,7 @@ final class Win32Path {
 		return array(
 			'normalize'  => self::normalize( ... ),
 			'join'       => self::join( ... ),
+			'resolve'    => self::resolve( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -120,5 +121,36 @@ final class Win32Path {
 		$paths = array_map( self::string( ... ), $paths );
 		$paths = array_values( array_filter( $paths, static fn ( string $path ): bool => '' !== $path ) );
 		return $paths ? self::normalize( implode( '\\', $paths ) ) : '.';
+	}
+
+	private static function resolve( mixed ...$paths ): string {
+		$device  = '';
+		$tail    = '';
+		$absolute = false;
+		for ( $i = count( $paths ) - 1; $i >= -1; --$i ) {
+			$path = $i >= 0 ? self::string( $paths[ $i ], "paths[$i]" ) : '\\';
+			if ( '' === $path ) {
+				continue;
+			}
+			$root = self::root( $path );
+			if ( '' !== $root['device'] ) {
+				if ( '' !== $device && 0 !== strcasecmp( $device, $root['device'] ) ) {
+					continue;
+				}
+				$device = $root['device'];
+			}
+			if ( $absolute ) {
+				if ( '' !== $device ) {
+					break;
+				}
+				continue;
+			}
+			$tail     = substr( $path, $root['end'] ) . '\\' . $tail;
+			$absolute = $root['absolute'];
+			if ( $absolute && '' !== $device ) {
+				break;
+			}
+		}
+		return self::normalize( $device . ( $absolute ? '\\' : '' ) . rtrim( $tail, '\\\\/' ) );
 	}
 }

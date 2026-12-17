@@ -82,6 +82,14 @@ export function nodePathWin32Join() {
   ];
 }
 
+export function nodePathWin32Resolve() {
+  return [
+    path.win32.resolve("C:\\foo", "..\\bar"),
+    path.win32.resolve("C:\\base", "\\rooted"),
+    path.win32.resolve("D:\\x", "C:\\y"),
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

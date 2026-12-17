@@ -311,6 +311,13 @@ export function utilTypesIsFloat32Array() {
   ];
 }
 
+export function utilTypesIsFloat64Array() {
+  return [
+    types.isFloat64Array(new Float64Array(1)), types.isFloat64Array(new Float32Array(2)),
+    types.isFloat64Array(new Int32Array(2)), types.isFloat64Array(new DataView(new ArrayBuffer(8))),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

@@ -552,6 +552,10 @@ final class KeyObject implements Dispatch, \Stringable {
 		if ( ! is_string( $curve ) ) {
 			throw self::argument( 'options.namedCurve', 'a string' );
 		}
+		$encoding = self::option( $options, 'paramEncoding' );
+		if ( ! in_array( $encoding, array( JsUndefined::Value, 'named', 'explicit' ), true ) ) {
+			throw self::optionError( 'paramEncoding' );
+		}
 		return array(
 			'private_key_type' => OPENSSL_KEYTYPE_EC,
 			'curve_name'       => self::curve( $curve ),

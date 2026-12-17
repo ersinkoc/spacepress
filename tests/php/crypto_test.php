@@ -128,6 +128,17 @@ eq('EC generation distinguishes a wrong namedCurve type from an unknown curve na
     'TypeError ERR_INVALID_ARG_TYPE: The "options.namedCurve" argument must be a string',
     'TypeError ERR_CRYPTO_INVALID_CURVE: Invalid EC curve name',
 ]);
+eq('EC generation rejects invalid paramEncoding values instead of silently ignoring them', [
+    $code(fn () => $crypto->call('generateKeyPairSync', ['ec', $object([
+        'namedCurve' => 'P-256', 'paramEncoding' => 1,
+    ])])),
+    $code(fn () => $crypto->call('generateKeyPairSync', ['ec', $object([
+        'namedCurve' => 'P-256', 'paramEncoding' => 'wat',
+    ])])),
+], [
+    'TypeError ERR_INVALID_ARG_VALUE: The property "options.paramEncoding" is invalid',
+    'TypeError ERR_INVALID_ARG_VALUE: The property "options.paramEncoding" is invalid',
+]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

@@ -41,6 +41,7 @@ final class Util {
 					'isInt32Array'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Int32Array' === $value->kind,
 					'isUint32Array'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint32Array' === $value->kind,
 					'isUint8ClampedArray' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8ClampedArray' === $value->kind,
+					'isFloat32Array'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Float32Array' === $value->kind,
 					'isArrayBufferView'   => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
 					'isDataView'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDataView,
 					'isUint8Array'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,

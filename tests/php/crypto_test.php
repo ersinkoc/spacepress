@@ -121,6 +121,11 @@ eq('encrypted private export requires a passphrase before provider support is co
         'format' => 'pem', 'type' => 'pkcs8', 'cipher' => 'aes-256-cbc',
     ])])
 ), 'TypeError ERR_INVALID_ARG_VALUE: The property "options.passphrase" is invalid');
+eq('encrypted private export rejects a non-string cipher option', $code(fn () =>
+    $fixture_private->invoke('export', [$object([
+        'format' => 'pem', 'type' => 'pkcs8', 'cipher' => 1, 'passphrase' => 'secret',
+    ])])
+), 'TypeError ERR_INVALID_ARG_VALUE: The property "options.cipher" is invalid');
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

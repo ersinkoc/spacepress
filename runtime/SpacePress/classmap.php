@@ -138,6 +138,7 @@ return array(
 	'SpacePress\\Node\\StringDecoder'              => __DIR__ . '/Node/StringDecoder.php',
 	'SpacePress\\Node\\Subtle'                     => __DIR__ . '/Node/Subtle.php',
 	'SpacePress\\Node\\Util'                       => __DIR__ . '/Node/Util.php',
+	'SpacePress\\Node\\Win32Path'                  => __DIR__ . '/Node/Win32Path.php',
 	'SpacePress\\Node\\Zlib'                       => __DIR__ . '/Node/Zlib.php',
 	'SpacePress\\OpenApi'                          => __DIR__ . '/OpenApi.php',
 	'SpacePress\\Preview'                          => __DIR__ . '/Preview.php',

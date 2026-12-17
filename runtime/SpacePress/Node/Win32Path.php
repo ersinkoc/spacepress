@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+namespace SpacePress\Node;
+
+use SpacePress\JsError;
+use SpacePress\JsUndefined;
+
+/** Platform-independent implementation of Node's path.win32 string operations. */
+final class Win32Path {
+	public static function exports(): array {
+		return array(
+			'normalize'  => self::normalize( ... ),
+			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
+			'sep'        => '\\',
+			'delimiter'  => ';',
+			'win32'      => Module::get( 'path.win32' ),
+			'posix'      => Module::get( 'path' ),
+		);
+	}
+
+	private static function string( mixed $path, string $name = 'path' ): string {
+		if ( ! is_string( $path ) ) {
+			throw JsError::node( 'The "' . $name . '" argument must be of type string', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		return $path;
+	}
+
+	private static function separator( string $character ): bool {
+		return '\\' === $character || '/' === $character;
+	}
+
+	/** @return array{device: string, end: int, absolute: bool, unc: bool} */
+	private static function root( string $path ): array {
+		$length = strlen( $path );
+		$result = array( 'device' => '', 'end' => 0, 'absolute' => false, 'unc' => false );
+		if ( 0 === $length ) {
+			return $result;
+		}
+		if ( self::separator( $path[0] ) ) {
+			$result['absolute'] = true;
+			$result['end']      = 1;
+			if ( $length > 1 && self::separator( $path[1] ) ) {
+				$at           = 2;
+				$server_start = $at;
+				while ( $at < $length && ! self::separator( $path[ $at ] ) ) {
+					++$at;
+				}
+				$server = substr( $path, $server_start, $at - $server_start );
+				while ( $at < $length && self::separator( $path[ $at ] ) ) {
+					++$at;
+				}
+				$share_start = $at;
+				while ( $at < $length && ! self::separator( $path[ $at ] ) ) {
+					++$at;
+				}
+				$share = substr( $path, $share_start, $at - $share_start );
+				if ( '' !== $server && '' !== $share ) {
+					$result['device'] = '\\\\' . $server . '\\' . $share;
+					$result['end']    = $at;
+					$result['unc']    = true;
+				}
+			}
+			return $result;
+		}
+		if ( $length >= 2 && ctype_alpha( $path[0] ) && ':' === $path[1] ) {
+			$result['device'] = substr( $path, 0, 2 );
+			$result['end']    = 2;
+			if ( $length > 2 && self::separator( $path[2] ) ) {
+				$result['absolute'] = true;
+				$result['end']      = 3;
+			}
+		}
+		return $result;
+	}
+
+	/** @return list<string> */
+	private static function components( string $path, bool $absolute ): array {
+		$parts = preg_split( '#[\\\\/]#', $path );
+		$out   = array();
+		foreach ( $parts as $part ) {
+			if ( '' === $part || '.' === $part ) {
+				continue;
+			}
+			if ( '..' === $part ) {
+				if ( $out && '..' !== end( $out ) ) {
+					array_pop( $out );
+					continue;
+				}
+				if ( $absolute ) {
+					continue;
+				}
+			}
+			$out[] = $part;
+		}
+		return $out;
+	}
+
+	private static function normalize( mixed $path = JsUndefined::Value ): string {
+		$path = self::string( $path );
+		if ( '' === $path ) {
+			return '.';
+		}
+		$root     = self::root( $path );
+		$tail     = implode( '\\', self::components( substr( $path, $root['end'] ), $root['absolute'] ) );
+		$trailing = self::separator( $path[ strlen( $path ) - 1 ] );
+		if ( '' === $tail && ! $root['absolute'] ) {
+			$tail = '.';
+		}
+		if ( '' !== $tail && $trailing ) {
+			$tail .= '\\';
+		}
+		if ( $root['unc'] ) {
+			return $root['device'] . '\\' . $tail;
+		}
+		return $root['device'] . ( $root['absolute'] ? '\\' : '' ) . $tail;
+	}
+}

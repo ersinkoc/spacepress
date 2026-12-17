@@ -20,6 +20,7 @@ final class Module implements Dispatch {
 		'webcrypto'      => array( Subtle::class ),
 		'buffer'         => array( Buffer::class ),
 		'path'           => array( Path::class ),
+		'path.win32'     => array( Win32Path::class ),
 		'querystring'    => array( QueryString::class ),
 		'string_decoder' => array( StringDecoder::class ),
 		'util'           => array( Util::class ),

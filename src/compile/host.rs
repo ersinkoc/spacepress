@@ -126,6 +126,11 @@ impl Compiler<'_, '_> {
             {
                 Some(BuiltinModule::Path)
             }
+            ExprKind::Member { obj, prop, .. }
+                if prop == "win32" && self.node_namespace(obj) == Some(BuiltinModule::Path) =>
+            {
+                Some(BuiltinModule::PathWin32)
+            }
             _ => None,
         }
     }

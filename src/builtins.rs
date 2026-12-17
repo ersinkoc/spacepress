@@ -12,6 +12,7 @@ pub enum BuiltinModule {
     Crypto,
     Buffer,
     Path,
+    PathWin32,
     QueryString,
     StringDecoder,
     Events,
@@ -39,6 +40,7 @@ impl BuiltinModule {
             BuiltinModule::Crypto => "crypto",
             BuiltinModule::Buffer => "buffer",
             BuiltinModule::Path => "path",
+            BuiltinModule::PathWin32 => "path.win32",
             BuiltinModule::QueryString => "querystring",
             BuiltinModule::StringDecoder => "string_decoder",
             BuiltinModule::Events => "events",
@@ -53,6 +55,7 @@ impl BuiltinModule {
             BuiltinModule::Crypto => "node:crypto",
             BuiltinModule::Buffer => "node:buffer",
             BuiltinModule::Path => "node:path",
+            BuiltinModule::PathWin32 => "node:path.win32",
             BuiltinModule::QueryString => "node:querystring",
             BuiltinModule::StringDecoder => "node:string_decoder",
             BuiltinModule::Events => "node:events",
@@ -117,9 +120,11 @@ impl BuiltinModule {
                 "sep",
                 "delimiter",
                 "posix",
+                "win32",
                 "toNamespacedPath",
                 "_makeLong",
             ],
+            BuiltinModule::PathWin32 => &["normalize", "isAbsolute", "sep", "delimiter", "win32", "posix"],
             BuiltinModule::QueryString => &[
                 "parse",
                 "decode",
@@ -178,12 +183,6 @@ impl BuiltinModule {
         let exports = self.exports();
         if let Some(f) = exports.iter().find(|f| **f == name) {
             return Ok(f);
-        }
-        if self == BuiltinModule::Path && name == "win32" {
-            return Err(
-                Diag::new(span, "`node:path.win32` is unavailable: SpacePress runs on Linux")
-                    .help("use the POSIX methods of node:path"),
-            );
         }
         if self == BuiltinModule::Zlib && (name.starts_with("create") || name.to_lowercase().contains("brotli")) {
             return Err(

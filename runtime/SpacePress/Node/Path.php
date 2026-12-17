@@ -26,6 +26,7 @@ final class Path {
 			'sep'              => '/',
 			'delimiter'        => ':',
 			'posix'            => Module::get( 'path' ),
+			'win32'            => Module::get( 'path.win32' ),
 			'toNamespacedPath' => $to_namespaced,
 			'_makeLong'        => $to_namespaced,
 		);

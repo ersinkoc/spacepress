@@ -65,6 +65,15 @@ export function nodePath() {
   ];
 }
 
+export function nodePathWin32Normalize() {
+  return [
+    path.win32.normalize("C:/foo/../bar//"),
+    path.win32.normalize("\\\\server\\share\\foo\\..\\"),
+    path.win32.isAbsolute("C:\\foo"), path.win32.isAbsolute("C:foo"),
+    path.win32.sep, path.win32.delimiter, path.win32.win32 === path.win32, path.win32.posix === path.posix,
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

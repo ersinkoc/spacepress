@@ -165,13 +165,14 @@ final class Util {
 		$break_length = $options instanceof JsObject && array_key_exists( 'breakLength', $options->p ) ? Js::toInteger( Js::toNumber( $options->p['breakLength'] ) ) : 80;
 		$break_length = (int) max( -PHP_INT_MAX, min( PHP_INT_MAX, $break_length ) );
 		$compact      = ! $options instanceof JsObject || ! array_key_exists( 'compact', $options->p ) || Js::truthy( $options->p['compact'] );
-		$references = array();
-		$deepest    = 0;
-		return self::render( $value, $depth, $hidden, $limit, $string_limit, $break_length, $compact, 0, array(), $references, $deepest );
+		$sorted       = $options instanceof JsObject && Js::truthy( Js::dynamicGet( $options, 'sorted' ) );
+		$references   = array();
+		$deepest      = 0;
+		return self::render( $value, $depth, $hidden, $limit, $string_limit, $break_length, $compact, $sorted, 0, array(), $references, $deepest );
 	}
 
 	/** @param array<int, true> $ancestors */
-	private static function render( mixed $value, int|float $depth, bool $hidden, int $limit, int $string_limit, int $break_length, bool $compact, int $indent, array $ancestors, array &$references, int &$deepest ): string {
+	private static function render( mixed $value, int|float $depth, bool $hidden, int $limit, int $string_limit, int $break_length, bool $compact, bool $sorted, int $indent, array $ancestors, array &$references, int &$deepest ): string {
 		if ( is_string( $value ) ) {
 			$length = Js::length( $value );
 			return self::quote( $length > $string_limit ? Js::slice( $value, 0, $string_limit ) : $value )
@@ -217,8 +218,8 @@ final class Util {
 		}
 		$ancestors[ $id ] = true;
 		$child_depth      = $indent;
-		$render           = static function ( mixed $item ) use ( $depth, $hidden, $limit, $string_limit, $break_length, $compact, $indent, $ancestors, &$references, &$child_depth ): string {
-			return self::render( $item, $depth - 1, $hidden, $limit, $string_limit, $break_length, $compact, $indent + 2, $ancestors, $references, $child_depth );
+		$render           = static function ( mixed $item ) use ( $depth, $hidden, $limit, $string_limit, $break_length, $compact, $sorted, $indent, $ancestors, &$references, &$child_depth ): string {
+			return self::render( $item, $depth - 1, $hidden, $limit, $string_limit, $break_length, $compact, $sorted, $indent + 2, $ancestors, $references, $child_depth );
 		};
 		$parts            = array();
 		$opening          = '{';
@@ -242,7 +243,7 @@ final class Util {
 				$parts[] = '[length]: ' . $length;
 			}
 			if ( ! $typed ) {
-				$parts = array_merge( $parts, self::object_fields( $value->p, array(), $render ) );
+				$parts = array_merge( $parts, self::object_fields( $value->p, array(), $render, $sorted ) );
 			}
 		} elseif ( $value instanceof JsArrayBuffer ) {
 			if ( $depth < 0 ) {
@@ -267,6 +268,9 @@ final class Util {
 				}
 				$parts[] = $map ? $render( $entry[0] ) . ' => ' . $render( $entry[1] ) : $render( $entry );
 			}
+			if ( $sorted ) {
+				sort( $parts, SORT_STRING );
+			}
 		} elseif ( $value instanceof JsObject ) {
 			$name    = $value->class?->get( 'name' ) ?? 'Object';
 			$symbols = $hidden || ! $value->symbols ? $value->symbols : array_filter( $value->symbols, static fn ( array $entry ): bool => $entry[2] );
@@ -274,7 +278,7 @@ final class Util {
 				return "[$name]";
 			}
 			$opening = $value->nullPrototype ? '[Object: null prototype] {' : ( 'Object' === $name ? '{' : "$name {" ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Access the JavaScript runtime field.
-			$parts   = self::object_fields( $value->p, $symbols, $render );
+			$parts   = self::object_fields( $value->p, $symbols, $render, $sorted );
 		}
 		if ( isset( $references[ $id ] ) ) {
 			$opening = '<ref *' . $references[ $id ] . '> ' . $opening;
@@ -312,14 +316,21 @@ final class Util {
 		return self::group( $opening, '}', $parts, $indent, false, $break_length, $compact );
 	}
 
-	private static function object_fields( array $properties, array $symbols, \Closure $render ): array {
+	private static function object_fields( array $properties, array $symbols, \Closure $render, bool $sorted ): array {
 		$parts = array();
-		foreach ( Js::ownKeys( $properties ) as $key ) {
+		$keys  = Js::ownKeys( $properties );
+		if ( $sorted ) {
+			sort( $keys, SORT_STRING );
+		}
+		foreach ( $keys as $key ) {
 			$label   = preg_match( '/^[$_\p{L}][$_\p{L}\p{N}\p{M}]*$/uD', (string) $key ) ? $key : self::quote( (string) $key );
 			$parts[] = $label . ': ' . $render( $properties[ $key ] );
 		}
 		foreach ( $symbols as [$symbol, $item] ) {
 			$parts[] = '[' . $symbol->descriptiveString() . ']: ' . $render( $item );
+		}
+		if ( $sorted && $symbols ) {
+			sort( $parts, SORT_STRING );
 		}
 		return $parts;
 	}

@@ -690,3 +690,12 @@ export function utilInspectCompactFalse() {
     inspect({ a: 1 }, { compact: true, breakLength: Infinity }),
   ];
 }
+
+export function utilInspectSortedValues() {
+  return [
+    inspect({ b: 1, a: 2, 10: 3, 2: 4 }, { sorted: true }),
+    inspect(new Map([["b", 1], ["a", 2]]), { sorted: true }),
+    inspect(new Set(["b", "a"]), { sorted: true }),
+    inspect({ b: 1, a: 2 }, { sorted: false }),
+  ];
+}

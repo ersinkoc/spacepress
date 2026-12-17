@@ -164,10 +164,20 @@ final class KeyObject implements Dispatch, \Stringable {
 		if ( ! $input instanceof JsObject ) {
 			throw self::argument( 'options', 'an object' );
 		}
+		$format = self::option( $input, 'format' );
+		if (
+			'private' === $this->type &&
+			'jwk' === $format &&
+			(
+				JsUndefined::Value !== self::option( $input, 'cipher' ) ||
+				JsUndefined::Value !== self::option( $input, 'passphrase' )
+			)
+		) {
+			throw JsError::node( 'The selected key encoding jwk does not support encryption', 'Error', 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS' );
+		}
 		if ( 'private' === $this->type && JsUndefined::Value !== self::option( $input, 'cipher' ) ) {
 			throw self::unsupported( 'Encrypted private key exports are unsupported' );
 		}
-		$format = self::option( $input, 'format' );
 		if ( 'jwk' === $format ) {
 			return $this->exportJwk();
 		}

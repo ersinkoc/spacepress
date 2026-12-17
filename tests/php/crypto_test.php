@@ -79,6 +79,7 @@ eq('a one-shot digest enforces the same byte limit and output-before-input valid
 Env::isolate([]);
 
 $from = static fn (string $text) => Module::get('buffer')->member('Buffer')->invoke('from', [$text]);
+$object = static fn (array $values): \SpacePress\JsObject => new \SpacePress\JsObject($values);
 eq('timingSafeEqual compares bytes and throws on different byte lengths, as Node does', [
     $crypto->call('timingSafeEqual', [$from('abc'), $from('abc')]), $crypto->call('timingSafeEqual', [$from('abc'), $from('abd')]),
     $code(fn () => $crypto->call('timingSafeEqual', [$from('é'), $from('e')])),
@@ -108,6 +109,13 @@ eq('KeyObject imports refuse file URIs', [
     'Error ERR_OSSL_UNSUPPORTED: Expected an in-memory PEM key',
 ]);
 fclose($key_file);
+
+$fixture_private = $crypto->call('createPrivateKey', [$fixture_key]);
+eq('private JWK export classifies encryption options as incompatible', $code(fn () =>
+    $fixture_private->invoke('export', [$object([
+        'format' => 'jwk', 'cipher' => 'aes-256-cbc', 'passphrase' => 'secret',
+    ])])
+), 'Error ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS: The selected key encoding jwk does not support encryption');
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

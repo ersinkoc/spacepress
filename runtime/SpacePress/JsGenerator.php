@@ -9,6 +9,8 @@ namespace SpacePress;
  * `yield`; the first `next(x)` ignores x, as in JavaScript; `return(v)` runs only `finally` blocks.
  */
 final class JsGenerator {
+	/** @var \WeakMap<\Closure, true>|null */
+	private static ?\WeakMap $functions = null;
 
 	private bool $started = false;
 	private bool $done    = false;
@@ -18,7 +20,14 @@ final class JsGenerator {
 
 	/** A generator function value: each call creates a suspended generator object. */
 	public static function function( \Closure $body ): \Closure {
-		return static fn ( mixed ...$args ): self => new self( $body( ...$args ) );
+		$function                     = static fn ( mixed ...$args ): self => new self( $body( ...$args ) );
+		self::$functions            ??= new \WeakMap();
+		self::$functions[ $function ] = true;
+		return $function;
+	}
+
+	public static function isFunction( mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Match the JavaScript predicate name.
+		return $value instanceof \Closure && null !== self::$functions && isset( self::$functions[ $value ] );
 	}
 
 	public static function result( mixed $value, bool $done ): JsObject {

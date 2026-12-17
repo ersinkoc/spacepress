@@ -10,6 +10,8 @@ namespace SpacePress;
  * so `await` inside the body suspends that resumption only.
  */
 final class JsAsyncGenerator {
+	/** @var \WeakMap<\Closure, true>|null */
+	private static ?\WeakMap $functions = null;
 
 	private const START           = 0;
 	private const YIELD           = 1;
@@ -25,7 +27,14 @@ final class JsAsyncGenerator {
 	public function __construct( private readonly \Generator $generator ) {}
 
 	public static function function( \Closure $body ): \Closure {
-		return static fn ( mixed ...$args ): self => new self( $body( ...$args ) );
+		$function                     = static fn ( mixed ...$args ): self => new self( $body( ...$args ) );
+		self::$functions            ??= new \WeakMap();
+		self::$functions[ $function ] = true;
+		return $function;
+	}
+
+	public static function isFunction( mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Match the JavaScript predicate name.
+		return $value instanceof \Closure && null !== self::$functions && isset( self::$functions[ $value ] );
 	}
 
 	public function call( string $method, array $args ): JsPromise {

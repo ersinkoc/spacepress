@@ -308,6 +308,16 @@ export function utilTypesIsGeneratorObject() {
   ];
 }
 
+export function utilTypesIsGeneratorFunction() {
+  function* syncGenerator() { yield 1; }
+  async function* asyncGenerator() { yield 1; }
+  async function asyncFunction() { return 1; }
+  return [
+    types.isGeneratorFunction(syncGenerator), types.isGeneratorFunction(asyncGenerator),
+    types.isGeneratorFunction(syncGenerator()), types.isGeneratorFunction(asyncFunction), types.isGeneratorFunction(() => 1),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

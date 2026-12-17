@@ -106,9 +106,15 @@ final class Sign implements Dispatch {
 		if ( null === $this->data ) {
 			throw self::invalidState();
 		}
-		$bytes      = is_string( $data )
-			? Buffer::decode( $data, Buffer::encoding( $encoding ) ?? 'utf8' )
-			: self::byteInput( $data, 'data' );
+		if ( is_string( $data ) ) {
+			$encoding = Buffer::encoding( $encoding ) ?? 'utf8';
+			if ( 'hex' === $encoding && 0 !== \SpacePress\Js::length( $data ) % 2 ) {
+				throw JsError::node( 'Hex input must contain an even number of characters', 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+			$bytes = Buffer::decode( $data, $encoding );
+		} else {
+			$bytes = self::byteInput( $data, 'data' );
+		}
 		$this->data = KeyObject::bounded( $this->data . $bytes );
 		return $this;
 	}

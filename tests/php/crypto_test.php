@@ -139,6 +139,10 @@ eq('Hash.update rejects odd-length hex while retaining even-length input', [
     $code(fn () => $crypto->call('createHash', ['sha256'])->update('a', 'hex')),
     $code(fn () => $crypto->call('createHash', ['sha256'])->update('aa', 'hex')),
 ], ['TypeError ERR_INVALID_ARG_VALUE: Hex input must contain an even number of characters', 'ok']);
+eq('Sign.update rejects odd-length hex while retaining even-length input', [
+    $code(fn () => $crypto->call('createSign', ['sha256'])->invoke('update', ['a', 'hex'])),
+    $code(fn () => $crypto->call('createSign', ['sha256'])->invoke('update', ['aa', 'hex'])),
+], ['TypeError ERR_INVALID_ARG_VALUE: Hex input must contain an even number of characters', 'ok']);
 
 $gcm = $crypto->call('createCipheriv', [
     'aes-128-gcm',

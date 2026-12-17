@@ -29,6 +29,7 @@ final class StringDecoder implements Dispatch {
 	public function read( string $key ): mixed {
 		return match ( $key ) {
 			'encoding' => $this->encoding,
+			'lastNeed' => max( 0, $this->pending_total() - strlen( $this->pending ) ),
 			'write', 'end', 'text' => Module::method(
 				'StringDecoder.' . $key,
 				static function ( mixed $receiver, array $args ) use ( $key ): string {
@@ -123,5 +124,21 @@ final class StringDecoder implements Dispatch {
 			return $odd + 2;
 		}
 		return $odd;
+	}
+
+	private function pending_total(): int {
+		if ( '' === $this->pending ) {
+			return 0;
+		}
+		return match ( $this->encoding ) {
+			'utf8' => match ( true ) {
+				ord( $this->pending[0] ) <= 0xDF => 2,
+				ord( $this->pending[0] ) <= 0xEF => 3,
+				default => 4,
+			},
+			'utf16le' => 1 === strlen( $this->pending ) ? 2 : 4,
+			'base64', 'base64url' => 3,
+			default => 0,
+		};
 	}
 }

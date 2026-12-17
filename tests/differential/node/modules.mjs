@@ -195,6 +195,28 @@ export function nodeStringDecoderText() {
   return [typeof decoder.text, complete, pending, ended, sliced];
 }
 
+export function nodeStringDecoderLastNeed() {
+  const utf8 = new StringDecoder("utf8");
+  const utf8Needs = [utf8.lastNeed];
+  for (const byte of [0xe2, 0x82, 0xac]) {
+    utf8.write(Buffer.from([byte]));
+    utf8Needs.push(utf8.lastNeed);
+  }
+  const utf16 = new StringDecoder("utf16le");
+  utf16.write(Buffer.from([0x3d, 0xd8]));
+  const utf16Needs = [utf16.lastNeed];
+  utf16.write(Buffer.from([0x00]));
+  utf16Needs.push(utf16.lastNeed);
+  const base64 = new StringDecoder("base64");
+  base64.write(Buffer.from("a"));
+  const base64Needs = [base64.lastNeed];
+  base64.write(Buffer.from("b"));
+  base64Needs.push(base64.lastNeed);
+  base64.write(Buffer.from("c"));
+  base64Needs.push(base64.lastNeed);
+  return [utf8Needs, utf16Needs, base64Needs];
+}
+
 class UtilityBase {
   method() { return "base"; }
   static staticMethod() { return "static"; }

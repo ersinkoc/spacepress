@@ -30,6 +30,7 @@ final class Util {
 			'format'            => self::format( ... ),
 			'isArray'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArray,
 			'inspect'           => self::inspect( ... ),
+			'stripVTControlCharacters' => self::strip_vt( ... ),
 			'promisify'         => self::promisify( ... ),
 			'callbackify'       => self::callbackify( ... ),
 			'inherits'          => self::inherits( ... ),
@@ -140,6 +141,13 @@ final class Util {
 			}
 			throw $error;
 		}
+	}
+
+	private static function strip_vt( mixed $value = JsUndefined::Value ): string {
+		if ( ! is_string( $value ) ) {
+			throw JsError::node( 'The "str" argument must be of type string', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		return preg_replace( '/(?:\x1B\].*?(?:\x07|\x1B\\\\)|(?:\x1B\[|\x9B)[0-?]*[ -\\/]*[@-~]|\x1B[@-_])/s', '', $value );
 	}
 
 	public static function inspect( mixed $value = JsUndefined::Value, mixed $options = JsUndefined::Value ): string {

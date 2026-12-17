@@ -1,7 +1,7 @@
 import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
-import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
+import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, stripVTControlCharacters, TextDecoder, TextEncoder, types } from "node:util";
 import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
@@ -281,6 +281,16 @@ export function nodeUtilIsArray() {
   return [
     isArray === util.isArray, isArray([]), isArray(new Array(2)),
     isArray(new Uint8Array(1)), isArray({ 0: "x", length: 1 }), isArray(),
+  ];
+}
+
+export function nodeUtilStripVTControlCharacters() {
+  return [
+    stripVTControlCharacters === util.stripVTControlCharacters,
+    stripVTControlCharacters("\x1b[31mred\x1b[39m plain"),
+    stripVTControlCharacters("\x1b]8;;https://x.test\x07link\x1b]8;;\x07"),
+    stripVTControlCharacters("a\x1b[2Kb"), stripVTControlCharacters("a\x9b31mb"),
+    stripVTControlCharacters("plain"), caught(() => stripVTControlCharacters(12)),
   ];
 }
 

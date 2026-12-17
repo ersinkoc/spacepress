@@ -143,6 +143,7 @@ impl BuiltinModule {
                 "format",
                 "isArray",
                 "inspect",
+                "stripVTControlCharacters",
                 "promisify",
                 "callbackify",
                 "inherits",

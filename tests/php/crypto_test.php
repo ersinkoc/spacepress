@@ -115,4 +115,17 @@ eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h->digest();
 }), 'Error ERR_CRYPTO_HASH_FINALIZED: Digest already called');
 
+$gcm = $crypto->call('createCipheriv', [
+    'aes-128-gcm',
+    \SpacePress\Node\Buffer::wrap(str_repeat("\0", 16)),
+    \SpacePress\Node\Buffer::wrap(str_repeat("\0", 12)),
+]);
+$gcm_update = $gcm->update('hello');
+$gcm_final = $gcm->final();
+eq('AES-GCM encryption streams ciphertext from update before finalizing the tag', [
+    bin2hex($gcm_update->bytes()),
+    bin2hex($gcm_final->bytes()),
+    bin2hex($gcm->getAuthTag()->bytes()),
+], ['6bedb6a20f', '', 'fc05f3475d29034caa1cc8fa3628c39f']);
+
 finish('crypto');

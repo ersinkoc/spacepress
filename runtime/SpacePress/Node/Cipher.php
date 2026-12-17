@@ -28,6 +28,7 @@ final class Cipher implements Dispatch {
 	private string $pending          = '';
 	private string $aad              = '';
 	private ?string $tag             = null;
+	private int $gcm_emitted         = 0;
 	private ?StringDecoder $decoder  = null;
 	private ?string $output_encoding = null;
 
@@ -151,7 +152,15 @@ final class Cipher implements Dispatch {
 
 		$this->pending .= $bytes;
 		$result         = '';
-		if ( ! $this->gcm && '' !== $bytes ) {
+		if ( $this->gcm && $this->encrypt && '' !== $bytes ) {
+			$tag = '';
+			$all = \openssl_encrypt( $this->pending, $this->algorithm, $this->key, OPENSSL_RAW_DATA, $this->iv, $tag, $this->aad, $this->tag_length ?? 16 );
+			if ( false === $all ) {
+				throw new JsError( 'Unsupported state or unable to authenticate data' );
+			}
+			$result            = \substr( $all, $this->gcm_emitted );
+			$this->gcm_emitted = \strlen( $all );
+		} elseif ( ! $this->gcm && '' !== $bytes ) {
 			$length = \strlen( $this->pending );
 			// When decrypting with padding, hold the last complete block until final can check it.
 			$hold  = ! $this->encrypt && $this->padding ? 1 : 0;
@@ -249,8 +258,10 @@ final class Cipher implements Dispatch {
 			$tag    = '';
 			$result = \openssl_encrypt( $bytes, $this->algorithm, $this->key, OPENSSL_RAW_DATA, $this->iv, $tag, $this->aad, $this->tag_length ?? 16 );
 			if ( false !== $result ) {
-				$this->tag = $tag;
-				return $result;
+				$this->tag         = $tag;
+				$remaining         = \substr( $result, $this->gcm_emitted );
+				$this->gcm_emitted = \strlen( $result );
+				return $remaining;
 			}
 		} elseif ( null !== $this->tag ) {
 			$result = \openssl_decrypt( $bytes, $this->algorithm, $this->key, OPENSSL_RAW_DATA, $this->iv, $this->tag, $this->aad );

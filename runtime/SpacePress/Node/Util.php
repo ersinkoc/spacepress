@@ -31,6 +31,7 @@ final class Util {
 			'isArray'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArray,
 			'inspect'           => self::inspect( ... ),
 			'stripVTControlCharacters' => self::strip_vt( ... ),
+			'toUSVString'       => static fn ( mixed $value = JsUndefined::Value ): string => Js::str( $value ),
 			'promisify'         => self::promisify( ... ),
 			'callbackify'       => self::callbackify( ... ),
 			'inherits'          => self::inherits( ... ),

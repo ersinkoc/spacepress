@@ -144,6 +144,7 @@ impl BuiltinModule {
                 "isArray",
                 "inspect",
                 "stripVTControlCharacters",
+                "toUSVString",
                 "promisify",
                 "callbackify",
                 "inherits",

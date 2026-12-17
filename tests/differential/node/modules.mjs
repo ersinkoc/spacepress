@@ -1,7 +1,7 @@
 import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
-import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, stripVTControlCharacters, TextDecoder, TextEncoder, types } from "node:util";
+import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, stripVTControlCharacters, TextDecoder, TextEncoder, toUSVString, types } from "node:util";
 import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
@@ -291,6 +291,14 @@ export function nodeUtilStripVTControlCharacters() {
     stripVTControlCharacters("\x1b]8;;https://x.test\x07link\x1b]8;;\x07"),
     stripVTControlCharacters("a\x1b[2Kb"), stripVTControlCharacters("a\x9b31mb"),
     stripVTControlCharacters("plain"), caught(() => stripVTControlCharacters(12)),
+  ];
+}
+
+export function nodeUtilToUSVString() {
+  return [
+    toUSVString === util.toUSVString, toUSVString("café"), toUSVString(12),
+    toUSVString(), toUSVString({ toString() { return "custom"; } }),
+    caught(() => toUSVString(Symbol("value"))),
   ];
 }
 

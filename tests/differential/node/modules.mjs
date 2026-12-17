@@ -290,6 +290,13 @@ export function utilTypesIsInt32Array() {
   ];
 }
 
+export function utilTypesIsUint32Array() {
+  return [
+    types.isUint32Array(new Uint32Array(1)), types.isUint32Array(new Int32Array(1)),
+    types.isUint32Array(new Float32Array(1)), types.isUint32Array(new DataView(new ArrayBuffer(4))),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

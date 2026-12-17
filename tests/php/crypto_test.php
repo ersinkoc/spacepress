@@ -131,6 +131,11 @@ eq('encrypted private export distinguishes an unknown cipher', $code(fn () =>
         'format' => 'pem', 'type' => 'pkcs8', 'cipher' => 'wat', 'passphrase' => 'secret',
     ])])
 ), 'Error ERR_CRYPTO_UNKNOWN_CIPHER: Unknown cipher');
+eq('encrypted private export validates the passphrase value type', $code(fn () =>
+    $fixture_private->invoke('export', [$object([
+        'format' => 'pem', 'type' => 'pkcs8', 'cipher' => 'aes-256-cbc', 'passphrase' => 1,
+    ])])
+), 'TypeError ERR_INVALID_ARG_VALUE: The property "options.passphrase" is invalid');
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

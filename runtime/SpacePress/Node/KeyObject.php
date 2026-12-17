@@ -8,6 +8,7 @@ use SpacePress\Crypto as Limits;
 use SpacePress\HttpError;
 use SpacePress\Js;
 use SpacePress\JsArray;
+use SpacePress\JsArrayBuffer;
 use SpacePress\JsBigInt;
 use SpacePress\JsError;
 use SpacePress\JsJobs;
@@ -188,6 +189,7 @@ final class KeyObject implements Dispatch, \Stringable {
 			if ( JsUndefined::Value === self::option( $input, 'passphrase' ) ) {
 				throw self::optionError( 'passphrase' );
 			}
+			self::passphraseBytes( self::option( $input, 'passphrase' ) );
 			throw self::unsupported( 'Encrypted private key exports are unsupported' );
 		}
 		if ( 'jwk' === $format ) {
@@ -467,6 +469,16 @@ final class KeyObject implements Dispatch, \Stringable {
 			? Buffer::knownEncoding( $encoding )
 			: 'utf8';
 		return Buffer::decode( $input, $encoding );
+	}
+
+	private static function passphraseBytes( mixed $passphrase ): string {
+		if ( is_string( $passphrase ) ) {
+			return self::bounded( $passphrase );
+		}
+		if ( ! Buffer::isView( $passphrase ) && ! $passphrase instanceof JsArrayBuffer ) {
+			throw self::optionError( 'passphrase' );
+		}
+		return self::bounded( Buffer::bytes( $passphrase, 'passphrase' ) );
 	}
 
 	private static function importJwk( mixed $input, bool $want_private ): self {

@@ -155,6 +155,16 @@ eq('RSA-OAEP accepts an empty string label just like an empty byte view', [
         $from('boundary'),
     ])->length,
 ], [128, 128]);
+eq('RSA operations validate oaepHash even when the selected padding does not consume it', [
+    $code(fn () => $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 1, 'oaepHash' => 'wat']),
+        $from('boundary'),
+    ])),
+    $code(fn () => $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 1, 'oaepHash' => 'SHA-256']),
+        $from('boundary'),
+    ])),
+], ['Error ERR_OSSL_EVP_INVALID_DIGEST: Invalid digest used', 'ok']);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

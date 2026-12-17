@@ -28,6 +28,7 @@ final class Util {
 	public static function exports(): array {
 		return array(
 			'format'            => self::format( ... ),
+			'isArray'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArray,
 			'inspect'           => self::inspect( ... ),
 			'promisify'         => self::promisify( ... ),
 			'callbackify'       => self::callbackify( ... ),

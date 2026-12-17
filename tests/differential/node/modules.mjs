@@ -1,7 +1,7 @@
 import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
-import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
+import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
 import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
@@ -274,6 +274,13 @@ export function nodeUtil() {
     isDeepStrictEqual(Buffer.from("abc"), new Uint8Array([97, 98, 99])),
     child.method(), child instanceof UtilityBase, UtilityChild.super_ === UtilityBase, "super_" in UtilityChild, typeof UtilityChild.staticMethod,
     typeof deprecated, inspect(new TypeError("invalid")).split("\n")[0].replace(/^\[|\]$/g, ""),
+  ];
+}
+
+export function nodeUtilIsArray() {
+  return [
+    isArray === util.isArray, isArray([]), isArray(new Array(2)),
+    isArray(new Uint8Array(1)), isArray({ 0: "x", length: 1 }), isArray(),
   ];
 }
 

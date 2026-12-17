@@ -192,6 +192,13 @@ final class KeyObject implements Dispatch, \Stringable {
 			self::passphraseBytes( self::option( $input, 'passphrase' ) );
 			throw self::unsupported( 'Encrypted private key exports are unsupported' );
 		}
+		if (
+			'private' === $this->type &&
+			JsUndefined::Value === $cipher &&
+			JsUndefined::Value !== self::option( $input, 'passphrase' )
+		) {
+			throw self::optionError( 'cipher' );
+		}
 		if ( 'jwk' === $format ) {
 			return $this->exportJwk();
 		}

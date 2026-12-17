@@ -318,6 +318,13 @@ export function utilTypesIsFloat64Array() {
   ];
 }
 
+export function utilTypesIsAnyArrayBuffer() {
+  return [
+    types.isAnyArrayBuffer(new ArrayBuffer(1)), types.isAnyArrayBuffer(new Uint8Array(1)),
+    types.isAnyArrayBuffer(new DataView(new ArrayBuffer(1))), types.isAnyArrayBuffer({}), types.isAnyArrayBuffer(),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

@@ -21,6 +21,7 @@ use SpacePress\JsSymbol;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
 use SpacePress\JsUrl;
+use SpacePress\JsWeakMap;
 use SpacePress\RegExp;
 
 /** Formatting, type checks, and callback adapters for Node-compatible packages. */
@@ -45,6 +46,7 @@ final class Util {
 					'isRegExp'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
 					'isPromise'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
 					'isMap'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
+					'isWeakMap'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakMap,
 					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
 					'isNativeError'     => static fn ( mixed $value = JsUndefined::Value ): bool => Js::isError( $value ),
 					'isArgumentsObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,

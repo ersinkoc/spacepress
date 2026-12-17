@@ -269,6 +269,10 @@ export function utilTypesIsUint16Array() {
   ];
 }
 
+export function utilTypesIsWeakMap() {
+  return [types.isWeakMap(new WeakMap()), types.isWeakMap(new Map()), types.isWeakMap(new WeakSet()), types.isWeakMap({})];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

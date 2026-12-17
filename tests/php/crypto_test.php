@@ -132,6 +132,12 @@ eq('Sign.update validates new data before reporting finalized state', [
     'TypeError ERR_INVALID_ARG_TYPE: The "data" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView',
     'Error ERR_CRYPTO_INVALID_STATE: Not initialised',
 ]);
+$one_shot_signature = $crypto->call('sign', ['sha256', 'data', $fixture_key]);
+$fixture_public = $crypto->call('createPublicKey', [$fixture_key]);
+eq('one-shot signatures accept UTF-8 string data like streaming signatures', [
+    $crypto->call('verify', ['sha256', 'data', $fixture_public, $one_shot_signature]),
+    $crypto->call('verify', ['sha256', $from('data'), $fixture_public, $one_shot_signature]),
+], [true, true]);
 eq('KeyObject imports refuse file URIs', [
     $code(fn () => $crypto->call('createPrivateKey', [$fixture_uri])),
     $code(fn () => $crypto->call('createPublicKey', [new \SpacePress\JsObject(['key' => $fixture_uri, 'format' => 'pem'])])),

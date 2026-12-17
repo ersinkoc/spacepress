@@ -78,7 +78,7 @@ final class Sign implements Dispatch {
 	}
 
 	public static function sign( mixed $algorithm = JsUndefined::Value, mixed $data = JsUndefined::Value, mixed $key = JsUndefined::Value ): JsTypedArray {
-		return Buffer::wrap( self::signature( self::oneShotDigest( $algorithm ), self::byteInput( $data, 'data' ), $key ) );
+		return Buffer::wrap( self::signature( self::oneShotDigest( $algorithm ), self::dataInput( $data ), $key ) );
 	}
 
 	public static function verify(
@@ -87,7 +87,7 @@ final class Sign implements Dispatch {
 		mixed $key = JsUndefined::Value,
 		mixed $signature = JsUndefined::Value,
 	): bool {
-		return self::check( self::oneShotDigest( $algorithm ), self::byteInput( $data, 'data' ), $key, self::byteInput( $signature, 'signature' ) );
+		return self::check( self::oneShotDigest( $algorithm ), self::dataInput( $data ), $key, self::byteInput( $signature, 'signature' ) );
 	}
 
 	public static function publicEncrypt( mixed $key = JsUndefined::Value, mixed $data = JsUndefined::Value ): JsTypedArray {
@@ -197,6 +197,10 @@ final class Sign implements Dispatch {
 			throw KeyObject::argument( $name, 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView' );
 		}
 		return KeyObject::bounded( Buffer::bytes( $value, $name ) );
+	}
+
+	private static function dataInput( mixed $value ): string {
+		return is_string( $value ) ? KeyObject::bounded( $value ) : self::byteInput( $value, 'data' );
 	}
 
 	private static function oneShotDigest( mixed $algorithm ): ?string {

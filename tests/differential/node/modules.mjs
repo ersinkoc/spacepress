@@ -2,6 +2,7 @@ import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
+import * as pathNamespace from "node:path";
 import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
@@ -288,6 +289,13 @@ export function utilTypesIsSetIterator() {
   return [
     types.isSetIterator(new Set().values()), types.isSetIterator(new Set().entries()),
     types.isSetIterator(new Map().values()), types.isSetIterator([].values()),
+  ];
+}
+
+export function utilTypesIsModuleNamespaceObject() {
+  return [
+    types.isModuleNamespaceObject(pathNamespace), types.isModuleNamespaceObject({}),
+    types.isModuleNamespaceObject(new Map()), types.isModuleNamespaceObject(null), types.isModuleNamespaceObject(),
   ];
 }
 

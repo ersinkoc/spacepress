@@ -15,6 +15,7 @@ use SpacePress\JsError;
 use SpacePress\JsJobs;
 use SpacePress\JsIterator;
 use SpacePress\JsMap;
+use SpacePress\JsNamespace;
 use SpacePress\JsObject;
 use SpacePress\JsPromise;
 use SpacePress\JsSet;
@@ -38,25 +39,26 @@ final class Util {
 			'deprecate'         => self::deprecate( ... ),
 			'types'             => new JsObject(
 				array(
-					'isTypedArray'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
-					'isArrayBufferView' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
-					'isDataView'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDataView,
-					'isUint8Array'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
-					'isUint16Array'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint16Array' === $value->kind,
-					'isArrayBuffer'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
-					'isDate'            => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,
-					'isRegExp'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
-					'isPromise'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
-					'isMap'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
-					'isMapIterator'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Map Iterator' === $value->tag,
-					'isWeakMap'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakMap,
-					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
-					'isSetIterator'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Set Iterator' === $value->tag,
-					'isWeakSet'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakSet,
-					'isNativeError'     => static fn ( mixed $value = JsUndefined::Value ): bool => Js::isError( $value ),
-					'isArgumentsObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,
-					'isKeyObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
-					'isCryptoKey'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
+					'isTypedArray'            => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
+					'isArrayBufferView'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
+					'isDataView'              => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDataView,
+					'isUint8Array'            => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,
+					'isUint16Array'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint16Array' === $value->kind,
+					'isArrayBuffer'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArrayBuffer,
+					'isDate'                  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDate,
+					'isRegExp'                => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
+					'isPromise'               => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
+					'isMap'                   => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
+					'isMapIterator'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Map Iterator' === $value->tag,
+					'isWeakMap'               => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakMap,
+					'isSet'                   => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
+					'isSetIterator'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Set Iterator' === $value->tag,
+					'isWeakSet'               => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakSet,
+					'isNativeError'           => static fn ( mixed $value = JsUndefined::Value ): bool => Js::isError( $value ),
+					'isArgumentsObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,
+					'isModuleNamespaceObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsNamespace || $value instanceof Module,
+					'isKeyObject'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
+					'isCryptoKey'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
 				)
 			),
 			'isDeepStrictEqual' => self::deep_equal( ... ),

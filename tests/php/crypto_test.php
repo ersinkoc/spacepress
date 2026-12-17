@@ -53,6 +53,15 @@ $code = static function (callable $f): string {
         return $e->jsName . ($e->node_code === null ? '' : ' ' . $e->node_code) . ': ' . $e->getMessage();
     }
 };
+eq('HMAC string keys honor and validate options.encoding', [
+    $crypto->call('createHmac', ['sha256', '6162', new \SpacePress\JsObject(['encoding' => 'hex'])])->update('x')->digest('hex'),
+    $code(fn () => $crypto->call('createHmac', ['sha256', 'ab', new \SpacePress\JsObject(['encoding' => 1])])),
+    $code(fn () => $crypto->call('createHmac', ['sha256', 'ab', new \SpacePress\JsObject(['encoding' => 'bogus'])])),
+], [
+    'cfd873599cd98909c62b6511edae048414fdb85e4eb04f8fd82e69270f43e397',
+    'TypeError ERR_INVALID_ARG_TYPE: The "options.encoding" property must be of type string',
+    'TypeError ERR_UNKNOWN_ENCODING: Unknown encoding: bogus',
+]);
 eq('a missing or blank process.env key is crypto_key_unavailable; bad inputs throw as Node does',
     [
         $code(fn () => Crypto::envKey('MISSING')),

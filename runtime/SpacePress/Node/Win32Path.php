@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SpacePress\Node;
 
+use SpacePress\Js;
 use SpacePress\JsError;
 use SpacePress\JsUndefined;
 
@@ -14,6 +15,7 @@ final class Win32Path {
 			'resolve'    => self::resolve( ... ),
 			'relative'   => self::relative( ... ),
 			'dirname'    => self::dirname( ... ),
+			'basename'   => self::basename( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -196,5 +198,31 @@ final class Win32Path {
 			return 0 === $i ? $path[0] : substr( $path, 0, $i );
 		}
 		return $root['end'] > 0 ? substr( $path, 0, $root['end'] ) : '.';
+	}
+
+	private static function basename( mixed $path = JsUndefined::Value, mixed $suffix = JsUndefined::Value ): string {
+		$suffix = JsUndefined::Value === $suffix ? '' : self::string( $suffix, 'suffix' );
+		$path   = self::string( $path );
+		$start  = strlen( $path ) >= 2 && ctype_alpha( $path[0] ) && ':' === $path[1] ? 2 : 0;
+		$end    = strlen( $path );
+		while ( $end > $start && self::separator( $path[ $end - 1 ] ) ) {
+			--$end;
+		}
+		for ( $i = $end - 1; $i >= $start; --$i ) {
+			if ( self::separator( $path[ $i ] ) ) {
+				$start = $i + 1;
+				break;
+			}
+		}
+		$base = substr( $path, $start, $end - $start );
+		if ( '' === $suffix || Js::length( $suffix ) > Js::length( $path ) ) {
+			return $base;
+		}
+		if ( $suffix === $path ) {
+			return '';
+		}
+		return strlen( $suffix ) < strlen( $base ) && str_ends_with( $base, $suffix )
+			? substr( $base, 0, -strlen( $suffix ) )
+			: $base;
 	}
 }

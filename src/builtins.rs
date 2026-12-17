@@ -130,6 +130,7 @@ impl BuiltinModule {
                 "resolve",
                 "relative",
                 "dirname",
+                "basename",
                 "isAbsolute",
                 "sep",
                 "delimiter",

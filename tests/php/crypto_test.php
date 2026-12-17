@@ -87,6 +87,16 @@ eq('a one-shot digest enforces the same byte limit and output-before-input valid
     'TypeError ERR_INVALID_ARG_VALUE: Invalid outputEncoding',
     'TypeError ERR_INVALID_ARG_TYPE: The "outputEncoding" argument must be of type string', 'Error: Digest method not supported',
     'TypeError ERR_INVALID_ARG_TYPE: The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView']);
+$raw_hash = $crypto->call('hash', ['sha256', 'x', '']);
+eq('an empty one-shot hash output encoding returns the UTF-8 digest string', [
+    gettype($raw_hash),
+    \SpacePress\Js::length($raw_hash),
+    bin2hex($raw_hash),
+], [
+    'string',
+    32,
+    '2d711642efbfbd26efbfbd4401627cefbfbdefbfbdefbfbd32efbfbdefbfbd530fefbfbdefbfbd3cefbfbdefbfbd0225efbfbd17efbfbd1a48efbfbd',
+]);
 Env::isolate([]);
 
 $from = static fn (string $text) => Module::get('buffer')->member('Buffer')->invoke('from', [$text]);

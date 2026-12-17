@@ -78,7 +78,7 @@ final class Crypto {
 		if ( ! is_string( $encoding ) ) {
 			throw JsError::node( 'The "outputEncoding" argument must be of type string', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		$output = Buffer::encoding( $encoding );
+		$output = '' === $encoding ? 'utf8' : Buffer::encoding( $encoding );
 		if ( 'buffer' !== $encoding && null === $output ) {
 			throw JsError::node( 'Invalid outputEncoding', 'TypeError', 'ERR_INVALID_ARG_VALUE' );
 		}

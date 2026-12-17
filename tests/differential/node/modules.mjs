@@ -277,6 +277,13 @@ export function utilTypesIsWeakSet() {
   return [types.isWeakSet(new WeakSet()), types.isWeakSet(new Set()), types.isWeakSet(new WeakMap()), types.isWeakSet({})];
 }
 
+export function utilTypesIsMapIterator() {
+  return [
+    types.isMapIterator(new Map().entries()), types.isMapIterator(new Map().keys()),
+    types.isMapIterator(new Set().values()), types.isMapIterator([].values()),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

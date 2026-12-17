@@ -13,6 +13,7 @@ use SpacePress\JsDataView;
 use SpacePress\JsDate;
 use SpacePress\JsError;
 use SpacePress\JsJobs;
+use SpacePress\JsIterator;
 use SpacePress\JsMap;
 use SpacePress\JsObject;
 use SpacePress\JsPromise;
@@ -47,6 +48,7 @@ final class Util {
 					'isRegExp'          => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof RegExp,
 					'isPromise'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsPromise,
 					'isMap'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsMap,
+					'isMapIterator'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Map Iterator' === $value->tag,
 					'isWeakMap'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakMap,
 					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
 					'isWeakSet'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakSet,

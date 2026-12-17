@@ -114,6 +114,15 @@ export function nodePathWin32Basename() {
   ];
 }
 
+export function nodePathWin32Extname() {
+  return [
+    path.win32.extname("C:\\foo\\bar.txt"),
+    path.win32.extname("C:\\foo\\.env"),
+    path.win32.extname("C:\\foo\\archive.tar.gz"),
+    path.win32.extname("C:\\foo\\..."), path.win32.extname("C:/foo/bar."),
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

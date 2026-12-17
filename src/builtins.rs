@@ -131,6 +131,7 @@ impl BuiltinModule {
                 "relative",
                 "dirname",
                 "basename",
+                "extname",
                 "isAbsolute",
                 "sep",
                 "delimiter",

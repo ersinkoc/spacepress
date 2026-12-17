@@ -16,6 +16,7 @@ final class Win32Path {
 			'relative'   => self::relative( ... ),
 			'dirname'    => self::dirname( ... ),
 			'basename'   => self::basename( ... ),
+			'extname'    => self::extname( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -224,5 +225,11 @@ final class Win32Path {
 		return strlen( $suffix ) < strlen( $base ) && str_ends_with( $base, $suffix )
 			? substr( $base, 0, -strlen( $suffix ) )
 			: $base;
+	}
+
+	private static function extname( mixed $path = JsUndefined::Value ): string {
+		$base = self::basename( $path );
+		$dot  = strrpos( $base, '.' );
+		return false === $dot || 0 === $dot || '..' === $base ? '' : substr( $base, $dot );
 	}
 }

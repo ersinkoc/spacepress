@@ -366,6 +366,9 @@ final class Events {
 			unset( $state->warned[ JsMap::key( $key ) ] );
 		} else {
 			$list = $state->for_event( $key );
+			if ( count( $list ) > 1 ) {
+				self::raw_listeners( $receiver, $names[0] );
+			}
 			for ( $i = count( $list ) - 1; $i >= 0; --$i ) {
 				self::remove( $receiver, $names[0], $list[ $i ]['once'] ?? $list[ $i ]['listener'] );
 			}

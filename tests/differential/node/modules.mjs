@@ -566,6 +566,25 @@ export function nodeEventRemovalSnapshot() {
   return [removed, emitter.eventNames()];
 }
 
+export function nodeRemoveAllOnceIdentity() {
+  const emitter = new EventEmitter();
+  const removed = [];
+  const regular = () => {};
+  const onceListener = () => {};
+  emitter.on("removeListener", (name, listener) => removed.push([
+    name,
+    listener === regular,
+    listener === onceListener,
+    Object.hasOwn(listener, "listener"),
+    listener.listener === onceListener,
+  ]));
+  emitter.on("x", regular).once("x", onceListener);
+  emitter.once("y", onceListener);
+  emitter.removeAllListeners("x");
+  emitter.removeAllListeners("y");
+  return [removed, emitter.eventNames()];
+}
+
 export async function nodeEventsAsync() {
   const emitter = new EventEmitter();
   const pending = once(emitter, "ready");

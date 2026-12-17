@@ -673,3 +673,11 @@ export function utilInspectMaxStringLength() {
     caught(() => inspect("abc", { maxStringLength: -1 })),
   ];
 }
+
+export function utilInspectBreakLength() {
+  const value = { alpha: 1, beta: 2 };
+  return [
+    inspect(value, { breakLength: 1 }), inspect(value, { breakLength: 80 }),
+    inspect({ value }, { breakLength: 20 }), inspect([1, 2, 3], { breakLength: 1 }),
+  ];
+}

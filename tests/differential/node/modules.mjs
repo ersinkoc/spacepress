@@ -439,6 +439,22 @@ export async function nodeEventsInstanceCapture() {
   return [emitted, reason.message, invalid, EventEmitter.captureRejections];
 }
 
+export async function nodeEventsCustomCapture() {
+  const emitter = new EventEmitter({ captureRejections: true });
+  const seen = [];
+  let resolveCaptured;
+  const captured = new Promise(resolve => { resolveCaptured = resolve; });
+  emitter[captureRejectionSymbol] = function (reason, name, value) {
+    seen.push([reason.message, name, value, this === emitter]);
+    resolveCaptured();
+  };
+  emitter.on("error", () => seen.push("error"));
+  emitter.on("work", value => Promise.reject(new Error("custom")));
+  emitter.emit("work", 9);
+  await captured;
+  return [seen, emitter.listenerCount("error")];
+}
+
 export function nodeSetMaxListeners() {
   const first = new EventEmitter();
   const second = new EventEmitter();

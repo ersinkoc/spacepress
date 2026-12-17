@@ -380,8 +380,13 @@ final class Events {
 			if ( $state->capture_listener_rejections && ( $result instanceof JsPromise || is_object( $result ) && JsPromise::may_adopt_thenable( $result ) ) ) {
 				JsPromise::from( $result )->then(
 					null,
-					static function ( mixed $reason ) use ( $receiver ): JsUndefined {
-						self::emit( $receiver, 'error', $reason );
+					static function ( mixed $reason ) use ( $receiver, $name, $args ): JsUndefined {
+						$handler = Js::dynamicGet( $receiver, self::capture_rejection_symbol() );
+						if ( $handler instanceof \Closure ) {
+							Js::invokeWithReceiver( $handler, $receiver, array( $reason, $name, ...$args ) );
+						} else {
+							self::emit( $receiver, 'error', $reason );
+						}
 						return JsUndefined::Value;
 					},
 					false

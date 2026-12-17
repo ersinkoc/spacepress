@@ -98,6 +98,14 @@ export function nodePathWin32Relative() {
   ];
 }
 
+export function nodePathWin32Dirname() {
+  return [
+    path.win32.dirname("C:\\foo\\bar\\"),
+    path.win32.dirname("\\\\server\\share\\dir"),
+    path.win32.dirname("C:foo"), path.win32.dirname("foo"), path.win32.dirname("C:\\foo"),
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

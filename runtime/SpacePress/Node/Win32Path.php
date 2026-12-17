@@ -13,6 +13,7 @@ final class Win32Path {
 			'join'       => self::join( ... ),
 			'resolve'    => self::resolve( ... ),
 			'relative'   => self::relative( ... ),
+			'dirname'    => self::dirname( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -173,5 +174,27 @@ final class Win32Path {
 			++$common;
 		}
 		return implode( '\\', array_merge( array_fill( 0, count( $from_parts ) - $common, '..' ), array_slice( $to_parts, $common ) ) );
+	}
+
+	private static function dirname( mixed $path = JsUndefined::Value ): string {
+		$path = self::string( $path );
+		if ( '' === $path ) {
+			return '.';
+		}
+		$root = self::root( $path );
+		$end  = strlen( $path );
+		while ( $end > $root['end'] && self::separator( $path[ $end - 1 ] ) ) {
+			--$end;
+		}
+		for ( $i = $end - 1; $i >= $root['end']; --$i ) {
+			if ( ! self::separator( $path[ $i ] ) ) {
+				continue;
+			}
+			if ( $root['unc'] && $i === $root['end'] ) {
+				return substr( $path, 0, $i ) . '\\';
+			}
+			return 0 === $i ? $path[0] : substr( $path, 0, $i );
+		}
+		return $root['end'] > 0 ? substr( $path, 0, $root['end'] ) : '.';
 	}
 }

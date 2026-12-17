@@ -129,6 +129,7 @@ impl BuiltinModule {
                 "join",
                 "resolve",
                 "relative",
+                "dirname",
                 "isAbsolute",
                 "sep",
                 "delimiter",

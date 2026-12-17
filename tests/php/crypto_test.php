@@ -116,6 +116,11 @@ eq('private JWK export classifies encryption options as incompatible', $code(fn 
         'format' => 'jwk', 'cipher' => 'aes-256-cbc', 'passphrase' => 'secret',
     ])])
 ), 'Error ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS: The selected key encoding jwk does not support encryption');
+eq('encrypted private export requires a passphrase before provider support is considered', $code(fn () =>
+    $fixture_private->invoke('export', [$object([
+        'format' => 'pem', 'type' => 'pkcs8', 'cipher' => 'aes-256-cbc',
+    ])])
+), 'TypeError ERR_INVALID_ARG_VALUE: The property "options.passphrase" is invalid');
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

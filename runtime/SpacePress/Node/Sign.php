@@ -283,7 +283,7 @@ final class Sign implements Dispatch {
 		if ( 'rsa' !== $key->algorithm ) {
 			throw KeyObject::unsupported( 'This operation requires an RSA key' );
 		}
-		$padding   = $input instanceof JsObject ? self::integerOption( $input, 'padding' ) : null;
+		$padding   = $input instanceof JsObject ? self::rsaPaddingOption( $input ) : null;
 		$padding ??= $oaep_default ? self::OAEP_PADDING : self::PKCS1_PADDING;
 		$hash      = $input instanceof JsObject ? KeyObject::option( $input, 'oaepHash' ) : JsUndefined::Value;
 		$digest    = self::rsaDigest( $hash );
@@ -316,6 +316,28 @@ final class Sign implements Dispatch {
 			throw KeyObject::unsupported( 'OpenSSL could not perform the RSA operation with the given key and padding' );
 		}
 		return Buffer::wrap( $result );
+	}
+
+	private static function rsaPaddingOption( JsObject $input ): ?int {
+		$value = KeyObject::option( $input, 'padding' );
+		if ( JsUndefined::Value === $value || null === $value ) {
+			return null;
+		}
+		if ( ! is_int( $value ) && ! is_float( $value ) ) {
+			throw KeyObject::argument( 'options.padding', 'a number' );
+		}
+		if ( 0.0 === (float) $value || is_nan( (float) $value ) ) {
+			return null;
+		}
+		if ( ! is_finite( (float) $value ) ) {
+			return -2147483648;
+		}
+		$integer = $value < 0 ? ceil( (float) $value ) : floor( (float) $value );
+		$integer = fmod( $integer, 4294967296.0 );
+		if ( $integer < 0 ) {
+			$integer += 4294967296.0;
+		}
+		return (int) ( $integer >= 2147483648.0 ? $integer - 4294967296.0 : $integer );
 	}
 
 	private static function rsaDigest( mixed $hash ): string {

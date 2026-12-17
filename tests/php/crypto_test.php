@@ -165,6 +165,16 @@ eq('RSA operations validate oaepHash even when the selected padding does not con
         $from('boundary'),
     ])),
 ], ['Error ERR_OSSL_EVP_INVALID_DIGEST: Invalid digest used', 'ok']);
+eq('RSA encryption coerces a truthy fractional padding number to its native int32 value', [
+    $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 1.5]),
+        $from('boundary'),
+    ])->length,
+    $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 1]),
+        $from('boundary'),
+    ])->length,
+], [128, 128]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

@@ -297,6 +297,13 @@ export function utilTypesIsUint32Array() {
   ];
 }
 
+export function utilTypesIsUint8ClampedArray() {
+  return [
+    types.isUint8ClampedArray(new Uint8ClampedArray(1)), types.isUint8ClampedArray(new Uint8Array(1)),
+    types.isUint8ClampedArray(new Int8Array(1)), types.isUint8ClampedArray(new DataView(new ArrayBuffer(1))),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

@@ -27,4 +27,11 @@ final class JsWeakSet {
 		unset( $this->values[ $value ] );
 		return true;
 	}
+
+	/** Internal inspection view; iteration never becomes part of the JavaScript WeakSet surface. */
+	public function inspectValues(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Internal bridge for Node inspect parity.
+		foreach ( $this->values as $value => $_present ) {
+			yield $value;
+		}
+	}
 }

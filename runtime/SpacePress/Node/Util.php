@@ -22,6 +22,7 @@ use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
 use SpacePress\JsUrl;
 use SpacePress\JsWeakMap;
+use SpacePress\JsWeakSet;
 use SpacePress\RegExp;
 
 /** Formatting, type checks, and callback adapters for Node-compatible packages. */
@@ -284,6 +285,27 @@ final class Util {
 				$parts = array();
 				foreach ( $value->inspectEntries() as [$key, $item] ) {
 					$parts[] = $render( $key ) . ' => ' . $render( $item );
+				}
+				if ( ! $parts ) {
+					$parts[] = '';
+				}
+				if ( $sorted ) {
+					sort( $parts, SORT_STRING );
+				}
+			}
+		} elseif ( $value instanceof JsWeakSet ) {
+			if ( $depth < 0 ) {
+				return '[WeakSet]';
+			}
+			$opening = 'WeakSet {';
+			$parts   = array( '<items unknown>' );
+			if ( $hidden ) {
+				$parts = array();
+				foreach ( $value->inspectValues() as $item ) {
+					$parts[] = $render( $item );
+				}
+				if ( ! $parts ) {
+					$parts[] = '';
 				}
 				if ( $sorted ) {
 					sort( $parts, SORT_STRING );

@@ -724,3 +724,8 @@ export function utilInspectWeakMap() {
   const value = new WeakMap([[first, 1], [second, null]]);
   return [inspect(value), inspect(value, { showHidden: true }), inspect(new WeakMap(), { showHidden: true })];
 }
+
+export function utilInspectWeakSet() {
+  const value = new WeakSet([{}]);
+  return [inspect(value), inspect(value, { showHidden: true }), inspect(new WeakSet(), { showHidden: true })];
+}

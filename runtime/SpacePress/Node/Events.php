@@ -18,6 +18,7 @@ final class Events {
 	/** @var \WeakMap<JsObject, self>|null */
 	private static ?\WeakMap $instances             = null;
 	private static ?JsSymbol $error_monitor         = null;
+	private static ?JsSymbol $capture_rejection     = null;
 	private static int|float $default_max_listeners = 10;
 	private JsMap $listeners;
 	/** @var array<string, true> */
@@ -71,6 +72,7 @@ final class Events {
 					'once'              => self::once( ... ),
 					'listenerCount'     => self::legacy_count( ... ),
 					'errorMonitor'      => self::error_monitor(),
+					'captureRejectionSymbol' => self::capture_rejection_symbol(),
 					'getEventListeners' => self::get_listeners( ... ),
 					'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => $emitter instanceof JsAbortSignal ? $emitter->max_listeners : self::emitter_state( $emitter )->limit(),
 					'setMaxListeners'   => self::set_many( ... ),
@@ -109,6 +111,10 @@ final class Events {
 
 	private static function error_monitor(): JsSymbol {
 		return self::$error_monitor ??= JsSymbol::create( new JsArray( array( 'events.errorMonitor' ) ) );
+	}
+
+	private static function capture_rejection_symbol(): JsSymbol {
+		return self::$capture_rejection ??= JsSymbol::for( 'nodejs.rejection' );
 	}
 
 	private function limit(): int|float {

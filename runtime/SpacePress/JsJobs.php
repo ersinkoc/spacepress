@@ -10,6 +10,8 @@ namespace SpacePress;
  * handler end. See docs/decisions/2026-11-07-promises-generators-streams.md.
  */
 final class JsJobs {
+	/** @var \WeakMap<\Closure, true>|null */
+	private static ?\WeakMap $async_functions = null;
 
 	/** @var \SplQueue<\Closure> */
 	private static ?\SplQueue $queue = null;
@@ -174,7 +176,14 @@ final class JsJobs {
 	/** An async function value: each call starts a new body. */
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the method name used by compiled PHP.
 	public static function asyncFunction( \Closure $body ): \Closure {
-		return static fn ( mixed ...$args ): JsPromise => self::async( $body, $args );
+		$function                           = static fn ( mixed ...$args ): JsPromise => self::async( $body, $args );
+		self::$async_functions            ??= new \WeakMap();
+		self::$async_functions[ $function ] = true;
+		return $function;
+	}
+
+	public static function isAsyncFunction( mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Match the JavaScript predicate name.
+		return $value instanceof \Closure && null !== self::$async_functions && isset( self::$async_functions[ $value ] );
 	}
 
 	/**

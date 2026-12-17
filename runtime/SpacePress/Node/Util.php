@@ -60,6 +60,7 @@ final class Util {
 					'isArgumentsObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,
 					'isGeneratorObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsGenerator || $value instanceof JsAsyncGenerator,
 					'isGeneratorFunction'     => static fn ( mixed $value = JsUndefined::Value ): bool => JsGenerator::isFunction( $value ) || JsAsyncGenerator::isFunction( $value ),
+					'isAsyncFunction'         => static fn ( mixed $value = JsUndefined::Value ): bool => JsJobs::isAsyncFunction( $value ) || JsAsyncGenerator::isFunction( $value ),
 					'isModuleNamespaceObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsNamespace || $value instanceof Module,
 					'isKeyObject'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
 					'isCryptoKey'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,

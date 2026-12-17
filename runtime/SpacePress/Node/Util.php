@@ -6,12 +6,14 @@ use SpacePress\Js;
 use SpacePress\JsArray;
 use SpacePress\JsArrayBuffer;
 use SpacePress\JsArguments;
+use SpacePress\JsAsyncGenerator;
 use SpacePress\JsBigInt;
 use SpacePress\JsClass;
 use SpacePress\JsConstructor;
 use SpacePress\JsDataView;
 use SpacePress\JsDate;
 use SpacePress\JsError;
+use SpacePress\JsGenerator;
 use SpacePress\JsJobs;
 use SpacePress\JsIterator;
 use SpacePress\JsMap;
@@ -56,6 +58,7 @@ final class Util {
 					'isWeakSet'               => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakSet,
 					'isNativeError'           => static fn ( mixed $value = JsUndefined::Value ): bool => Js::isError( $value ),
 					'isArgumentsObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,
+					'isGeneratorObject'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsGenerator || $value instanceof JsAsyncGenerator,
 					'isModuleNamespaceObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsNamespace || $value instanceof Module,
 					'isKeyObject'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof KeyObject,
 					'isCryptoKey'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,

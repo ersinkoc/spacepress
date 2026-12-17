@@ -299,6 +299,15 @@ export function utilTypesIsModuleNamespaceObject() {
   ];
 }
 
+export function utilTypesIsGeneratorObject() {
+  function* syncGenerator() { yield 1; }
+  async function* asyncGenerator() { yield 1; }
+  return [
+    types.isGeneratorObject(syncGenerator()), types.isGeneratorObject(asyncGenerator()),
+    types.isGeneratorObject(syncGenerator), types.isGeneratorObject(new Map().values()), types.isGeneratorObject({}),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

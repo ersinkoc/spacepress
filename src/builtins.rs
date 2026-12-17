@@ -124,7 +124,7 @@ impl BuiltinModule {
                 "toNamespacedPath",
                 "_makeLong",
             ],
-            BuiltinModule::PathWin32 => &["normalize", "isAbsolute", "sep", "delimiter", "win32", "posix"],
+            BuiltinModule::PathWin32 => &["normalize", "join", "isAbsolute", "sep", "delimiter", "win32", "posix"],
             BuiltinModule::QueryString => &[
                 "parse",
                 "decode",

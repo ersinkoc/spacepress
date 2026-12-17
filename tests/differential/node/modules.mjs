@@ -74,6 +74,14 @@ export function nodePathWin32Normalize() {
   ];
 }
 
+export function nodePathWin32Join() {
+  return [
+    path.win32.join("C:\\foo", "bar", "..", "baz"),
+    path.win32.join("//server", "share", "dir"),
+    path.win32.join("", "foo", ""), path.win32.join(),
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

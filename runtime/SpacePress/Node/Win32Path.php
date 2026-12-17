@@ -10,6 +10,7 @@ final class Win32Path {
 	public static function exports(): array {
 		return array(
 			'normalize'  => self::normalize( ... ),
+			'join'       => self::join( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -113,5 +114,11 @@ final class Win32Path {
 			return $root['device'] . '\\' . $tail;
 		}
 		return $root['device'] . ( $root['absolute'] ? '\\' : '' ) . $tail;
+	}
+
+	private static function join( mixed ...$paths ): string {
+		$paths = array_map( self::string( ... ), $paths );
+		$paths = array_values( array_filter( $paths, static fn ( string $path ): bool => '' !== $path ) );
+		return $paths ? self::normalize( implode( '\\', $paths ) ) : '.';
 	}
 }

@@ -40,9 +40,19 @@ final class Events {
 		return $exports;
 	}
 
-	public static function initialize( JsObject $receiver ): void {
+	public static function initialize( JsObject $receiver, mixed $options = JsUndefined::Value ): void {
+		$capture = self::$capture_rejections;
+		if ( Js::is_object_value( $options ) ) {
+			$requested = Js::dynamicGet( $options, 'captureRejections' );
+			if ( JsUndefined::Value !== $requested ) {
+				if ( ! is_bool( $requested ) ) {
+					throw JsError::node( 'The "options.captureRejections" property must be of type boolean', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+				}
+				$capture = $requested;
+			}
+		}
 		self::$instances            ??= new \WeakMap();
-		self::$instances[ $receiver ] = new self( self::$capture_rejections );
+		self::$instances[ $receiver ] = new self( $capture );
 	}
 
 	public static function class_descriptor(): JsClass {

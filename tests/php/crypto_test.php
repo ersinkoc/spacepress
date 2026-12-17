@@ -79,6 +79,7 @@ eq('a one-shot digest enforces the same byte limit and output-before-input valid
 Env::isolate([]);
 
 $from = static fn (string $text) => Module::get('buffer')->member('Buffer')->invoke('from', [$text]);
+$object = static fn (array $values): \SpacePress\JsObject => new \SpacePress\JsObject($values);
 eq('timingSafeEqual compares bytes and throws on different byte lengths, as Node does', [
     $crypto->call('timingSafeEqual', [$from('abc'), $from('abc')]), $crypto->call('timingSafeEqual', [$from('abc'), $from('abd')]),
     $code(fn () => $crypto->call('timingSafeEqual', [$from('é'), $from('e')])),
@@ -108,6 +109,18 @@ eq('KeyObject imports refuse file URIs', [
     'Error ERR_OSSL_UNSUPPORTED: Expected an in-memory PEM key',
 ]);
 fclose($key_file);
+
+eq('RSA generation classifies publicExponent types and integer bounds before provider support', [
+    $code(fn () => $crypto->call('generateKeyPairSync', ['rsa', $object([
+        'modulusLength' => 512, 'publicExponent' => '65537',
+    ])])),
+    $code(fn () => $crypto->call('generateKeyPairSync', ['rsa', $object([
+        'modulusLength' => 512, 'publicExponent' => 65537.5,
+    ])])),
+], [
+    'TypeError ERR_INVALID_ARG_TYPE: The "options.publicExponent" argument must be a number',
+    'RangeError ERR_OUT_OF_RANGE: The value of "options.publicExponent" is out of range',
+]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

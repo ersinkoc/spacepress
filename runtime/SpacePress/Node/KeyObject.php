@@ -523,7 +523,22 @@ final class KeyObject implements Dispatch, \Stringable {
 			throw JsError::node( 'SpacePress supports RSA generation up to 4096 bits', 'RangeError', 'ERR_OUT_OF_RANGE' );
 		}
 		$exponent = self::option( $options, 'publicExponent' );
-		if ( JsUndefined::Value !== $exponent && 65537 !== $exponent && 65537.0 !== $exponent ) {
+		if ( JsUndefined::Value !== $exponent && null !== $exponent && ! is_int( $exponent ) && ! is_float( $exponent ) ) {
+			throw self::argument( 'options.publicExponent', 'a number' );
+		}
+		if (
+			JsUndefined::Value !== $exponent &&
+			null !== $exponent &&
+			(
+				! is_finite( (float) $exponent ) ||
+				$exponent < 0 ||
+				$exponent > 4294967295 ||
+				(float) (int) $exponent !== (float) $exponent
+			)
+		) {
+			throw JsError::node( 'The value of "options.publicExponent" is out of range', 'RangeError', 'ERR_OUT_OF_RANGE' );
+		}
+		if ( JsUndefined::Value !== $exponent && null !== $exponent && 65537 !== $exponent && 65537.0 !== $exponent ) {
 			throw self::unsupported( 'PHP OpenSSL only generates RSA keys with public exponent 65537' );
 		}
 		return array(

@@ -464,6 +464,9 @@ final class KeyObject implements Dispatch, \Stringable {
 			return $bytes;
 		};
 		if ( 'OKP' === $type && 'Ed25519' === self::option( $input, 'crv' ) ) {
+			if ( $want_private && ! is_string( self::option( $input, 'x' ) ) ) {
+				throw self::argument( 'key.x', 'a string' );
+			}
 			return new self( $want_private ? 'private' : 'public', 'ed25519', $field( $want_private ? 'd' : 'x', 32 ) );
 		}
 		if ( 'RSA' === $type ) {

@@ -139,6 +139,12 @@ eq('EC generation rejects invalid paramEncoding values instead of silently ignor
     'TypeError ERR_INVALID_ARG_VALUE: The property "options.paramEncoding" is invalid',
     'TypeError ERR_INVALID_ARG_VALUE: The property "options.paramEncoding" is invalid',
 ]);
+eq('private Ed25519 JWK imports require the public x member Node validates', $code(function () use ($crypto, $object) {
+    $pair = $crypto->call('generateKeyPairSync', ['ed25519', $object([])]);
+    $jwk = $pair->p['privateKey']->invoke('export', [$object(['format' => 'jwk'])]);
+    unset($jwk->p['x']);
+    $crypto->call('createPrivateKey', [$object(['key' => $jwk, 'format' => 'jwk'])]);
+}), 'TypeError ERR_INVALID_ARG_TYPE: The "key.x" argument must be a string');
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

@@ -20,6 +20,7 @@ final class Events {
 	private static ?JsSymbol $error_monitor         = null;
 	private static ?JsSymbol $capture_rejection     = null;
 	private static int|float $default_max_listeners = 10;
+	private static bool $capture_rejections         = false;
 	private JsMap $listeners;
 	/** @var array<string, true> */
 	private array $warned                 = array();
@@ -33,6 +34,7 @@ final class Events {
 		$exports = JsClass::builtin( 'EventEmitter' )->statics->p;
 		unset( $exports['name'] );
 		$exports['defaultMaxListeners'] = self::$default_max_listeners;
+		$exports['captureRejections']   = self::$capture_rejections;
 		return $exports;
 	}
 
@@ -79,6 +81,15 @@ final class Events {
 				)
 			),
 			staticAccessors: array(
+				'captureRejections'   => array(
+					static fn (): bool => self::$capture_rejections,
+					static function ( JsClass $receiver, mixed $enabled ): void {
+						if ( ! is_bool( $enabled ) ) {
+							throw JsError::node( 'The "EventEmitter.captureRejections" property must be of type boolean', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+						}
+						self::$capture_rejections = $enabled;
+					},
+				),
 				'defaultMaxListeners' => array(
 					static fn (): int|float => self::$default_max_listeners,
 					static function ( JsClass $receiver, mixed $limit ): void {

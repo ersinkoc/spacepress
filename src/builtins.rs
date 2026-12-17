@@ -140,6 +140,7 @@ impl BuiltinModule {
                 "errorMonitor",
                 "defaultMaxListeners",
                 "captureRejectionSymbol",
+                "captureRejections",
             ],
             BuiltinModule::Util => &[
                 "format",

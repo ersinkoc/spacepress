@@ -2,7 +2,7 @@ import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { captureRejectionSymbol, defaultMaxListeners, EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
+import EventEmitter, { captureRejections, captureRejectionSymbol, defaultMaxListeners, EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -407,6 +407,15 @@ export function nodeCaptureRejectionSymbol() {
     captureRejectionSymbol === Symbol.for("nodejs.rejection"),
     String(captureRejectionSymbol),
   ];
+}
+
+export function nodeCaptureRejectionsFlag() {
+  const before = [captureRejections, EventEmitter.captureRejections];
+  EventEmitter.captureRejections = true;
+  const after = [captureRejections, EventEmitter.captureRejections];
+  const invalid = caught(() => { EventEmitter.captureRejections = 1; });
+  EventEmitter.captureRejections = false;
+  return [before, after, invalid];
 }
 
 export function nodeSetMaxListeners() {

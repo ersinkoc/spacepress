@@ -8,7 +8,8 @@ use SpacePress\JsUndefined;
 
 /** Buffers the trailing bytes of an incomplete UTF or base64 group until the next write. */
 final class StringDecoder implements Dispatch {
-	private string $pending = '';
+	private string $pending   = '';
+	private string $last_char = "\0\0\0\0";
 	private readonly string $encoding;
 
 	public function __construct( mixed $encoding = JsUndefined::Value ) {
@@ -31,6 +32,7 @@ final class StringDecoder implements Dispatch {
 			'encoding' => $this->encoding,
 			'lastNeed' => max( 0, $this->pending_total() - strlen( $this->pending ) ),
 			'lastTotal' => $this->pending_total(),
+			'lastChar' => Buffer::wrap( $this->last_char ),
 			'write', 'end', 'text' => Module::method(
 				'StringDecoder.' . $key,
 				static function ( mixed $receiver, array $args ) use ( $key ): string {
@@ -80,9 +82,11 @@ final class StringDecoder implements Dispatch {
 	}
 
 	public function write_bytes( string $bytes ): string {
-		$bytes   = $this->pending . $bytes;
-		$length  = strlen( $bytes );
-		$pending = match ( $this->encoding ) {
+		$previous = $this->pending;
+		$total    = $this->pending_total();
+		$bytes    = $previous . $bytes;
+		$length   = strlen( $bytes );
+		$pending  = match ( $this->encoding ) {
 			'utf8' => self::utf8_tail( $bytes ),
 			'utf16le' => self::utf16_tail( $bytes ),
 			'base64', 'base64url' => $length % 3,
@@ -90,6 +94,14 @@ final class StringDecoder implements Dispatch {
 		};
 		$end           = $length - $pending;
 		$this->pending = substr( $bytes, $end );
+		if ( '' !== $this->pending ) {
+			$this->last_char = str_pad( substr( $this->pending, 0, 4 ), 4, "\0" );
+		} elseif ( '' !== $previous ) {
+			$completed = substr( $bytes, 0, $total );
+			if ( 'utf8' !== $this->encoding || mb_check_encoding( $completed, 'UTF-8' ) ) {
+				$this->last_char = str_pad( substr( $completed, 0, 4 ), 4, "\0" );
+			}
+		}
 		return Buffer::encode( substr( $bytes, 0, $end ), $this->encoding );
 	}
 

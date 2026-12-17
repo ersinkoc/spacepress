@@ -138,6 +138,7 @@ impl BuiltinModule {
                 "setMaxListeners",
                 "listenerCount",
                 "errorMonitor",
+                "defaultMaxListeners",
             ],
             BuiltinModule::Util => &[
                 "format",

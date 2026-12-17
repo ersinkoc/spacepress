@@ -2,7 +2,7 @@ import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
+import EventEmitter, { defaultMaxListeners, EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -391,6 +391,14 @@ export function nodeGetMaxListeners() {
   const initial = getMaxListeners(emitter);
   emitter.setMaxListeners(3);
   return [initial, getMaxListeners(emitter), defaultLimit, getMaxListeners(signal), caught(() => getMaxListeners({}))];
+}
+
+export function nodeDefaultMaxListenersExport() {
+  const before = [defaultMaxListeners, EventEmitter.defaultMaxListeners];
+  EventEmitter.defaultMaxListeners = 12;
+  const after = [defaultMaxListeners, EventEmitter.defaultMaxListeners];
+  EventEmitter.defaultMaxListeners = 10;
+  return [before, after];
 }
 
 export function nodeSetMaxListeners() {

@@ -31,6 +31,7 @@ final class Events {
 	public static function exports(): array {
 		$exports = JsClass::builtin( 'EventEmitter' )->statics->p;
 		unset( $exports['name'] );
+		$exports['defaultMaxListeners'] = self::$default_max_listeners;
 		return $exports;
 	}
 

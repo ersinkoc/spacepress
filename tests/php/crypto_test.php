@@ -114,6 +114,10 @@ eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h->digest();
     $h->digest();
 }), 'Error ERR_CRYPTO_HASH_FINALIZED: Digest already called');
+eq('Hash.update rejects odd-length hex while retaining even-length input', [
+    $code(fn () => $crypto->call('createHash', ['sha256'])->update('a', 'hex')),
+    $code(fn () => $crypto->call('createHash', ['sha256'])->update('aa', 'hex')),
+], ['TypeError ERR_INVALID_ARG_VALUE: Hex input must contain an even number of characters', 'ok']);
 
 $gcm = $crypto->call('createCipheriv', [
     'aes-128-gcm',

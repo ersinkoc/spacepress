@@ -68,9 +68,15 @@ final class Hash implements Dispatch {
 		if ( ! is_string( $data ) && ! Buffer::isView( $data ) ) {
 			throw JsError::node( 'The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
 		}
-		$bytes = is_string( $data ) && JsUndefined::Value !== $encoding
-			? Buffer::decode( $data, Buffer::encoding( $encoding ) ?? 'utf8' )
-			: Buffer::bytes( $data, 'data' );
+		if ( is_string( $data ) && JsUndefined::Value !== $encoding ) {
+			$encoding = Buffer::encoding( $encoding ) ?? 'utf8';
+			if ( 'hex' === $encoding && 0 !== \SpacePress\Js::length( $data ) % 2 ) {
+				throw JsError::node( 'Hex input must contain an even number of characters', 'TypeError', 'ERR_INVALID_ARG_VALUE' );
+			}
+			$bytes = Buffer::decode( $data, $encoding );
+		} else {
+			$bytes = Buffer::bytes( $data, 'data' );
+		}
 		if ( $previous_bytes + strlen( $bytes ) > Limits::MAX_DATA ) {
 			throw new HttpError( 413, 'crypto_input_too_large', 'The crypto input is too large.' );
 		}

@@ -51,6 +51,7 @@ final class Util {
 					'isMapIterator'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Map Iterator' === $value->tag,
 					'isWeakMap'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakMap,
 					'isSet'             => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsSet,
+					'isSetIterator'     => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsIterator && 'Set Iterator' === $value->tag,
 					'isWeakSet'         => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsWeakSet,
 					'isNativeError'     => static fn ( mixed $value = JsUndefined::Value ): bool => Js::isError( $value ),
 					'isArgumentsObject' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArguments,

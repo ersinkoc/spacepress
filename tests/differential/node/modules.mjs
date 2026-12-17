@@ -284,6 +284,13 @@ export function utilTypesIsMapIterator() {
   ];
 }
 
+export function utilTypesIsSetIterator() {
+  return [
+    types.isSetIterator(new Set().values()), types.isSetIterator(new Set().entries()),
+    types.isSetIterator(new Map().values()), types.isSetIterator([].values()),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

@@ -175,6 +175,19 @@ eq('RSA encryption coerces a truthy fractional padding number to its native int3
         $from('boundary'),
     ])->length,
 ], [128, 128]);
+eq('RSA operations preserve Node\'s distinct invalid and PSS encryption padding errors', [
+    $code(fn () => $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 999]),
+        $from('boundary'),
+    ])),
+    $code(fn () => $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'padding' => 6]),
+        $from('boundary'),
+    ])),
+], [
+    'Error ERR_OSSL_RSA_UNKNOWN_PADDING_TYPE: error:02000076:rsa routines::unknown padding type',
+    'Error: error:00000000:lib(0)::reason(0)',
+]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

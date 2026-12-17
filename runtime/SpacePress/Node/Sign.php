@@ -301,6 +301,15 @@ final class Sign implements Dispatch {
 				}
 			}
 		}
+		$supported_paddings = $oaep_default
+			? array( self::PKCS1_PADDING, self::NO_PADDING, self::OAEP_PADDING )
+			: array( self::PKCS1_PADDING, self::NO_PADDING );
+		if ( self::PSS_PADDING === $padding ) {
+			throw new JsError( 'error:00000000:lib(0)::reason(0)', 'Error' );
+		}
+		if ( ! in_array( $padding, $supported_paddings, true ) ) {
+			throw JsError::node( 'error:02000076:rsa routines::unknown padding type', 'Error', 'ERR_OSSL_RSA_UNKNOWN_PADDING_TYPE' );
+		}
 
 		// OpenSSL 3.2 added implicit rejection, which prevents a PKCS#1 v1.5 padding oracle.
 		if ( 'openssl_private_decrypt' === $operation && self::PKCS1_PADDING === $padding && OPENSSL_VERSION_NUMBER < 0x30200000 ) {

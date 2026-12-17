@@ -1,7 +1,7 @@
 import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
-import util, { callbackify, deprecate, format, inherits, inspect, isArray, isDeepStrictEqual, promisify, stripVTControlCharacters, TextDecoder, TextEncoder, toUSVString, types } from "node:util";
+import util, { callbackify, deprecate, format, formatWithOptions, inherits, inspect, isArray, isDeepStrictEqual, promisify, stripVTControlCharacters, TextDecoder, TextEncoder, toUSVString, types } from "node:util";
 import EventEmitter, { EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
@@ -299,6 +299,18 @@ export function nodeUtilToUSVString() {
     toUSVString === util.toUSVString, toUSVString("café"), toUSVString(12),
     toUSVString(), toUSVString({ toString() { return "custom"; } }),
     caught(() => toUSVString(Symbol("value"))),
+  ];
+}
+
+export function nodeUtilFormatWithOptions() {
+  const limited = { maxArrayLength: 1 };
+  return [
+    formatWithOptions === util.formatWithOptions,
+    formatWithOptions(limited, [1, 2, 3]),
+    formatWithOptions(limited, "%O", [1, 2, 3]),
+    formatWithOptions({ depth: 0 }, { a: { b: 1 } }),
+    formatWithOptions({}, "%s:%d", "ok", 3), format("%s:%d", "ok", 3),
+    caught(() => formatWithOptions(null, "x")), caught(() => formatWithOptions(1, "x")),
   ];
 }
 

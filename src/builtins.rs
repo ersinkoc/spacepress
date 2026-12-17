@@ -141,6 +141,7 @@ impl BuiltinModule {
             ],
             BuiltinModule::Util => &[
                 "format",
+                "formatWithOptions",
                 "isArray",
                 "inspect",
                 "stripVTControlCharacters",

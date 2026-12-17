@@ -27,16 +27,17 @@ use SpacePress\RegExp;
 final class Util {
 	public static function exports(): array {
 		return array(
-			'format'            => self::format( ... ),
-			'isArray'           => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArray,
-			'inspect'           => self::inspect( ... ),
+			'format'                   => self::format( ... ),
+			'formatWithOptions'        => self::format_with_options( ... ),
+			'isArray'                  => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsArray,
+			'inspect'                  => self::inspect( ... ),
 			'stripVTControlCharacters' => self::strip_vt( ... ),
-			'toUSVString'       => static fn ( mixed $value = JsUndefined::Value ): string => Js::str( $value ),
-			'promisify'         => self::promisify( ... ),
-			'callbackify'       => self::callbackify( ... ),
-			'inherits'          => self::inherits( ... ),
-			'deprecate'         => self::deprecate( ... ),
-			'types'             => new JsObject(
+			'toUSVString'              => static fn ( mixed $value = JsUndefined::Value ): string => Js::str( $value ),
+			'promisify'                => self::promisify( ... ),
+			'callbackify'              => self::callbackify( ... ),
+			'inherits'                 => self::inherits( ... ),
+			'deprecate'                => self::deprecate( ... ),
+			'types'                    => new JsObject(
 				array(
 					'isTypedArray'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
 					'isArrayBufferView' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
@@ -55,23 +56,34 @@ final class Util {
 					'isCryptoKey'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof CryptoKey,
 				)
 			),
-			'isDeepStrictEqual' => self::deep_equal( ... ),
-			'TextEncoder'       => JsConstructor::of( 'TextEncoder' ),
-			'TextDecoder'       => JsConstructor::of( 'TextDecoder' ),
+			'isDeepStrictEqual'        => self::deep_equal( ... ),
+			'TextEncoder'              => JsConstructor::of( 'TextEncoder' ),
+			'TextDecoder'              => JsConstructor::of( 'TextDecoder' ),
 		);
 	}
 
 	private static function format( mixed ...$args ): string {
+		return self::format_values( JsUndefined::Value, ...$args );
+	}
+
+	private static function format_with_options( mixed $options = JsUndefined::Value, mixed ...$args ): string {
+		if ( ! Js::is_object_value( $options ) ) {
+			throw JsError::node( 'The "inspectOptions" argument must be of type object', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		return self::format_values( $options, ...$args );
+	}
+
+	private static function format_values( mixed $options, mixed ...$args ): string {
 		if ( ! $args ) {
 			return '';
 		}
 		$first = array_shift( $args );
 		$index = 0;
-		$head  = is_string( $first ) ? $first : self::inspect( $first );
+		$head  = is_string( $first ) ? $first : self::inspect( $first, $options );
 		if ( is_string( $first ) && $args ) {
 			$head = preg_replace_callback(
 				'/%([csdifjoO%])/',
-				static function ( array $captures ) use ( $args, &$index ): string {
+				static function ( array $captures ) use ( $args, $options, &$index ): string {
 					if ( '%' === $captures[1] ) {
 						return '%';
 					}
@@ -81,31 +93,32 @@ final class Util {
 					$value = $args[ $index++ ];
 					return match ( $captures[1] ) {
 						'c' => '',
-						's' => self::format_string( $value ),
+						's' => self::format_string( $value, $options ),
 						'd', 'i', 'f' => self::format_number( $value, $captures[1] ),
 						'j' => self::format_json( $value ),
 						'o' => self::inspect(
 							$value,
-							new JsObject(
+							self::inspect_options(
+								$options,
 								array(
 									'depth'      => 4,
 									'showHidden' => true,
 								)
 							)
 						),
-						'O' => self::inspect( $value ),
+						'O' => self::inspect( $value, $options ),
 					};
 				},
 				$first
 			);
 		}
 		foreach ( array_slice( $args, $index ) as $arg ) {
-			$head .= ' ' . ( is_string( $arg ) ? $arg : self::inspect( $arg ) );
+			$head .= ' ' . ( is_string( $arg ) ? $arg : self::inspect( $arg, $options ) );
 		}
 		return $head;
 	}
 
-	private static function format_string( mixed $value ): string {
+	private static function format_string( mixed $value, mixed $options = JsUndefined::Value ): string {
 		if ( Buffer::isBuffer( $value ) || is_string( $value ) || $value instanceof JsSymbol ) {
 			return Js::stringOf( $value );
 		}
@@ -115,7 +128,12 @@ final class Util {
 				return Js::str( $value );
 			}
 		}
-		return self::inspect( $value, new JsObject( array( 'depth' => 0 ) ) );
+		return self::inspect( $value, self::inspect_options( $options, array( 'depth' => 0 ) ) );
+	}
+
+	private static function inspect_options( mixed $options, array $overrides ): JsObject {
+		$values = $options instanceof JsObject ? $options->p : array();
+		return new JsObject( array_merge( $values, $overrides ) );
 	}
 
 	private static function format_number( mixed $value, string $specifier ): string {

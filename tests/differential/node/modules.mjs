@@ -90,6 +90,14 @@ export function nodePathWin32Resolve() {
   ];
 }
 
+export function nodePathWin32Relative() {
+  return [
+    path.win32.relative("C:\\foo\\bar", "c:\\foo\\baz\\x"),
+    path.win32.relative("C:\\foo", "D:\\bar"),
+    path.win32.relative("\\\\server\\share\\a", "\\\\server\\share\\b"),
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

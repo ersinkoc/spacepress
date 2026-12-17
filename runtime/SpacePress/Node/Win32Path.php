@@ -12,6 +12,7 @@ final class Win32Path {
 			'normalize'  => self::normalize( ... ),
 			'join'       => self::join( ... ),
 			'resolve'    => self::resolve( ... ),
+			'relative'   => self::relative( ... ),
 			'isAbsolute' => static fn ( mixed $path = JsUndefined::Value ): bool => self::root( self::string( $path ) )['absolute'],
 			'sep'        => '\\',
 			'delimiter'  => ';',
@@ -152,5 +153,25 @@ final class Win32Path {
 			}
 		}
 		return self::normalize( $device . ( $absolute ? '\\' : '' ) . rtrim( $tail, '\\\\/' ) );
+	}
+
+	private static function relative( mixed $from = JsUndefined::Value, mixed $to = JsUndefined::Value ): string {
+		$from = self::resolve( self::string( $from, 'from' ) );
+		$to   = self::resolve( self::string( $to, 'to' ) );
+		if ( 0 === strcasecmp( $from, $to ) ) {
+			return '';
+		}
+		$from_root = self::root( $from );
+		$to_root   = self::root( $to );
+		if ( 0 !== strcasecmp( $from_root['device'], $to_root['device'] ) ) {
+			return $to;
+		}
+		$from_parts = self::components( substr( $from, $from_root['end'] ), true );
+		$to_parts   = self::components( substr( $to, $to_root['end'] ), true );
+		$common     = 0;
+		while ( isset( $from_parts[ $common ], $to_parts[ $common ] ) && 0 === strcasecmp( $from_parts[ $common ], $to_parts[ $common ] ) ) {
+			++$common;
+		}
+		return implode( '\\', array_merge( array_fill( 0, count( $from_parts ) - $common, '..' ), array_slice( $to_parts, $common ) ) );
 	}
 }

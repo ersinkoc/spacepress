@@ -128,6 +128,7 @@ impl BuiltinModule {
                 "normalize",
                 "join",
                 "resolve",
+                "relative",
                 "isAbsolute",
                 "sep",
                 "delimiter",

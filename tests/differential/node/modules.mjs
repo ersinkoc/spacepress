@@ -418,6 +418,17 @@ export function nodeCaptureRejectionsFlag() {
   return [before, after, invalid];
 }
 
+export async function nodeEventsGlobalCapture() {
+  EventEmitter.captureRejections = true;
+  const emitter = new EventEmitter();
+  EventEmitter.captureRejections = false;
+  const failed = once(emitter, "error");
+  emitter.on("work", value => Promise.reject(new Error(`failed:${value}`)));
+  const emitted = emitter.emit("work", 7);
+  const [reason] = await failed;
+  return [emitted, reason.message, EventEmitter.captureRejections, emitter.eventNames()];
+}
+
 export function nodeSetMaxListeners() {
   const first = new EventEmitter();
   const second = new EventEmitter();

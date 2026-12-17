@@ -22,12 +22,14 @@ final class Events {
 	private static int|float $default_max_listeners = 10;
 	private static bool $capture_rejections         = false;
 	private JsMap $listeners;
+	private bool $capture_listener_rejections;
 	/** @var array<string, true> */
 	private array $warned                 = array();
 	private int|float|null $max_listeners = null;
 
-	private function __construct() {
-		$this->listeners = new JsMap();
+	private function __construct( bool $capture_rejections = false ) {
+		$this->listeners                   = new JsMap();
+		$this->capture_listener_rejections = $capture_rejections;
 	}
 
 	public static function exports(): array {
@@ -40,7 +42,7 @@ final class Events {
 
 	public static function initialize( JsObject $receiver ): void {
 		self::$instances            ??= new \WeakMap();
-		self::$instances[ $receiver ] = new self();
+		self::$instances[ $receiver ] = new self( self::$capture_rejections );
 	}
 
 	public static function class_descriptor(): JsClass {
@@ -106,7 +108,7 @@ final class Events {
 			throw new JsError( 'EventEmitter method called on an incompatible receiver', 'TypeError' );
 		}
 		self::$instances                     ??= new \WeakMap();
-		return self::$instances[ $receiver ] ??= new self();
+		return self::$instances[ $receiver ] ??= new self( self::$capture_rejections );
 	}
 
 	private static function emitter_state( mixed $receiver ): self {
@@ -364,7 +366,17 @@ final class Events {
 				$entry['once']->fired = true;
 				self::remove( $receiver, $entry['once']->name, $entry['once'] );
 			}
-			Js::invokeWithReceiver( $entry['listener'], $receiver, $args );
+			$result = Js::invokeWithReceiver( $entry['listener'], $receiver, $args );
+			if ( $state->capture_listener_rejections && ( $result instanceof JsPromise || is_object( $result ) && JsPromise::may_adopt_thenable( $result ) ) ) {
+				JsPromise::from( $result )->then(
+					null,
+					static function ( mixed $reason ) use ( $receiver ): JsUndefined {
+						self::emit( $receiver, 'error', $reason );
+						return JsUndefined::Value;
+					},
+					false
+				);
+			}
 		}
 		return (bool) $list;
 	}

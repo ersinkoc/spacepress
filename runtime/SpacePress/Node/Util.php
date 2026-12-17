@@ -253,6 +253,16 @@ final class Util {
 			$opening = 'ArrayBuffer {';
 			$hex     = self::hex_preview( $value->bytes, 0, $length, $limit );
 			$parts   = array( '[Uint8Contents]: <' . $hex . '>', '[byteLength]: ' . $length );
+		} elseif ( $value instanceof JsPromise ) {
+			if ( $depth < 0 ) {
+				return '[Promise]';
+			}
+			$opening = 'Promise {';
+			$parts   = match ( $value->state ) {
+				JsPromise::PENDING => array( '<pending>' ),
+				JsPromise::REJECTED => array( '<rejected> ' . $render( $value->result ) ),
+				default => array( $render( $value->result ) ),
+			};
 		} elseif ( $value instanceof JsMap || $value instanceof JsSet ) {
 			$map    = $value instanceof JsMap;
 			$name   = $map ? 'Map' : 'Set';

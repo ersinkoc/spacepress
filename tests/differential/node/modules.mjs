@@ -699,3 +699,13 @@ export function utilInspectSortedValues() {
     inspect({ b: 1, a: 2 }, { sorted: false }),
   ];
 }
+
+export function utilInspectPromiseState() {
+  const pending = new Promise(() => {});
+  const rejected = Promise.reject("bad");
+  rejected.catch(() => {});
+  return [
+    inspect(Promise.resolve({ x: 1 })), inspect(pending), inspect(rejected),
+    inspect({ promise: Promise.resolve(1) }, { depth: 0 }),
+  ];
+}

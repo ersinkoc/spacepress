@@ -217,6 +217,20 @@ export function nodeStringDecoderLastNeed() {
   return [utf8Needs, utf16Needs, base64Needs];
 }
 
+export function nodeStringDecoderLastTotal() {
+  const utf8 = new StringDecoder("utf8");
+  const totals = [utf8.lastTotal];
+  for (const byte of [0xe2, 0x82, 0xac]) {
+    utf8.write(Buffer.from([byte]));
+    totals.push(utf8.lastTotal);
+  }
+  const utf16 = new StringDecoder("utf16le");
+  utf16.write(Buffer.from([0x3d, 0xd8]));
+  const base64 = new StringDecoder("base64");
+  base64.write(Buffer.from("a"));
+  return [totals, utf16.lastTotal, base64.lastTotal];
+}
+
 class UtilityBase {
   method() { return "base"; }
   static staticMethod() { return "static"; }

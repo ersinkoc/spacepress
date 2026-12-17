@@ -30,6 +30,7 @@ final class StringDecoder implements Dispatch {
 		return match ( $key ) {
 			'encoding' => $this->encoding,
 			'lastNeed' => max( 0, $this->pending_total() - strlen( $this->pending ) ),
+			'lastTotal' => $this->pending_total(),
 			'write', 'end', 'text' => Module::method(
 				'StringDecoder.' . $key,
 				static function ( mixed $receiver, array $args ) use ( $key ): string {

@@ -145,6 +145,16 @@ eq('private Ed25519 JWK imports require the public x member Node validates', $co
     unset($jwk->p['x']);
     $crypto->call('createPrivateKey', [$object(['key' => $jwk, 'format' => 'jwk'])]);
 }), 'TypeError ERR_INVALID_ARG_TYPE: The "key.x" argument must be a string');
+eq('RSA-OAEP accepts an empty string label just like an empty byte view', [
+    $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'oaepLabel' => '']),
+        $from('boundary'),
+    ])->length,
+    $crypto->call('publicEncrypt', [
+        $object(['key' => $crypto->call('createPublicKey', [$fixture_key]), 'oaepLabel' => $from('')]),
+        $from('boundary'),
+    ])->length,
+], [128, 128]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

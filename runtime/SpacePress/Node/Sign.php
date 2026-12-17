@@ -300,8 +300,11 @@ final class Sign implements Dispatch {
 		}
 		if ( $input instanceof JsObject ) {
 			$label = KeyObject::option( $input, 'oaepLabel' );
-			if ( JsUndefined::Value !== $label && '' !== self::byteInput( $label, 'oaepLabel' ) ) {
-				throw KeyObject::unsupported( 'PHP OpenSSL does not support a custom RSA-OAEP label' );
+			if ( JsUndefined::Value !== $label ) {
+				$label = is_string( $label ) ? KeyObject::bounded( $label ) : self::byteInput( $label, 'oaepLabel' );
+				if ( '' !== $label ) {
+					throw KeyObject::unsupported( 'PHP OpenSSL does not support a custom RSA-OAEP label' );
+				}
 			}
 		}
 

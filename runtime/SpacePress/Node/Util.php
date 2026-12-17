@@ -36,6 +36,7 @@ final class Util {
 			'types'             => new JsObject(
 				array(
 					'isTypedArray'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray,
+					'isInt8Array'       => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Int8Array' === $value->kind,
 					'isArrayBufferView' => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray || $value instanceof JsDataView,
 					'isDataView'        => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsDataView,
 					'isUint8Array'      => static fn ( mixed $value = JsUndefined::Value ): bool => $value instanceof JsTypedArray && 'Uint8Array' === $value->kind,

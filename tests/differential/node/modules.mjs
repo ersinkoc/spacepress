@@ -269,6 +269,13 @@ export function utilTypesIsUint16Array() {
   ];
 }
 
+export function utilTypesIsInt8Array() {
+  return [
+    types.isInt8Array(new Int8Array(1)), types.isInt8Array(new Uint8Array(1)),
+    types.isInt8Array(new Uint8ClampedArray(1)), types.isInt8Array(new DataView(new ArrayBuffer(1))),
+  ];
+}
+
 export async function nodeUtilAsync() {
   const object = {
     n: 3,

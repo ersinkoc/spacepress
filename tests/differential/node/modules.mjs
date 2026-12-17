@@ -709,3 +709,11 @@ export function utilInspectPromiseState() {
     inspect({ promise: Promise.resolve(1) }, { depth: 0 }),
   ];
 }
+
+export function utilInspectDataView() {
+  const buffer = new Uint8Array([1, 2, 3, 4]).buffer;
+  return [
+    inspect(new DataView(buffer, 1, 2)), inspect(new DataView(new ArrayBuffer(0))),
+    inspect({ view: new DataView(buffer) }, { depth: 0 }),
+  ];
+}

@@ -245,6 +245,16 @@ final class Util {
 			if ( ! $typed ) {
 				$parts = array_merge( $parts, self::object_fields( $value->p, array(), $render, $sorted ) );
 			}
+		} elseif ( $value instanceof JsDataView ) {
+			if ( $depth < 0 ) {
+				return '[DataView]';
+			}
+			$opening = 'DataView {';
+			$parts   = array(
+				'[byteLength]: ' . $value->length,
+				'[byteOffset]: ' . $value->offset,
+				'[buffer]: ' . $render( $value->buffer ),
+			);
 		} elseif ( $value instanceof JsArrayBuffer ) {
 			if ( $depth < 0 ) {
 				return '[ArrayBuffer]';

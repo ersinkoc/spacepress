@@ -681,3 +681,12 @@ export function utilInspectBreakLength() {
     inspect({ value }, { breakLength: 20 }), inspect([1, 2, 3], { breakLength: 1 }),
   ];
 }
+
+export function utilInspectCompactFalse() {
+  const value = { a: { b: 1 }, c: 2 };
+  return [
+    inspect(value, { compact: false, breakLength: Infinity }),
+    inspect([1, 2], { compact: false, breakLength: Infinity }),
+    inspect({ a: 1 }, { compact: true, breakLength: Infinity }),
+  ];
+}

@@ -7,6 +7,7 @@ use SpacePress\JsAbortSignal;
 use SpacePress\JsArray;
 use SpacePress\JsClass;
 use SpacePress\JsError;
+use SpacePress\JsJobs;
 use SpacePress\JsMap;
 use SpacePress\JsObject;
 use SpacePress\JsPromise;
@@ -87,6 +88,7 @@ final class Events {
 					'listenerCount'     => self::legacy_count( ... ),
 					'errorMonitor'      => self::error_monitor(),
 					'captureRejectionSymbol' => self::capture_rejection_symbol(),
+					'addAbortListener'       => self::add_abort_listener( ... ),
 					'getEventListeners' => self::get_listeners( ... ),
 					'getMaxListeners'   => static fn ( mixed $emitter = JsUndefined::Value ): int|float => $emitter instanceof JsAbortSignal ? $emitter->max_listeners : self::emitter_state( $emitter )->limit(),
 					'setMaxListeners'   => self::set_many( ... ),
@@ -138,6 +140,24 @@ final class Events {
 
 	private static function capture_rejection_symbol(): JsSymbol {
 		return self::$capture_rejection ??= JsSymbol::for( 'nodejs.rejection' );
+	}
+
+	private static function add_abort_listener( mixed $signal = JsUndefined::Value, mixed $listener = JsUndefined::Value ): JsObject {
+		if ( ! $signal instanceof JsAbortSignal ) {
+			throw JsError::node( 'The "signal" argument must be an instance of AbortSignal', 'TypeError', 'ERR_INVALID_ARG_TYPE' );
+		}
+		$listener = self::listener( $listener );
+		if ( $signal->aborted ) {
+			JsJobs::enqueue( static fn () => $listener() );
+			$dispose = static function (): void {};
+		} else {
+			$wrapped = static fn ( mixed $event ) => $listener( $event );
+			$signal->addEventListener( 'abort', $wrapped, new JsObject( array( 'once' => true ) ) );
+			$dispose = static fn () => $signal->removeEventListener( 'abort', $wrapped );
+		}
+		$result = new JsObject();
+		$result->define_symbol( JsSymbol::wellKnown( 'dispose' ), $dispose );
+		return $result;
 	}
 
 	private function limit(): int|float {

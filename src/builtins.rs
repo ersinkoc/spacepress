@@ -141,6 +141,7 @@ impl BuiltinModule {
                 "defaultMaxListeners",
                 "captureRejectionSymbol",
                 "captureRejections",
+                "addAbortListener",
             ],
             BuiltinModule::Util => &[
                 "format",

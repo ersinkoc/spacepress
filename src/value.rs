@@ -223,7 +223,7 @@ pub enum SymbolVal {
 }
 
 /// The well-known symbols compiled code can read from `Symbol`.
-pub const WELL_KNOWN_SYMBOLS: &[&str] = &["asyncIterator", "hasInstance", "iterator", "toStringTag"];
+pub const WELL_KNOWN_SYMBOLS: &[&str] = &["asyncIterator", "dispose", "hasInstance", "iterator", "toStringTag"];
 
 impl SymbolVal {
     pub fn description(&self) -> Option<String> {

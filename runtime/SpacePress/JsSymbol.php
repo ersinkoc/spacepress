@@ -8,7 +8,7 @@ namespace SpacePress;
  */
 final class JsSymbol {
 
-	private const WELL_KNOWN         = array( 'asyncIterator', 'hasInstance', 'iterator', 'toStringTag' );
+	private const WELL_KNOWN         = array( 'asyncIterator', 'dispose', 'hasInstance', 'iterator', 'toStringTag' );
 	private static array $registry   = array();
 	private static array $well_known = array();
 

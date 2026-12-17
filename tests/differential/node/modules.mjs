@@ -2,7 +2,7 @@ import path, { _makeLong, posix, sep, delimiter } from "node:path";
 import querystring, { decode, encode, escape, parse, stringify, unescape, unescapeBuffer } from "node:querystring";
 import { StringDecoder } from "node:string_decoder";
 import util, { callbackify, deprecate, format, inherits, inspect, isDeepStrictEqual, promisify, TextDecoder, TextEncoder, types } from "node:util";
-import EventEmitter, { captureRejections, captureRejectionSymbol, defaultMaxListeners, EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
+import EventEmitter, { addAbortListener, captureRejections, captureRejectionSymbol, defaultMaxListeners, EventEmitter as NamedEmitter, errorMonitor, getEventListeners, getMaxListeners, listenerCount, once, setMaxListeners } from "node:events";
 import { createSecretKey, webcrypto } from "node:crypto";
 import { eventClassIdentity } from "./events.cjs";
 
@@ -453,6 +453,28 @@ export async function nodeEventsCustomCapture() {
   emitter.emit("work", 9);
   await captured;
   return [seen, emitter.listenerCount("error")];
+}
+
+export async function nodeAddAbortListener() {
+  const removedController = new AbortController();
+  const removedCalls = [];
+  const removed = addAbortListener(removedController.signal, () => removedCalls.push("removed"));
+  const disposable = [typeof removed, Object.getOwnPropertySymbols(removed).map(String), typeof removed[Symbol.dispose]];
+  removed[Symbol.dispose]();
+  removedController.abort();
+
+  const activeController = new AbortController();
+  const activeCalls = [];
+  const active = addAbortListener(activeController.signal, (...args) => activeCalls.push(args.length));
+  const before = getEventListeners(activeController.signal, "abort").length;
+  activeController.abort();
+  const after = getEventListeners(activeController.signal, "abort").length;
+  active[Symbol.dispose]();
+
+  const earlyCalls = [];
+  addAbortListener(AbortSignal.abort("early"), (...args) => earlyCalls.push(args.length));
+  await Promise.resolve();
+  return [disposable, removedCalls, before, activeCalls, after, earlyCalls];
 }
 
 export function nodeSetMaxListeners() {

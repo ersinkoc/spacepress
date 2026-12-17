@@ -397,18 +397,18 @@ final class KeyObject implements Dispatch, \Stringable {
 	}
 
 	private static function import( mixed $input, bool $want_private ): self {
-		$type     = JsUndefined::Value;
-		$format   = JsUndefined::Value;
-		$encoding = JsUndefined::Value;
+		$type       = JsUndefined::Value;
+		$format     = JsUndefined::Value;
+		$encoding   = JsUndefined::Value;
+		$passphrase = JsUndefined::Value;
 		if ( $input instanceof JsObject ) {
-			if ( JsUndefined::Value !== self::option( $input, 'passphrase' ) ) {
-				throw self::unsupported( 'Encrypted private key imports are unsupported' );
-			}
-			$format   = self::option( $input, 'format' );
-			$type     = self::option( $input, 'type' );
-			$encoding = self::option( $input, 'encoding' );
-			$input    = self::option( $input, 'key' );
+			$format     = self::option( $input, 'format' );
+			$type       = self::option( $input, 'type' );
+			$encoding   = self::option( $input, 'encoding' );
+			$passphrase = self::option( $input, 'passphrase' );
+			$input      = self::option( $input, 'key' );
 		}
+		$passphrase   = JsUndefined::Value === $passphrase ? '' : self::passphraseBytes( $passphrase );
 		if ( ! $want_private && $input instanceof self ) {
 			return $input->publicPart();
 		}
@@ -459,7 +459,7 @@ final class KeyObject implements Dispatch, \Stringable {
 				}
 			}
 			// An explicit empty passphrase keeps OpenSSL from prompting on encrypted PEMs.
-			$key = @openssl_pkey_get_private( $pem, '' );
+			$key = @openssl_pkey_get_private( $pem, $passphrase );
 			if ( false !== $key ) {
 				$object = self::fromNative( 'private', $key );
 				return $want_private ? $object : $object->publicPart();

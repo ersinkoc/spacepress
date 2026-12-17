@@ -141,6 +141,12 @@ eq('private export rejects a passphrase when no cipher was selected', $code(fn (
         'format' => 'pem', 'type' => 'pkcs8', 'passphrase' => 'secret',
     ])])
 ), 'TypeError ERR_INVALID_ARG_VALUE: The property "options.cipher" is invalid');
+$fixture_encrypted_key = '';
+openssl_pkey_export($fixture_private->nativeKey(), $fixture_encrypted_key, 'secret');
+eq('private key import accepts the correct encrypted-PEM passphrase',
+    $crypto->call('createPrivateKey', [$object([
+        'key' => $fixture_encrypted_key, 'passphrase' => 'secret',
+    ])])->equals($fixture_private), true);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

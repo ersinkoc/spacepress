@@ -80,10 +80,12 @@ eq('a one-shot digest enforces the same byte limit and output-before-input valid
     $crypto->call('hash', ['sha256', str_repeat('é', intdiv(Crypto::MAX_DATA, 2))]),
     $code(fn () => $crypto->call('hash', ['sha256', str_repeat('x', Crypto::MAX_DATA + 1)])),
     $code(fn () => $crypto->call('hash', [null, null, 'unknown'])),
+    $code(fn () => $crypto->call('hash', ['sha256', 'x', null])),
     $code(fn () => $crypto->call('hash', ['bad-algorithm', null])),
     $code(fn () => $crypto->call('hash', ['sha256', new \SpacePress\JsArrayBuffer('')])),
 ], [hash('sha256', str_repeat('é', intdiv(Crypto::MAX_DATA, 2))), 'crypto_input_too_large',
-    'TypeError ERR_INVALID_ARG_VALUE: Invalid outputEncoding', 'Error: Digest method not supported',
+    'TypeError ERR_INVALID_ARG_VALUE: Invalid outputEncoding',
+    'TypeError ERR_INVALID_ARG_TYPE: The "outputEncoding" argument must be of type string', 'Error: Digest method not supported',
     'TypeError ERR_INVALID_ARG_TYPE: The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView']);
 Env::isolate([]);
 

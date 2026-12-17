@@ -121,6 +121,17 @@ $key_file = tmpfile();
 openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $fixture_key);
 fwrite($key_file, $fixture_key);
 $fixture_uri = 'file://' . stream_get_meta_data($key_file)['uri'];
+$finished_sign_invalid = $crypto->call('createSign', ['sha256']);
+$finished_sign_invalid->invoke('sign', [$fixture_key]);
+$finished_sign_valid = $crypto->call('createSign', ['sha256']);
+$finished_sign_valid->invoke('sign', [$fixture_key]);
+eq('Sign.update validates new data before reporting finalized state', [
+    $code(fn () => $finished_sign_invalid->invoke('update', [null])),
+    $code(fn () => $finished_sign_valid->invoke('update', ['valid'])),
+], [
+    'TypeError ERR_INVALID_ARG_TYPE: The "data" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView',
+    'Error ERR_CRYPTO_INVALID_STATE: Not initialised',
+]);
 eq('KeyObject imports refuse file URIs', [
     $code(fn () => $crypto->call('createPrivateKey', [$fixture_uri])),
     $code(fn () => $crypto->call('createPublicKey', [new \SpacePress\JsObject(['key' => $fixture_uri, 'format' => 'pem'])])),

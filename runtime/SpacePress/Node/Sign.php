@@ -103,9 +103,6 @@ final class Sign implements Dispatch {
 	}
 
 	private function update( mixed $data, mixed $encoding ): self {
-		if ( null === $this->data ) {
-			throw self::invalidState();
-		}
 		if ( is_string( $data ) ) {
 			$encoding = Buffer::encoding( $encoding ) ?? 'utf8';
 			if ( 'hex' === $encoding && 0 !== \SpacePress\Js::length( $data ) % 2 ) {
@@ -114,6 +111,9 @@ final class Sign implements Dispatch {
 			$bytes = Buffer::decode( $data, $encoding );
 		} else {
 			$bytes = self::byteInput( $data, 'data' );
+		}
+		if ( null === $this->data ) {
+			throw self::invalidState();
 		}
 		$this->data = KeyObject::bounded( $this->data . $bytes );
 		return $this;

@@ -123,6 +123,17 @@ export function nodePathWin32Extname() {
   ];
 }
 
+export function nodePathWin32Structures() {
+  return [
+    path.win32.parse("C:\\foo\\bar.txt"),
+    path.win32.parse("\\\\server\\share\\dir\\file"),
+    path.win32.format({ dir: "C:\\foo", name: "bar", ext: "txt" }),
+    path.win32.toNamespacedPath("C:\\foo\\bar"),
+    path.win32.toNamespacedPath("\\\\server\\share\\x"),
+    path.win32._makeLong === path.win32.toNamespacedPath,
+  ];
+}
+
 class QueryOptions {
   constructor() { this.calls = []; }
   get maxKeys() { this.calls.push("max"); return 1; }

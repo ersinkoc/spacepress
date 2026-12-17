@@ -16,16 +16,16 @@ final class Module implements Dispatch {
 
 	/** Bare module name => the classes whose `exports()` make up the module, in order. */
 	private const MODULES = array(
-		'crypto'         => array( Crypto::class, KeyObject::class, Sign::class, Cipher::class ),
-		'webcrypto'      => array( Subtle::class ),
-		'buffer'         => array( Buffer::class ),
-		'path'           => array( Path::class ),
-		'path.win32'     => array( Win32Path::class ),
-		'querystring'    => array( QueryString::class ),
-		'string_decoder' => array( StringDecoder::class ),
-		'util'           => array( Util::class ),
-		'events'         => array( Events::class ),
-		'zlib'           => array( Zlib::class ),
+		'crypto'                  => array( Crypto::class, KeyObject::class, Sign::class, Cipher::class ),
+		'webcrypto'               => array( Subtle::class ),
+		'buffer'                  => array( Buffer::class ),
+		'path'                    => array( Path::class ),
+		'path.win32'              => array( Win32Path::class ),
+		'querystring'             => array( QueryString::class ),
+		'string_decoder'          => array( StringDecoder::class ),
+		'util'                    => array( Util::class ),
+		'events'                  => array( Events::class ),
+		'zlib'                    => array( Zlib::class ),
 		'spacepress/server.bytes' => array( \SpacePress\ServerBytes::class ),
 	);
 

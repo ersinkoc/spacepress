@@ -38,4 +38,11 @@ final class JsWeakMap {
 		unset( $this->entries[ $key ] );
 		return true;
 	}
+
+	/** Internal inspection view; iteration never becomes part of the JavaScript WeakMap surface. */
+	public function inspectEntries(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Internal bridge for Node inspect parity.
+		foreach ( $this->entries as $key => $value ) {
+			yield array( $key, self::$null_value === $value ? null : $value );
+		}
+	}
 }

@@ -717,3 +717,10 @@ export function utilInspectDataView() {
     inspect({ view: new DataView(buffer) }, { depth: 0 }),
   ];
 }
+
+export function utilInspectWeakMap() {
+  const first = {};
+  const second = { id: 2 };
+  const value = new WeakMap([[first, 1], [second, null]]);
+  return [inspect(value), inspect(value, { showHidden: true }), inspect(new WeakMap(), { showHidden: true })];
+}

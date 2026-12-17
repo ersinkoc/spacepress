@@ -21,6 +21,7 @@ use SpacePress\JsSymbol;
 use SpacePress\JsTypedArray;
 use SpacePress\JsUndefined;
 use SpacePress\JsUrl;
+use SpacePress\JsWeakMap;
 use SpacePress\RegExp;
 
 /** Formatting, type checks, and callback adapters for Node-compatible packages. */
@@ -273,6 +274,21 @@ final class Util {
 				JsPromise::REJECTED => array( '<rejected> ' . $render( $value->result ) ),
 				default => array( $render( $value->result ) ),
 			};
+		} elseif ( $value instanceof JsWeakMap ) {
+			if ( $depth < 0 ) {
+				return '[WeakMap]';
+			}
+			$opening = 'WeakMap {';
+			$parts   = array( '<items unknown>' );
+			if ( $hidden ) {
+				$parts = array();
+				foreach ( $value->inspectEntries() as [$key, $item] ) {
+					$parts[] = $render( $key ) . ' => ' . $render( $item );
+				}
+				if ( $sorted ) {
+					sort( $parts, SORT_STRING );
+				}
+			}
 		} elseif ( $value instanceof JsMap || $value instanceof JsSet ) {
 			$map    = $value instanceof JsMap;
 			$name   = $map ? 'Map' : 'Set';

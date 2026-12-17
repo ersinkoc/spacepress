@@ -154,15 +154,25 @@ final class Util {
 			$limit = null === $limit ? PHP_INT_MAX : Js::toInteger( Js::toNumber( $limit ) );
 			$limit = (int) max( -PHP_INT_MAX, min( PHP_INT_MAX, $limit ) );
 		}
+		$string_limit = $options instanceof JsObject && array_key_exists( 'maxStringLength', $options->p ) ? $options->p['maxStringLength'] : 10000;
+		if ( ! is_int( $string_limit ) ) {
+			$string_limit = null === $string_limit ? PHP_INT_MAX : Js::toInteger( Js::toNumber( $string_limit ) );
+			$string_limit = (int) max( -PHP_INT_MAX, min( PHP_INT_MAX, $string_limit ) );
+		}
+		if ( $string_limit < 0 ) {
+			throw JsError::node( 'The value of "options.maxStringLength" is out of range', 'RangeError', 'ERR_OUT_OF_RANGE' );
+		}
 		$references = array();
 		$deepest    = 0;
-		return self::render( $value, $depth, $hidden, $limit, 0, array(), $references, $deepest );
+		return self::render( $value, $depth, $hidden, $limit, $string_limit, 0, array(), $references, $deepest );
 	}
 
 	/** @param array<int, true> $ancestors */
-	private static function render( mixed $value, int|float $depth, bool $hidden, int $limit, int $indent, array $ancestors, array &$references, int &$deepest ): string {
+	private static function render( mixed $value, int|float $depth, bool $hidden, int $limit, int $string_limit, int $indent, array $ancestors, array &$references, int &$deepest ): string {
 		if ( is_string( $value ) ) {
-			return self::quote( $value );
+			$length = Js::length( $value );
+			return self::quote( $length > $string_limit ? Js::slice( $value, 0, $string_limit ) : $value )
+				. ( $length > $string_limit ? self::remaining( $length - $string_limit, 'character' ) : '' );
 		}
 		if ( is_int( $value ) || is_float( $value ) ) {
 			return self::number( $value );
@@ -204,8 +214,8 @@ final class Util {
 		}
 		$ancestors[ $id ] = true;
 		$child_depth      = $indent;
-		$render           = static function ( mixed $item ) use ( $depth, $hidden, $limit, $indent, $ancestors, &$references, &$child_depth ): string {
-			return self::render( $item, $depth - 1, $hidden, $limit, $indent + 2, $ancestors, $references, $child_depth );
+		$render           = static function ( mixed $item ) use ( $depth, $hidden, $limit, $string_limit, $indent, $ancestors, &$references, &$child_depth ): string {
+			return self::render( $item, $depth - 1, $hidden, $limit, $string_limit, $indent + 2, $ancestors, $references, $child_depth );
 		};
 		$parts            = array();
 		$opening          = '{';

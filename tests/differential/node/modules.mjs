@@ -665,3 +665,11 @@ export function utilInspectArrayBufferContents() {
     inspect(new Set([1, 2, 3]), { maxArrayLength: 1 }),
   ];
 }
+
+export function utilInspectMaxStringLength() {
+  return [
+    inspect("abcdefgh", { maxStringLength: 3 }), inspect("abc", { maxStringLength: 3 }),
+    inspect("abc", { maxStringLength: 0 }), inspect("abc", { maxStringLength: null }),
+    caught(() => inspect("abc", { maxStringLength: -1 })),
+  ];
+}

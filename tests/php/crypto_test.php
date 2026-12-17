@@ -121,6 +121,13 @@ eq('RSA generation classifies publicExponent types and integer bounds before pro
     'TypeError ERR_INVALID_ARG_TYPE: The "options.publicExponent" argument must be a number',
     'RangeError ERR_OUT_OF_RANGE: The value of "options.publicExponent" is out of range',
 ]);
+eq('EC generation distinguishes a wrong namedCurve type from an unknown curve name', [
+    $code(fn () => $crypto->call('generateKeyPairSync', ['ec', $object(['namedCurve' => 1])])),
+    $code(fn () => $crypto->call('generateKeyPairSync', ['ec', $object(['namedCurve' => 'wat'])])),
+], [
+    'TypeError ERR_INVALID_ARG_TYPE: The "options.namedCurve" argument must be a string',
+    'TypeError ERR_CRYPTO_INVALID_CURVE: Invalid EC curve name',
+]);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

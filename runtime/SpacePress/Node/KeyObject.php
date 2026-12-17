@@ -548,9 +548,13 @@ final class KeyObject implements Dispatch, \Stringable {
 	}
 
 	private static function ecConfig( JsObject $options ): array {
+		$curve = self::option( $options, 'namedCurve' );
+		if ( ! is_string( $curve ) ) {
+			throw self::argument( 'options.namedCurve', 'a string' );
+		}
 		return array(
 			'private_key_type' => OPENSSL_KEYTYPE_EC,
-			'curve_name'       => self::curve( self::option( $options, 'namedCurve' ) ),
+			'curve_name'       => self::curve( $curve ),
 		);
 	}
 

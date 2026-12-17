@@ -147,6 +147,12 @@ eq('private key import accepts the correct encrypted-PEM passphrase',
     $crypto->call('createPrivateKey', [$object([
         'key' => $fixture_encrypted_key, 'passphrase' => 'secret',
     ])])->equals($fixture_private), true);
+eq('JWK import ignores passphrase metadata regardless of its value type',
+    $crypto->call('createPrivateKey', [$object([
+        'key' => $fixture_private->invoke('export', [$object(['format' => 'jwk'])]),
+        'format' => 'jwk',
+        'passphrase' => 1,
+    ])])->equals($fixture_private), true);
 
 eq('a digest is finalized once, as in Node', $code(function () use ($crypto) {
     $h = $crypto->call('createHash', ['sha256']);

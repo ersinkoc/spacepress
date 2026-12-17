@@ -408,13 +408,13 @@ final class KeyObject implements Dispatch, \Stringable {
 			$passphrase = self::option( $input, 'passphrase' );
 			$input      = self::option( $input, 'key' );
 		}
-		$passphrase   = JsUndefined::Value === $passphrase ? '' : self::passphraseBytes( $passphrase );
 		if ( ! $want_private && $input instanceof self ) {
 			return $input->publicPart();
 		}
 		if ( 'jwk' === $format ) {
 			return self::importJwk( $input, $want_private );
 		}
+		$passphrase   = JsUndefined::Value === $passphrase ? '' : self::passphraseBytes( $passphrase );
 		$bytes        = self::bounded( self::inputBytes( $input, $encoding ) );
 		$implicit_der = JsUndefined::Value === $format && ! is_string( $input ) && str_starts_with( $bytes, "\x30" );
 		if ( 'der' === $format || $implicit_der ) {

@@ -180,6 +180,11 @@ final class KeyObject implements Dispatch, \Stringable {
 			if ( ! is_string( $cipher ) ) {
 				throw self::optionError( 'cipher' );
 			}
+			static $ciphers = null;
+			$ciphers      ??= array_fill_keys( array_map( 'strtolower', openssl_get_cipher_methods( true ) ), true );
+			if ( ! isset( $ciphers[ strtolower( $cipher ) ] ) ) {
+				throw JsError::node( 'Unknown cipher', 'Error', 'ERR_CRYPTO_UNKNOWN_CIPHER' );
+			}
 			if ( JsUndefined::Value === self::option( $input, 'passphrase' ) ) {
 				throw self::optionError( 'passphrase' );
 			}

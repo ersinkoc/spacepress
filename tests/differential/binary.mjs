@@ -589,6 +589,11 @@ export function setSuperset() {
   return [left.isSupersetOf(new Set([2, 3])), left.isSupersetOf(new Set([2, 4])), left.isSupersetOf(new Set())].join(",");
 }
 
+export function setDisjoint() {
+  const left = new Set([1, 2, 3]);
+  return [left.isDisjointFrom(new Set([8, 9])), left.isDisjointFrom(new Set([3, 9])), new Set().isDisjointFrom(left)].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

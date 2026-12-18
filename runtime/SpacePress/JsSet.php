@@ -196,6 +196,26 @@ final class JsSet {
 		return true;
 	}
 
+	public function isDisjointFrom( mixed $other ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+		$record = self::record( $other );
+		if ( $this->live <= $record['size'] ) {
+			foreach ( $this->iterate() as $value ) {
+				if ( self::record_has( $record, $value ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+		$iter = self::record_iterator( $record );
+		while ( $iter->step() ) {
+			if ( $this->has( $iter->value ) ) {
+				$iter->close();
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public function entriesIterator(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		foreach ( $this->iterate() as $value ) {
 			yield new JsArray( array( $value, $value ) ); } }

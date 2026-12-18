@@ -52,9 +52,24 @@ function searchField(row: { text: string }, needle: string) {
   return row.text.includes(needle);
 }
 
+function htmlField(row: { text: string }) {
+  return [
+    row.text.anchor("q"), row.text.big(), row.text.blink(), row.text.bold(),
+    row.text.fontcolor("red"), row.text.fontsize("7"), row.text.fixed(), row.text.italics(),
+  ];
+}
+
+function htmlNative(text: string) {
+  return [
+    text.anchor("q"), text.big(), text.blink(), text.bold(),
+    text.fontcolor("red"), text.fontsize("7"), text.fixed(), text.italics(),
+  ];
+}
+
 export const searches = mutation({}, () => [
   search("日本😀", "😀"), search("日本😀", "日"), search("日本😀", ""), search("", "あ"),
   searchField({ text: "🦀" }, "🦀"),
   searchField(JSON.parse('{"text":["needle"]}') as { text: string }, "needle"),
+  htmlField({ text: "x" }), htmlNative("x"),
 ]);
 export default defineConfig({ name: "language-native-projections" });

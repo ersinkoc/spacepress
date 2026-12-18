@@ -7386,7 +7386,10 @@ fn get_substitution(
 fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
     crate::builtins::check("string", m, args.len(), crate::builtins::Phase::Evaluator, span).map_err(Ctl::Err)?;
     let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Undef);
-    if matches!(m, "slice" | "split" | "repeat" | "includes" | "startsWith" | "endsWith") {
+    if matches!(
+        m,
+        "slice" | "split" | "repeat" | "includes" | "startsWith" | "endsWith" | "anchor" | "fontcolor" | "fontsize"
+    ) {
         for value in args {
             require_static_coercion(value, span)?;
         }
@@ -7411,6 +7414,7 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
             Value::str(&format!("<font size=\"{attribute}\">{s}</font>"))
         }
         "fixed" => Value::str(&format!("<tt>{s}</tt>")),
+        "italics" => Value::str(&format!("<i>{s}</i>")),
         "toLowerCase" => Value::str(&s.to_lowercase()),
         "toUpperCase" => Value::str(&s.to_uppercase()),
         "trim" => Value::str(s.trim_matches(crate::num::is_js_whitespace)),
@@ -7940,6 +7944,25 @@ mod tests {
         let program = crate::loader::load(&entry).unwrap();
         let error = super::Evaluator::new(&program).run().unwrap_err();
         assert!(error.message.contains("lone UTF-16 surrogate"), "{error:?}");
+    }
+
+    #[test]
+    fn html_wrapper_attributes_refuse_custom_build_time_coercion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let entry = tmp.path().join("spacepress.config.ts");
+        for method in ["anchor", "fontcolor", "fontsize"] {
+            std::fs::write(
+                &entry,
+                format!(
+                    r#"const custom = {{ toString() {{ return "red"; }} }};
+export default "x".{method}(custom);"#
+                ),
+            )
+            .unwrap();
+            let program = crate::loader::load(&entry).unwrap();
+            let error = super::Evaluator::new(&program).run().unwrap_err();
+            assert!(error.message.contains("custom object coercion"), "{method}: {error:?}");
+        }
     }
 
     #[test]

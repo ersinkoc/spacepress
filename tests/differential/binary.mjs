@@ -200,6 +200,10 @@ export function stringFixedHtml() {
   return ["A<&\"é".fixed(), "x".fixed(1, 2), "".fixed()].join("|");
 }
 
+export function stringItalicsHtml() {
+  return ["A<&\"é".italics(), "x".italics(1, 2), "".italics()].join("|");
+}
+
 // files-sdk's own MD5 ETag code (its memory adapter hashes every upload with it). The inputs cover
 // the empty body, the 55/56/64-byte padding boundaries, multi-block input and non-ASCII text.
 import { md5Hex } from "./files-sdk-md5.mjs";

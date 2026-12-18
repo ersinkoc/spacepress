@@ -12835,6 +12835,17 @@ impl<'a, 'p> Compiler<'a, 'p> {
                     .join(", ")
             )
         };
+        let html = |tag: &str, attribute: Option<(&str, String)>| {
+            if !self.native_string(receiver) {
+                return Out::atom(dispatch(), Ty::Str);
+            }
+            let mut extra = vec![Some(php_str(tag))];
+            if let Some((name, value)) = attribute {
+                extra.push(Some(php_str(name)));
+                extra.push(Some(value));
+            }
+            js("htmlWrapper", &extra)
+        };
         Ok(match m {
             "concat" => {
                 for value in &argv {
@@ -12852,22 +12863,14 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "toLowerCase" => Out::atom(format!("\\mb_strtolower({}, 'UTF-8')", s.php), Ty::Str),
             "toUpperCase" => Out::atom(format!("\\mb_strtoupper({}, 'UTF-8')", s.php), Ty::Str),
             "trim" | "trimStart" | "trimEnd" => js(m, &[]),
-            "anchor" => js(
-                "htmlWrapper",
-                &[Some(php_str("a")), Some(php_str("name")), Some(need_str(0, self)?)],
-            ),
-            "big" => js("htmlWrapper", &[Some(php_str("big"))]),
-            "blink" => js("htmlWrapper", &[Some(php_str("blink"))]),
-            "bold" => js("htmlWrapper", &[Some(php_str("b"))]),
-            "fontcolor" => js(
-                "htmlWrapper",
-                &[Some(php_str("font")), Some(php_str("color")), Some(need_str(0, self)?)],
-            ),
-            "fontsize" => js(
-                "htmlWrapper",
-                &[Some(php_str("font")), Some(php_str("size")), Some(need_str(0, self)?)],
-            ),
-            "fixed" => js("htmlWrapper", &[Some(php_str("tt"))]),
+            "anchor" => html("a", Some(("name", need_str(0, self)?))),
+            "big" => html("big", None),
+            "blink" => html("blink", None),
+            "bold" => html("b", None),
+            "fontcolor" => html("font", Some(("color", need_str(0, self)?))),
+            "fontsize" => html("font", Some(("size", need_str(0, self)?))),
+            "fixed" => html("tt", None),
+            "italics" => html("i", None),
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.
@@ -16577,6 +16580,9 @@ export default defineConfig({ name: "documentation-queue" });"#,
             assert!(body("search").contains(&format!("\\{builtin}($text,$needle)")));
         }
         assert!(body("search_field").contains("Js::stringSearch"));
+        assert_eq!(body("html_field").matches("dynamicCallMethod").count(), 8);
+        assert_eq!(body("html_native").matches("htmlWrapper").count(), 8);
+        assert!(!body("html_native").contains("dynamicCallMethod"));
     }
 
     #[test]

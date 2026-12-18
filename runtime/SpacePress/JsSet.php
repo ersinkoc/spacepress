@@ -151,6 +151,23 @@ final class JsSet {
 		return $result;
 	}
 
+	public function symmetricDifference( mixed $other ): self { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+		$record = self::record( $other );
+		$result = new self();
+		foreach ( $this->iterate() as $value ) {
+			$result->add( $value );
+		}
+		$iter = self::record_iterator( $record );
+		while ( $iter->step() ) {
+			if ( $this->has( $iter->value ) ) {
+				$result->delete( $iter->value );
+			} else {
+				$result->add( $iter->value );
+			}
+		}
+		return $result;
+	}
+
 	public function entriesIterator(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		foreach ( $this->iterate() as $value ) {
 			yield new JsArray( array( $value, $value ) ); } }

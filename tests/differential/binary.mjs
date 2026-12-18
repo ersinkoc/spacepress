@@ -575,6 +575,10 @@ export function setDifference() {
   return [[...left.difference(new Set([3, 4]))], [...left.difference(new Set([2]))]].join("|");
 }
 
+export function setSymmetricDifference() {
+  return [...new Set([1, 2, 3]).symmetricDifference(new Set([3, 4]))].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

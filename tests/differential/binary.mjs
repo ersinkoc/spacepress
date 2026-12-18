@@ -624,6 +624,12 @@ export function typedArrayToSorted() {
   return [[...value.toSorted()], [...value.toSorted((a, b) => b - a)], [...value]];
 }
 
+export function typedArrayToReversed() {
+  const value = Uint16Array.of(1, 2, 3);
+  const reversed = value.toReversed();
+  return [[...reversed], [...value], reversed instanceof Uint16Array];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

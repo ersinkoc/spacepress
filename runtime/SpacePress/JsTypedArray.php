@@ -428,6 +428,9 @@ final class JsTypedArray {
 				$this->buffer->bytes = strlen( $this->buffer->bytes ) === $length
 					? $reversed : substr_replace( $this->buffer->bytes, $reversed, $this->offset, $length );
 				return $this;
+			case 'toReversed':
+				$out = new self( $this->kind, new JsArrayBuffer( $this->bytes() ), 0, $this->length );
+				return $out->call( 'reverse', array() );
 			case 'sort':
 				foreach ( $this->sorted( $get( 0 ) ) as $i => $value ) {
 					$this->put( $i, $value ); }

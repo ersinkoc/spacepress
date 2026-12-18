@@ -423,13 +423,23 @@ final class JsIntl {
 			};
 			$resolved['day'] = $day;
 		}
+		$day_period = $str_opt( 'dayPeriod' );
+		if ( null !== $day_period ) {
+			$skeleton .= match ( $day_period ) {
+				'long'   => 'BBBB',
+				'short'  => 'B',
+				'narrow' => 'BBBBB',
+				default  => throw new JsError( "Invalid dayPeriod option: $day_period", 'RangeError' ),
+			};
+			$resolved['dayPeriod'] = $day_period;
+		}
 
 		$hour12     = isset( $opts['hour12'] ) && JsUndefined::Value !== $opts['hour12'] ? Js::truthy( $opts['hour12'] ) : null;
 		$hour_cycle = $str_opt( 'hourCycle' );
 		if ( null !== $hour_cycle && ! in_array( $hour_cycle, array( 'h11', 'h12', 'h23', 'h24' ), true ) ) {
 			throw new JsError( "Invalid hourCycle option: $hour_cycle", 'RangeError' );
 		}
-		$hour_char = 'j';
+		$hour_char = null !== $day_period ? 'h' : 'j';
 		if ( true === $hour12 ) {
 			$hour_char = 'h';
 		} elseif ( false === $hour12 ) {

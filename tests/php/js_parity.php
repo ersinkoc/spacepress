@@ -2101,6 +2101,10 @@ $deviations = array_merge(
 			);
 		}, array( 'January 1, 2024', true, '$1,234.50', '$1,235', 'en-US-u-nu-arab', array( array( 'type' => 'minusSign', 'value' => '-' ), array( 'type' => 'infinity', 'value' => "\u{221E}" ) ), -1, array( 'one', 'two', 'few', 'other', 'other', 'one' ), '1,234,567.89' ) ),
 		array( 'Intl supportedLocalesOf rejects null options with TypeError', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', 'en', null ), array( '$err' => 'TypeError' ) ),
+		array( 'Intl DateTimeFormat validates and formats flexible day periods', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'timeZone' => 'UTC', 'hour' => 'numeric', 'dayPeriod' => 'long' ) ) );
+			return array( $formatter->format( 32400000 ), $formatter->resolvedOptions()->p['dayPeriod'] );
+		}, array( '9 in the morning', 'long' ) ),
 		array( 'Intl supportedLocalesOf filters unsupported tags, canonicalizes aliases, and rejects malformed tags', function () {
 			$filtered = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->a;
 			$dedup    = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'iw-IL', 'he-IL' ) ) )->a;

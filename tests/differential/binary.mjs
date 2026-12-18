@@ -603,6 +603,14 @@ export function writableStreamExtractsAbortAtConstruction() {
   return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads, new WritableStream({ abort: false }).locked];
 }
 
+export function transformStreamValidatesWritableStrategy() {
+  return [
+    caught(() => new TransformStream({}, { highWaterMark: -1 })),
+    caught(() => new TransformStream({}, false)),
+    new TransformStream({}, { highWaterMark: 0 }).writable.locked,
+  ];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

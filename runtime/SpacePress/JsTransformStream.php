@@ -13,7 +13,7 @@ final class JsTransformStream {
 	public JsReadableStream $readable;
 	public JsWritableStream $writable;
 
-	public function __construct( mixed $transformer = JsUndefined::Value ) {
+	public function __construct( mixed $transformer = JsUndefined::Value, mixed $writable_strategy = JsUndefined::Value ) {
 		$start     = null;
 		$transform = null;
 		$flush     = null;
@@ -27,6 +27,9 @@ final class JsTransformStream {
 			if ( JsUndefined::Value !== $readable_type || JsUndefined::Value !== $writable_type ) {
 				throw new JsError( 'Invalid TransformStream type', 'RangeError' );
 			}
+		}
+		$writable_strategy = self::strategy( $writable_strategy, 1, 'writableStrategy' );
+		if ( JsUndefined::Value !== $transformer ) {
 			// Read all hooks before validating them. A later getter may throw.
 			$transform = Js::dynamicGet( $transformer, 'transform' );
 			$flush     = Js::dynamicGet( $transformer, 'flush' );
@@ -100,9 +103,29 @@ final class JsTransformStream {
 					},
 					'abort' => $this->readable->error( ... ),
 				)
-			)
+			),
+			$writable_strategy
 		);
 		$started->resolve( $start instanceof \Closure ? Js::invokeWithReceiver( $start, $transformer, array( $controller ) ) : JsUndefined::Value );
+	}
+
+	private static function strategy( mixed $strategy, int|float $default_hwm, string $name ): JsObject {
+		if ( JsUndefined::Value === $strategy ) {
+			return new JsObject( array( 'highWaterMark' => $default_hwm ) ); }
+		if ( ! Js::is_object_value( $strategy ) ) {
+			throw new JsError( "TransformStream $name must be an object", 'TypeError' ); }
+		$mark = Js::dynamicGet( $strategy, 'highWaterMark' );
+		$size = Js::dynamicGet( $strategy, 'size' );
+		if ( JsUndefined::Value !== $mark ) {
+			$mark = Js::toNumber( $mark );
+			if ( is_nan( $mark ) || $mark < 0 ) {
+				throw new JsError( 'Invalid highWaterMark', 'RangeError' ); }
+		} else {
+			$mark = $default_hwm;
+		}
+		if ( JsUndefined::Value !== $size ) {
+			throw new JsError( 'Custom size() strategies are not supported', 'TypeError' ); }
+		return new JsObject( array( 'highWaterMark' => $mark ) );
 	}
 
 	public function get( string $key ): mixed {

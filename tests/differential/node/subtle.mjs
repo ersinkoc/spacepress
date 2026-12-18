@@ -135,3 +135,11 @@ export async function webCryptoInheritedAlgorithms() {
   const key = await subtle.importKey("raw", new Uint8Array([1, 2]), new HmacAlgorithm(), true, ["sign"]);
   return [hex(digest), key.algorithm.hash.name];
 }
+
+export async function webCryptoAlgorithmNameCoercion() {
+  const errors = [];
+  for (const algorithm of [256, { name: 256 }, { name: false }]) {
+    try { await subtle.digest(algorithm, new Uint8Array()); } catch (error) { errors.push(error.name); }
+  }
+  return errors;
+}

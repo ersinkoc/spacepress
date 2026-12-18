@@ -394,9 +394,10 @@ final class Subtle implements Dispatch {
 	private static function algorithm( mixed $algorithm ): array {
 		$object  = $algorithm instanceof JsObject || $algorithm instanceof JsArray;
 		$name    = $object ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
-		if ( ! is_string( $name ) ) {
+		if ( JsUndefined::Value === $name ) {
 			throw new JsError( 'Algorithm name must be a string', 'TypeError' );
 		}
+		$name    = \SpacePress\Js::str( $name );
 		$name    = self::ALGORITHMS[ strtoupper( $name ) ] ?? throw new JsError( 'Unrecognized algorithm name', 'NotSupportedError' );
 		$options = array();
 		if ( $object ) {
@@ -412,9 +413,10 @@ final class Subtle implements Dispatch {
 
 	private static function hash_name( mixed $algorithm ): string {
 		$name = $algorithm instanceof JsObject || $algorithm instanceof JsArray ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
-		if ( ! is_string( $name ) ) {
+		if ( JsUndefined::Value === $name ) {
 			throw new JsError( 'Algorithm name must be a string', 'TypeError' );
 		}
+		$name = \SpacePress\Js::str( $name );
 		return self::HASHES[ strtoupper( $name ) ] ?? throw new JsError( 'Unrecognized algorithm name', 'NotSupportedError' );
 	}
 

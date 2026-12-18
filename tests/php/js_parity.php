@@ -2113,6 +2113,12 @@ $deviations = array_merge(
 			$valid   = \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'calendar' => 'buddhist' ) ) );
 			return array( $unknown->resolvedOptions()->p['calendar'], $valid->resolvedOptions()->p['calendar'] );
 		}, array( 'gregory', 'buddhist' ) ),
+		array( 'Intl Collator rejects malformed collation identifiers', fn () => \SpacePress\JsIntl::construct( 'Collator', 'en', new JsObject( array( 'collation' => '!' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl Collator falls back from unsupported collations', function () {
+			$unknown = \SpacePress\JsIntl::construct( 'Collator', 'en', new JsObject( array( 'collation' => 'unknown' ) ) );
+			$valid   = \SpacePress\JsIntl::construct( 'Collator', 'en', new JsObject( array( 'collation' => 'emoji' ) ) );
+			return array( $unknown->resolvedOptions()->p['collation'], $valid->resolvedOptions()->p['collation'] );
+		}, array( 'default', 'emoji' ) ),
 		array( 'Intl supportedLocalesOf filters unsupported tags, canonicalizes aliases, and rejects malformed tags', function () {
 			$filtered = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->a;
 			$dedup    = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'iw-IL', 'he-IL' ) ) )->a;

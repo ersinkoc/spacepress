@@ -1563,24 +1563,27 @@ final class JsIntl {
 			throw new JsError( "Invalid caseFirst option: $case_first", 'RangeError' );
 		}
 
+		$requested_collation = null;
+		if ( isset( $opts['collation'] ) && JsUndefined::Value !== $opts['collation'] ) {
+			$requested_collation = strtolower( Js::str( $opts['collation'] ) );
+			if ( preg_match( '/^[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*$/D', $requested_collation ) !== 1 ) {
+				throw new JsError( "Invalid collation: $requested_collation", 'RangeError' );
+			}
+		} elseif ( isset( $u_keywords['co'] ) ) {
+			$requested_collation = $u_keywords['co'];
+		}
+
 		// ECMA-402: usage 'search' selects ICU search collation tailoring; 'sort' preserves selected sort collation.
 		if ( 'search' === $usage ) {
 			$collation  = 'default';
 			$icu_locale = self::with_unicode_ext( $icu_locale, 'collation', 'search' );
 		} else {
-			if ( isset( $opts['collation'] ) && JsUndefined::Value !== $opts['collation'] ) {
-				$collation = strtolower( Js::str( $opts['collation'] ) );
-				if ( 'search' === $collation || 'standard' === $collation ) {
-					$collation = 'default';
+			[$collation, $icu_collation] = self::supported_collation( $requested_collation, $icu_locale );
+			if ( null !== $icu_collation ) {
+				$icu_locale = self::with_unicode_ext( $icu_locale, 'collation', $icu_collation );
+				if ( isset( $u_keywords['co'] ) && $u_keywords['co'] === $collation ) {
+					$kept_u_ext['co'] = $collation;
 				}
-			} elseif ( isset( $u_keywords['co'] ) && ! in_array( $u_keywords['co'], array( 'search', 'standard' ), true ) ) {
-				$collation        = $u_keywords['co'];
-				$kept_u_ext['co'] = $collation;
-			} else {
-				$collation = 'default';
-			}
-			if ( 'default' !== $collation ) {
-				$icu_locale = self::with_unicode_ext( $icu_locale, 'collation', $collation );
 			}
 		}
 
@@ -1621,6 +1624,30 @@ final class JsIntl {
 		$instance           = new self( 'Collator', $locale, $icu_locale, $resolved );
 		$instance->collator = $col;
 		return $instance;
+	}
+
+	/** @return array{string, ?string} resolved BCP collation and ICU keyword, if supported */
+	private static function supported_collation( ?string $requested, string $icu_locale ): array {
+		if ( null === $requested || in_array( $requested, array( 'search', 'standard' ), true ) ) {
+			return array( 'default', null );
+		}
+		$to_icu = array(
+			'dict'    => 'dictionary',
+			'gb2312'  => 'gb2312han',
+			'phonebk' => 'phonebook',
+			'trad'    => 'traditional',
+		);
+		$icu_key = $to_icu[ $requested ] ?? $requested;
+		$keys    = array();
+		foreach ( array( 'root', $icu_locale ) as $locale ) {
+			$bundle     = \ResourceBundle::create( $locale, 'ICUDATA-coll', true );
+			$collations = $bundle?->get( 'collations' );
+			if ( $collations instanceof \ResourceBundle ) {
+				foreach ( $collations as $key => $_ ) {
+					$keys[] = (string) $key; }
+			}
+		}
+		return in_array( $icu_key, $keys, true ) ? array( $requested, $icu_key ) : array( 'default', null );
 	}
 
 	// ---------------------------------------------------------------- PluralRules

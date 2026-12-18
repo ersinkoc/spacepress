@@ -564,6 +564,19 @@ export function readableStreamExtractsCancelAtConstruction() {
   return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads];
 }
 
+class WritableWriteFixture {
+  reads = 0;
+  constructor(value) { this.value = value; }
+  get write() { this.reads++; return this.value; }
+}
+
+export function writableStreamExtractsWriteAtConstruction() {
+  const valid = new WritableWriteFixture(() => {});
+  new WritableStream(valid);
+  const invalid = new WritableWriteFixture(7);
+  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

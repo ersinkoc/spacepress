@@ -27,12 +27,14 @@ final class JsWritableStream {
 
 	private JsObject $controller;
 	private mixed $sink;
+	private ?\Closure $write_callback = null;
 
 	public function __construct( mixed $sink = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->sink = JsUndefined::Value === $sink ? new JsObject() : $sink;
 		JsReadableStream::high_water_mark( $this->sink, $strategy, true );
 		$this->controller = new JsObject( array( 'error' => fn ( mixed $e = JsUndefined::Value ) => $this->fail( $e ) ) );
 		$start            = $this->sink_method( 'start' );
+		$this->write_callback = $this->sink_method( 'write' );
 		if ( null === $start ) {
 			$this->tail = JsPromise::from( JsUndefined::Value );
 			return;
@@ -118,7 +120,7 @@ final class JsWritableStream {
 			return JsPromise::rejected( $this->storedError ); } // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 		return $this->chain(
 			function () use ( $chunk ) {
-				$write = $this->sink_method( 'write' );
+				$write = $this->write_callback;
 				return null === $write ? JsUndefined::Value : $this->call_sink( $write, array( $chunk, $this->controller ) );
 			}
 		)->then( static fn () => JsUndefined::Value );

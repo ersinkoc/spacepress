@@ -2159,6 +2159,11 @@ $deviations = array_merge(
 		}, array( '一二,三四五,六七八,九〇一,二三四,五六七,八九〇', array( 'integer', 'group', 'integer' ) ) ),
 		array( 'Intl rejects explicit null in locale lists', fn () => \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( null ) ) ), array( '$err' => 'TypeError' ) ),
 		array( 'Intl NumberFormat rejects null notation', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'notation' => null ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat validates and applies rounding modes', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'maximumFractionDigits' => 0, 'roundingMode' => 'ceil' ) ) );
+			return array( $formatter->format( 1.1 ), $formatter->format( -1.1 ), $formatter->resolvedOptions()->p['roundingMode'] );
+		}, array( '2', '-1', 'ceil' ) ),
+		array( 'Intl NumberFormat rejects invalid rounding modes', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'roundingMode' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects an invalid unit display with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'unitDisplay' => null ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat min2 grouping applies to numbers and BigInts', function () {

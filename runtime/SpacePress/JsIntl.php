@@ -83,6 +83,7 @@ final class JsIntl {
 	private string $notation                    = 'standard';
 	private string $compact_display             = 'short';
 	private string|false $use_grouping          = 'auto';
+	private string $rounding_mode               = 'halfExpand';
 	private int $min_int                        = 1;
 	private int $min_frac                       = 0;
 	private int $max_frac                       = 3;
@@ -765,6 +766,7 @@ final class JsIntl {
 		$notation        = self::string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
 		$compact_display = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
 		$sign_display    = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
+		$rounding_mode   = self::string_option( $opts, 'roundingMode', array( 'ceil', 'floor', 'expand', 'trunc', 'halfCeil', 'halfFloor', 'halfExpand', 'halfTrunc', 'halfEven' ), 'halfExpand' );
 
 		$nf_style = match ( $style ) {
 			'currency' => 'accounting' === $currency_sign ? \NumberFormatter::CURRENCY_ACCOUNTING : \NumberFormatter::CURRENCY,
@@ -773,7 +775,18 @@ final class JsIntl {
 		};
 
 		$nf = new \NumberFormatter( $icu_locale, $nf_style );
-		$nf->setAttribute( \NumberFormatter::ROUNDING_MODE, \NumberFormatter::ROUND_HALFUP );
+		$nf->setAttribute(
+			\NumberFormatter::ROUNDING_MODE,
+			match ( $rounding_mode ) {
+				'ceil'       => \NumberFormatter::ROUND_CEILING,
+				'floor'      => \NumberFormatter::ROUND_FLOOR,
+				'expand'     => \NumberFormatter::ROUND_UP,
+				'trunc'      => \NumberFormatter::ROUND_DOWN,
+				'halfTrunc'  => \NumberFormatter::ROUND_HALFDOWN,
+				'halfEven'   => \NumberFormatter::ROUND_HALFEVEN,
+				default      => \NumberFormatter::ROUND_HALFUP,
+			}
+		);
 		if ( 'currency' === $style && null !== $currency ) {
 			$nf->setTextAttribute( \NumberFormatter::CURRENCY_CODE, $currency );
 		}
@@ -859,6 +872,7 @@ final class JsIntl {
 			'useGrouping'          => $use_grouping,
 			'notation'             => $notation,
 			'signDisplay'          => $sign_display,
+			'roundingMode'         => $rounding_mode,
 		);
 		if ( 'currency' === $style ) {
 			$resolved['currency']        = $currency;
@@ -897,6 +911,7 @@ final class JsIntl {
 		$instance->notation         = $notation;
 		$instance->compact_display  = $compact_display;
 		$instance->use_grouping     = $use_grouping;
+		$instance->rounding_mode    = $rounding_mode;
 		$instance->min_int          = $min_int;
 		$instance->min_frac         = $min_frac ?? 0;
 		$instance->max_frac         = $max_frac ?? 3;
@@ -984,7 +999,17 @@ final class JsIntl {
 			$tokens[] = '.' . str_repeat( '0', $this->min_frac ) . str_repeat( '#', max( 0, $this->max_frac - $this->min_frac ) );
 		}
 
-		$tokens[] = 'rounding-mode-half-up';
+		$tokens[] = match ( $this->rounding_mode ) {
+			'ceil'       => 'rounding-mode-ceiling',
+			'floor'      => 'rounding-mode-floor',
+			'expand'     => 'rounding-mode-up',
+			'trunc'      => 'rounding-mode-down',
+			'halfCeil'   => 'rounding-mode-half-ceiling',
+			'halfFloor'  => 'rounding-mode-half-floor',
+			'halfTrunc'  => 'rounding-mode-half-down',
+			'halfEven'   => 'rounding-mode-half-even',
+			default      => 'rounding-mode-half-up',
+		};
 
 		if ( 'currency' === $this->number_style && 'accounting' === $this->currency_sign ) {
 			$tokens[] = match ( $this->sign_display ) {

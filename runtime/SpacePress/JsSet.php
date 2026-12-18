@@ -62,6 +62,49 @@ final class JsSet {
 		return $out;
 	}
 
+	/** @return array{object: mixed, size: int|float, has: \Closure, keys: \Closure} */
+	private static function record( mixed $other ): array {
+		if ( ! Js::is_object_value( $other ) ) {
+			throw new JsError( 'Set-like argument must be an object', 'TypeError' );
+		}
+		$size = Js::toNumber( Js::dynamicGet( $other, 'size' ) );
+		if ( is_nan( (float) $size ) ) {
+			throw new JsError( 'Set-like size must be a number', 'TypeError' );
+		}
+		$size = Js::toInteger( $size );
+		if ( $size < 0 ) {
+			throw new JsError( 'Set-like size must not be negative', 'RangeError' );
+		}
+		$has = Js::dynamicGet( $other, 'has' );
+		Js::callback( $has );
+		$keys = Js::dynamicGet( $other, 'keys' );
+		Js::callback( $keys );
+		return array(
+			'object' => $other,
+			'size'   => $size,
+			'has'    => $has,
+			'keys'   => $keys,
+		);
+	}
+
+	/** @param array{object: mixed, size: int|float, has: \Closure, keys: \Closure} $record */
+	private static function record_iterator( array $record ): JsIter {
+		return JsIter::fromIterator( Js::invokeWithReceiver( $record['keys'], $record['object'], array() ) );
+	}
+
+	public function union( mixed $other ): self {
+		$record = self::record( $other );
+		$result = new self();
+		foreach ( $this->iterate() as $value ) {
+			$result->add( $value );
+		}
+		$iter = self::record_iterator( $record );
+		while ( $iter->step() ) {
+			$result->add( $iter->value );
+		}
+		return $result;
+	}
+
 	public function entriesIterator(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		foreach ( $this->iterate() as $value ) {
 			yield new JsArray( array( $value, $value ) ); } }

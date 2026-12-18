@@ -27,6 +27,20 @@ final class JsIter {
 		return $iter;
 	}
 
+	/** GetIteratorFromMethod: consume the iterator object returned by a captured `keys` method. */
+	public static function fromIterator( mixed $iterator ): self { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+		if ( ! Js::is_object_value( $iterator ) ) {
+			throw new JsError( 'Iterator method returned a non-object', 'TypeError' );
+		}
+		$iter           = new self( false );
+		$iter->iterator = $iterator;
+		if ( ! $iterator instanceof JsGenerator && ! $iterator instanceof JsAsyncGenerator ) {
+			$iter->next_method = Js::dynamicGet( $iterator, 'next' );
+			Js::callback( $iter->next_method );
+		}
+		return $iter;
+	}
+
 	/** Select the custom synchronous iteration protocol without falling back to native iteration. */
 	public static function try_open_custom( mixed $iterable ): ?self { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.iterableFound -- Match the iterator entry points.
 		$method = self::wellKnownMethod( $iterable, 'iterator' );

@@ -559,6 +559,12 @@ export function typedSearchBounds() {
     values.lastIndexOf(7, null), values.indexOf(7, 1, from)].join(",");
 }
 
+export function setUnion() {
+  const left = new Set([1, 2, 3]);
+  const right = new Map([[3, "three"], [4, "four"]]);
+  return [...left.union(right)].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

@@ -448,7 +448,7 @@ final class Builtins {
 		'set.isSupersetOf'                => null,
 		'set.isDisjointFrom'              => null,
 		'set.symmetricDifference'         => null,
-		'set.union'                       => null,
+		'set.union'                       => array( 1, 1 ),
 		'map.getOrInsert'                 => null,
 		'map.getOrInsertComputed'         => null,
 		'function.toString'               => null,

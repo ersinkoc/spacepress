@@ -1029,6 +1029,7 @@ trait JsDynamic {
 		if ( $receiver instanceof JsSet ) {
 			return match ( $name ) {
 				'add' => $receiver->add( $get( 0 ) ), 'has' => $receiver->has( $get( 0 ) ), 'delete' => $receiver->delete( $get( 0 ) ),
+				'union' => $receiver->union( $get( 0 ) ),
 				'clear' => self::cleared( $receiver ),
 				'forEach' => self::collectionForEach( $receiver, self::callback( $get( 0 ), $get( 1 ) ) ),
 				'values', 'keys' => new JsIterator( $receiver->valuesIterator(), 'Set Iterator' ),

@@ -1,6 +1,9 @@
 import { createPrivateKey, createPublicKey, subtle, webcrypto } from "node:crypto";
 import { rsaPrivate, rsaPublic } from "./keys/fixtures.mjs";
 
+class DigestAlgorithm { get name() { return "SHA-256"; } }
+class HmacAlgorithm { get name() { return "HMAC"; } get hash() { return new DigestAlgorithm(); } }
+
 function hex(bytes) {
   return Buffer.from(bytes).toString("hex");
 }
@@ -125,4 +128,10 @@ export async function webCryptoIterableJwkKeyOps() {
   const jwk = { kty: "oct", k: "AAAAAAAAAAAAAAAAAAAAAA", key_ops: new Set(["encrypt", "decrypt"]), ext: true };
   const key = await subtle.importKey("jwk", jwk, "AES-GCM", true, ["encrypt"]);
   return key.usages;
+}
+
+export async function webCryptoInheritedAlgorithms() {
+  const digest = await subtle.digest(new DigestAlgorithm(), new Uint8Array([1]));
+  const key = await subtle.importKey("raw", new Uint8Array([1, 2]), new HmacAlgorithm(), true, ["sign"]);
+  return [hex(digest), key.algorithm.hash.name];
 }

@@ -48,6 +48,18 @@ final class Subtle implements Dispatch {
 		'P-256' => 'prime256v1',
 		'P-384' => 'secp384r1',
 	);
+	private const ALGORITHM_FIELDS = array(
+		'HMAC' => array( 'hash', 'length' ),
+		'AES-CBC' => array( 'iv', 'length' ),
+		'AES-GCM' => array( 'iv', 'additionalData', 'tagLength', 'length' ),
+		'PBKDF2' => array( 'salt', 'iterations', 'hash' ),
+		'HKDF' => array( 'hash', 'salt', 'info' ),
+		'RSASSA-PKCS1-v1_5' => array( 'hash', 'modulusLength', 'publicExponent' ),
+		'RSA-PSS' => array( 'hash', 'modulusLength', 'publicExponent', 'saltLength' ),
+		'RSA-OAEP' => array( 'hash', 'modulusLength', 'publicExponent', 'label' ),
+		'ECDSA' => array( 'namedCurve', 'hash' ),
+		'Ed25519' => array(),
+	);
 
 	/** The global crypto object and node:crypto's webcrypto member share these values. */
 	public static function exports(): array {
@@ -380,16 +392,26 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function algorithm( mixed $algorithm ): array {
-		$options = $algorithm instanceof JsObject ? $algorithm->p : array();
-		$name    = $algorithm instanceof JsObject ? ( $options['name'] ?? null ) : $algorithm;
+		$object  = $algorithm instanceof JsObject || $algorithm instanceof JsArray;
+		$name    = $object ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
 		if ( ! is_string( $name ) ) {
 			throw new JsError( 'Algorithm name must be a string', 'TypeError' );
 		}
-		return array( self::ALGORITHMS[ strtoupper( $name ) ] ?? throw new JsError( 'Unrecognized algorithm name', 'NotSupportedError' ), $options );
+		$name    = self::ALGORITHMS[ strtoupper( $name ) ] ?? throw new JsError( 'Unrecognized algorithm name', 'NotSupportedError' );
+		$options = array();
+		if ( $object ) {
+			foreach ( self::ALGORITHM_FIELDS[ $name ] as $field ) {
+				$value = \SpacePress\Js::dynamicGet( $algorithm, $field );
+				if ( JsUndefined::Value !== $value ) {
+					$options[ $field ] = $value;
+				}
+			}
+		}
+		return array( $name, $options );
 	}
 
 	private static function hash_name( mixed $algorithm ): string {
-		$name = $algorithm instanceof JsObject ? ( $algorithm->p['name'] ?? null ) : $algorithm;
+		$name = $algorithm instanceof JsObject || $algorithm instanceof JsArray ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
 		if ( ! is_string( $name ) ) {
 			throw new JsError( 'Algorithm name must be a string', 'TypeError' );
 		}

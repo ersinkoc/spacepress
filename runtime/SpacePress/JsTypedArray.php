@@ -416,6 +416,11 @@ final class JsTypedArray {
 				return implode( $separator, array_map( Js::numStr( ... ), $this->values() ) );
 			case 'toString':
 				return implode( ',', array_map( Js::numStr( ... ), $this->values() ) );
+			case 'toLocaleString':
+				$parts = array();
+				foreach ( $this->values() as $value ) {
+					$parts[] = Js::toLocaleString( $value, $get( 0 ), $get( 1 ) ); }
+				return implode( ',', $parts );
 			case 'keys':
 			case 'values':
 			case 'entries':

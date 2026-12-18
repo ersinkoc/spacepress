@@ -635,6 +635,14 @@ export function typedArrayWith() {
   return [[...value.with(-1, 260)], [...value], caught(() => value.with(3, 9))];
 }
 
+export function typedArrayToLocaleString() {
+  return [
+    Uint8Array.of(1, 2).toLocaleString("en-US"),
+    Float64Array.of(1234.5, -0).toLocaleString("en-US", { useGrouping: false }),
+    new Uint8Array().toLocaleString("en-US"),
+  ];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

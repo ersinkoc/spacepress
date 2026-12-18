@@ -108,3 +108,9 @@ export async function webCryptoGenerated() {
   const rawKey = await subtle.importKey("raw", raw, pair.publicKey.algorithm, true, ["verify"]);
   return [pair.privateKey.extractable, pair.publicKey.extractable, signature.byteLength, await subtle.verify(params, imported, signature, data), raw.byteLength, await subtle.verify(params, rawKey, signature, data)];
 }
+
+export async function webCryptoJwkAlgorithmCoercion() {
+  const jwk = { kty: "oct", k: "AAAAAAAAAAAAAAAAAAAAAA", alg: ["A128GCM"], ext: true };
+  const key = await subtle.importKey("jwk", jwk, "AES-GCM", true, ["encrypt"]);
+  return key.algorithm;
+}

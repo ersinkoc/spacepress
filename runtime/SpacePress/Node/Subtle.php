@@ -128,7 +128,7 @@ final class Subtle implements Dispatch {
 		$metadata = self::with_key_details( $metadata, $options, $key, $type );
 		if ( 'jwk' === $format && isset( $data->p['alg'] ) ) {
 			$identifier = self::jwk_identifier( $metadata );
-			if ( null !== $identifier && $identifier !== $data->p['alg'] ) {
+			if ( null !== $identifier && $identifier !== \SpacePress\Js::str( $data->p['alg'] ) ) {
 				throw new JsError( 'JWK alg does not match the requested algorithm', 'DataError' );
 			}
 		}

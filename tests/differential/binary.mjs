@@ -176,6 +176,10 @@ export function stringAnchorHtml() {
   return ["A<&\"é".anchor("q\"r"), "x".anchor(), caught(() => "x".anchor(Symbol("s")))].join("|");
 }
 
+export function stringBigHtml() {
+  return ["A<&\"é".big(), "x".big(1, 2), "".big()].join("|");
+}
+
 // files-sdk's own MD5 ETag code (its memory adapter hashes every upload with it). The inputs cover
 // the empty body, the 55/56/64-byte padding boundaries, multi-block input and non-ASCII text.
 import { md5Hex } from "./files-sdk-md5.mjs";

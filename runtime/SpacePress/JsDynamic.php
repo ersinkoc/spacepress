@@ -1101,6 +1101,7 @@ trait JsDynamic {
 			return match ( $name ) {
 				'toUpperCase' => mb_strtoupper( $receiver, 'UTF-8' ), 'toLowerCase' => mb_strtolower( $receiver, 'UTF-8' ),
 				'anchor' => self::htmlWrapper( $receiver, 'a', 'name', $get( 0 ) ),
+				'big' => self::htmlWrapper( $receiver, 'big' ),
 				'trim' => self::trim( $receiver ), 'trimStart' => self::trimStart( $receiver ), 'trimEnd' => self::trimEnd( $receiver ),
 				'charAt' => self::charAt( $receiver, self::toNumber( $get( 0, 0 ) ) ),
 				'at' => self::strAt( $receiver, self::toNumber( $get( 0, 0 ) ) ) ?? JsUndefined::Value,

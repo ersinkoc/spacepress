@@ -1103,6 +1103,7 @@ trait JsDynamic {
 				'anchor' => self::htmlWrapper( $receiver, 'a', 'name', $get( 0 ) ),
 				'big' => self::htmlWrapper( $receiver, 'big' ),
 				'blink' => self::htmlWrapper( $receiver, 'blink' ),
+				'bold' => self::htmlWrapper( $receiver, 'b' ),
 				'trim' => self::trim( $receiver ), 'trimStart' => self::trimStart( $receiver ), 'trimEnd' => self::trimEnd( $receiver ),
 				'charAt' => self::charAt( $receiver, self::toNumber( $get( 0, 0 ) ) ),
 				'at' => self::strAt( $receiver, self::toNumber( $get( 0, 0 ) ) ) ?? JsUndefined::Value,

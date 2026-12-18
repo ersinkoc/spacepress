@@ -609,6 +609,16 @@ export function typedArrayReduceRight() {
   ];
 }
 
+export function typedArraySort() {
+  const value = Float64Array.of(NaN, 0, -0, 2, -1);
+  const result = value.sort();
+  return [
+    [...result].map((item) => Number.isNaN(item) ? "NaN" : Object.is(item, -0) ? "-0" : item),
+    [...Uint8Array.of(3, 1, 2).sort((a, b) => b - a)],
+    result === value,
+  ];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

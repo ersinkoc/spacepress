@@ -350,6 +350,25 @@ final class JsTypedArray {
 		}
 	}
 
+	/** Numeric TypedArray ordering: -0 before +0, finite values ascending, NaN last. */
+	private function sorted( mixed $comparator ): array {
+		if ( JsUndefined::Value === $comparator ) {
+			$less = static function ( int|float $left, int|float $right ): bool {
+				$left_nan  = is_float( $left ) && is_nan( $left );
+				$right_nan = is_float( $right ) && is_nan( $right );
+				if ( $left_nan || $right_nan ) {
+					return ! $left_nan && $right_nan; }
+				if ( 0.0 === (float) $left && 0.0 === (float) $right ) {
+					return fdiv( 1, (float) $left ) < fdiv( 1, (float) $right ); }
+				return $left < $right;
+			};
+		} else {
+			$callback = Js::callback( $comparator );
+			$less     = static fn ( int|float $left, int|float $right ): bool => Js::toNumber( $callback( $left, $right ) ) < 0;
+		}
+		return JsSort::sort( $this->values(), $less );
+	}
+
 	public function call( string $name, array $a ): mixed {
 		if ( 'valueOf' === $name ) {
 			return $this; }
@@ -408,6 +427,10 @@ final class JsTypedArray {
 				}
 				$this->buffer->bytes = strlen( $this->buffer->bytes ) === $length
 					? $reversed : substr_replace( $this->buffer->bytes, $reversed, $this->offset, $length );
+				return $this;
+			case 'sort':
+				foreach ( $this->sorted( $get( 0 ) ) as $i => $value ) {
+					$this->put( $i, $value ); }
 				return $this;
 			case 'forEach':
 				$f = Js::callback( $a[0] ?? null, $get( 1 ) );

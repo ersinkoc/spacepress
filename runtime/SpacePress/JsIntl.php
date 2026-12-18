@@ -85,6 +85,7 @@ final class JsIntl {
 	private string|false $use_grouping          = 'auto';
 	private string $rounding_mode               = 'halfExpand';
 	private int $rounding_increment             = 1;
+	private string $trailing_zero_display       = 'auto';
 	private int $min_int                        = 1;
 	private int $min_frac                       = 0;
 	private int $max_frac                       = 3;
@@ -737,9 +738,9 @@ final class JsIntl {
 	private static function create_number_format( mixed $locales, mixed $options ): self {
 		[$locale, $icu_locale, $opts, $u_keywords] = self::resolve_locale( 'NumberFormat', $locales, $options );
 
-		$kept_u_ext = array();
+		$kept_u_ext               = array();
 		[$numbering, $icu_locale] = self::resolve_numbering_system( $icu_locale, $opts, $u_keywords, $kept_u_ext );
-		$locale = self::attach_unicode_keywords( $locale, $kept_u_ext );
+		$locale                   = self::attach_unicode_keywords( $locale, $kept_u_ext );
 
 		$style = self::string_option( $opts, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 
@@ -764,14 +765,15 @@ final class JsIntl {
 		}
 		$unit_display = self::string_option( $opts, 'unitDisplay', array( 'short', 'long', 'narrow' ), 'short' );
 
-		$notation        = self::string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
-		$compact_display = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
-		$sign_display    = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
-		$rounding_mode   = self::string_option( $opts, 'roundingMode', array( 'ceil', 'floor', 'expand', 'trunc', 'halfCeil', 'halfFloor', 'halfExpand', 'halfTrunc', 'halfEven' ), 'halfExpand' );
-		$increment_value = array_key_exists( 'roundingIncrement', $opts ) && JsUndefined::Value !== $opts['roundingIncrement']
+		$notation              = self::string_option( $opts, 'notation', array( 'standard', 'scientific', 'engineering', 'compact' ), 'standard' );
+		$compact_display       = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
+		$sign_display          = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
+		$rounding_mode         = self::string_option( $opts, 'roundingMode', array( 'ceil', 'floor', 'expand', 'trunc', 'halfCeil', 'halfFloor', 'halfExpand', 'halfTrunc', 'halfEven' ), 'halfExpand' );
+		$trailing_zero_display = self::string_option( $opts, 'trailingZeroDisplay', array( 'auto', 'stripIfInteger' ), 'auto' );
+		$increment_value       = array_key_exists( 'roundingIncrement', $opts ) && JsUndefined::Value !== $opts['roundingIncrement']
 			? (float) Js::toNumber( $opts['roundingIncrement'] )
 			: 1.0;
-		$valid_increments = array( 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000 );
+		$valid_increments      = array( 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000 );
 		if ( ! is_finite( $increment_value ) || floor( $increment_value ) !== $increment_value || ! in_array( (int) $increment_value, $valid_increments, true ) ) {
 			throw new JsError( 'roundingIncrement value is out of range', 'RangeError' );
 		}
@@ -892,6 +894,7 @@ final class JsIntl {
 			'signDisplay'          => $sign_display,
 			'roundingMode'         => $rounding_mode,
 			'roundingIncrement'    => $rounding_increment,
+			'trailingZeroDisplay'  => $trailing_zero_display,
 		);
 		if ( 'currency' === $style ) {
 			$resolved['currency']        = $currency;
@@ -918,27 +921,28 @@ final class JsIntl {
 			$resolved['maximumFractionDigits'] = $max_frac;
 		}
 
-		$instance                   = new self( 'NumberFormat', $locale, $icu_locale, $resolved );
-		$instance->number_formatter = $nf;
-		$instance->number_style     = $style;
-		$instance->currency         = $currency;
-		$instance->currency_display = $currency_display;
-		$instance->currency_sign    = $currency_sign;
-		$instance->unit             = $unit;
-		$instance->unit_display     = $unit_display;
-		$instance->sign_display     = $sign_display;
-		$instance->notation         = $notation;
-		$instance->compact_display  = $compact_display;
-		$instance->use_grouping     = $use_grouping;
-		$instance->rounding_mode    = $rounding_mode;
-		$instance->rounding_increment = $rounding_increment;
-		$instance->min_int          = $min_int;
-		$instance->min_frac         = $min_frac ?? 0;
-		$instance->max_frac         = $max_frac ?? 3;
-		$instance->min_sig          = $min_sig;
-		$instance->max_sig          = $max_sig;
-		$instance->explicit_frac    = $explicit_frac;
-		$instance->number_skeleton  = $instance->build_number_skeleton( $numbering );
+		$instance                        = new self( 'NumberFormat', $locale, $icu_locale, $resolved );
+		$instance->number_formatter      = $nf;
+		$instance->number_style          = $style;
+		$instance->currency              = $currency;
+		$instance->currency_display      = $currency_display;
+		$instance->currency_sign         = $currency_sign;
+		$instance->unit                  = $unit;
+		$instance->unit_display          = $unit_display;
+		$instance->sign_display          = $sign_display;
+		$instance->notation              = $notation;
+		$instance->compact_display       = $compact_display;
+		$instance->use_grouping          = $use_grouping;
+		$instance->rounding_mode         = $rounding_mode;
+		$instance->rounding_increment    = $rounding_increment;
+		$instance->trailing_zero_display = $trailing_zero_display;
+		$instance->min_int               = $min_int;
+		$instance->min_frac              = $min_frac ?? 0;
+		$instance->max_frac              = $max_frac ?? 3;
+		$instance->min_sig               = $min_sig;
+		$instance->max_sig               = $max_sig;
+		$instance->explicit_frac         = $explicit_frac;
+		$instance->number_skeleton       = $instance->build_number_skeleton( $numbering );
 		return $instance;
 	}
 
@@ -1032,7 +1036,6 @@ final class JsIntl {
 			'halfEven'   => 'rounding-mode-half-even',
 			default      => 'rounding-mode-half-up',
 		};
-
 		if ( 'currency' === $this->number_style && 'accounting' === $this->currency_sign ) {
 			$tokens[] = match ( $this->sign_display ) {
 				'always'     => 'sign-accounting-always',
@@ -1086,14 +1089,30 @@ final class JsIntl {
 
 	private function format_number( mixed $value ): string {
 		if ( $value instanceof JsBigInt ) {
-			return $this->format_bigint( $value );
+			return $this->strip_integer_zeroes( $this->format_bigint( $value ) );
 		}
 		$n = (float) Js::toNumber( $value );
 		if ( is_nan( $n ) ) {
 			$nan_sym = $this->number_formatter->getSymbol( \NumberFormatter::NAN_SYMBOL );
 			return '' !== $nan_sym ? $nan_sym : 'NaN';
 		}
-		return $this->format_float_with_skeleton( $n );
+		return $this->strip_integer_zeroes( $this->format_float_with_skeleton( $n ) );
+	}
+
+	private function strip_integer_zeroes( string $formatted ): string {
+		if ( 'stripIfInteger' !== $this->trailing_zero_display ) {
+			return $formatted;
+		}
+		$core = $this->match_number_core( $formatted );
+		if ( null === $core || '' === $core['frac'] ) {
+			return $formatted;
+		}
+		$zero = $this->localize_digits( '0' );
+		if ( '' !== str_replace( $zero, '', $core['frac'] ) ) {
+			return $formatted;
+		}
+		$integer = $core['int'] . $core['exp_sep'] . $core['exp_sign'] . $core['exp_int'];
+		return substr_replace( $formatted, $integer, $core['offset'], strlen( $core['full'] ) );
 	}
 
 	/** Format a BigInt without float precision loss. */
@@ -1123,7 +1142,7 @@ final class JsIntl {
 
 		if ( null !== $this->min_sig && null !== $this->max_sig ) {
 			[$int_digits, $frac_digits] = self::round_decimal_sig( $digits, $this->min_sig, $this->max_sig );
-		} elseif ( $this->min_frac > 0 ) {
+		} elseif ( $this->min_frac > 0 && 'stripIfInteger' !== $this->trailing_zero_display ) {
 			$frac_digits = str_repeat( '0', $this->min_frac );
 		}
 
@@ -1686,7 +1705,7 @@ final class JsIntl {
 		if ( null === $requested || in_array( $requested, array( 'search', 'standard' ), true ) ) {
 			return array( 'default', null );
 		}
-		$to_icu = array(
+		$to_icu  = array(
 			'dict'    => 'dictionary',
 			'gb2312'  => 'gb2312han',
 			'phonebk' => 'phonebook',

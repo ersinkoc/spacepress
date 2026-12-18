@@ -253,6 +253,7 @@ final class JsIntl {
 	private static function create_date_time_format( mixed $locales, mixed $options, string $mode ): self {
 		[$locale, $icu_locale, $opts, $u_keywords] = self::resolve_locale( 'DateTimeFormat', $locales, $options );
 		self::string_option( $opts, 'formatMatcher', array( 'basic', 'best fit' ), 'best fit' );
+		self::string_option( $opts, 'hourCycle', array( 'h11', 'h12', 'h23', 'h24' ), null );
 
 		$tz_name = isset( $opts['timeZone'] ) && JsUndefined::Value !== $opts['timeZone']
 			? Js::str( $opts['timeZone'] )

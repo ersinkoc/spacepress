@@ -2106,6 +2106,7 @@ $deviations = array_merge(
 			return array( $formatter->format( 32400000 ), $formatter->resolvedOptions()->p['dayPeriod'] );
 		}, array( '9 in the morning', 'long' ) ),
 		array( 'Intl DateTimeFormat rejects an invalid format matcher', fn () => \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'formatMatcher' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl DateTimeFormat validates hourCycle even with a date style', fn () => \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'dateStyle' => 'short', 'hourCycle' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl supportedLocalesOf filters unsupported tags, canonicalizes aliases, and rejects malformed tags', function () {
 			$filtered = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->a;
 			$dedup    = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'iw-IL', 'he-IL' ) ) )->a;

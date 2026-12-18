@@ -579,6 +579,11 @@ export function setSymmetricDifference() {
   return [...new Set([1, 2, 3]).symmetricDifference(new Set([3, 4]))].join(",");
 }
 
+export function setSubset() {
+  const left = new Set([1, 2, 3]);
+  return [left.isSubsetOf(new Set([1, 2, 3, 4])), left.isSubsetOf(new Set([1, 2])), new Set().isSubsetOf(left)].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

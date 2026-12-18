@@ -168,6 +168,19 @@ final class JsSet {
 		return $result;
 	}
 
+	public function isSubsetOf( mixed $other ): bool { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+		$record = self::record( $other );
+		if ( $this->live > $record['size'] ) {
+			return false;
+		}
+		foreach ( $this->iterate() as $value ) {
+			if ( ! self::record_has( $record, $value ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public function entriesIterator(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		foreach ( $this->iterate() as $value ) {
 			yield new JsArray( array( $value, $value ) ); } }

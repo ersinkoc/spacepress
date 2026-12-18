@@ -1032,6 +1032,7 @@ trait JsDynamic {
 				'union' => $receiver->union( $get( 0 ) ), 'intersection' => $receiver->intersection( $get( 0 ) ),
 				'difference' => $receiver->difference( $get( 0 ) ),
 				'symmetricDifference' => $receiver->symmetricDifference( $get( 0 ) ),
+				'isSubsetOf' => $receiver->isSubsetOf( $get( 0 ) ),
 				'clear' => self::cleared( $receiver ),
 				'forEach' => self::collectionForEach( $receiver, self::callback( $get( 0 ), $get( 1 ) ) ),
 				'values', 'keys' => new JsIterator( $receiver->valuesIterator(), 'Set Iterator' ),

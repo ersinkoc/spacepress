@@ -444,7 +444,7 @@ final class Builtins {
 		'date.toTemporalInstant'          => null,
 		'set.difference'                  => array( 1, 1 ),
 		'set.intersection'                => array( 1, 1 ),
-		'set.isSubsetOf'                  => null,
+		'set.isSubsetOf'                  => array( 1, 1 ),
 		'set.isSupersetOf'                => null,
 		'set.isDisjointFrom'              => null,
 		'set.symmetricDifference'         => array( 1, 1 ),

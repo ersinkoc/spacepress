@@ -7402,6 +7402,10 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
         "big" => Value::str(&format!("<big>{s}</big>")),
         "blink" => Value::str(&format!("<blink>{s}</blink>")),
         "bold" => Value::str(&format!("<b>{s}</b>")),
+        "fontcolor" => {
+            let attribute = to_string_checked(&arg(0), span)?.replace('"', "&quot;");
+            Value::str(&format!("<font color=\"{attribute}\">{s}</font>"))
+        }
         "toLowerCase" => Value::str(&s.to_lowercase()),
         "toUpperCase" => Value::str(&s.to_uppercase()),
         "trim" => Value::str(s.trim_matches(crate::num::is_js_whitespace)),

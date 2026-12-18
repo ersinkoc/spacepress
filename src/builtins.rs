@@ -361,6 +361,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("string", &["big"], overload("no arguments", arity(0, 0), arity(0, 0), arity(0, VARIADIC))),
     ("string", &["blink"], overload("no arguments", arity(0, 0), arity(0, 0), arity(0, VARIADIC))),
     ("string", &["bold"], overload("no arguments", arity(0, 0), arity(0, 0), arity(0, VARIADIC))),
+    ("string", &["fontcolor"], overload("color: string", arity(1, 1), arity(1, 1), arity(0, VARIADIC))),
     ("number", &["toFixed"], overload("digits?: number (0..100)", None, arity(0, 1), arity(0, 1))),
     ("number", &["toLocaleString"], overload("locales?: string | string[], options?: object", None, arity(0, 2), arity(0, 2))),
     ("global", &["RegExp"], overload("pattern?: string|RegExp, flags?: string", None, arity(0, 2), arity(0, 2))),
@@ -457,7 +458,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("function", &["valueOf"], overload("no semantic arguments", None, None, arity(0, VARIADIC))),
 
     ("array", &["copyWithin", "reduceRight", "toSpliced", "with"], overload("unimplemented native methods are refused", None, None, None)),
-    ("string", &["codePointAt", "fontcolor", "fontsize", "fixed", "isWellFormed", "italics", "link", "matchAll", "normalize", "search", "small", "strike", "sub", "substr", "sup", "toWellFormed", "trimLeft", "trimRight", "toLocaleLowerCase", "toLocaleUpperCase"], overload("unimplemented native methods are refused", None, None, None)),
+    ("string", &["codePointAt", "fontsize", "fixed", "isWellFormed", "italics", "link", "matchAll", "normalize", "search", "small", "strike", "sub", "substr", "sup", "toWellFormed", "trimLeft", "trimRight", "toLocaleLowerCase", "toLocaleUpperCase"], overload("unimplemented native methods are refused", None, None, None)),
     ("number", &["toExponential", "toPrecision"], overload("unimplemented native methods are refused", None, None, None)),
     ("regex", &["compile"], overload("unimplemented native methods are refused", None, None, None)),
     ("date", &["toTemporalInstant"], overload("unimplemented native methods are refused", None, None, None)),

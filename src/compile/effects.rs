@@ -2023,7 +2023,7 @@ impl Graph {
                     "indexOf" | "lastIndexOf" | "includes" | "join" | "slice" | "at" | "concat" | "flat"
                     | "push" | "pop" | "shift" | "unshift" | "splice" | "reverse" | "toReversed" | "fill"
                     | "with" | "keys" | "values" | "entries" | "fromEntries" | "hasOwn" | "isArray"
-                    | "trim" | "trimStart" | "trimEnd" | "toLowerCase" | "toUpperCase" | "startsWith" | "endsWith" | "anchor" | "big" | "blink" | "bold"
+                    | "trim" | "trimStart" | "trimEnd" | "toLowerCase" | "toUpperCase" | "startsWith" | "endsWith" | "anchor" | "big" | "blink" | "bold" | "fontcolor"
                     | "substring" | "substr" | "charAt" | "charCodeAt" | "codePointAt" | "split" | "repeat" | "padStart" | "padEnd"
                     | "abs" | "ceil" | "floor" | "round" | "trunc" | "min" | "max" | "pow" | "sqrt" | "sign"
                     | "isFinite" | "isInteger" | "isNaN" | "parseInt" | "parseFloat" | "parse" | "stringify"));

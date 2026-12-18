@@ -12852,6 +12852,10 @@ impl<'a, 'p> Compiler<'a, 'p> {
             "toLowerCase" => Out::atom(format!("\\mb_strtolower({}, 'UTF-8')", s.php), Ty::Str),
             "toUpperCase" => Out::atom(format!("\\mb_strtoupper({}, 'UTF-8')", s.php), Ty::Str),
             "trim" | "trimStart" | "trimEnd" => js(m, &[]),
+            "anchor" => js(
+                "htmlWrapper",
+                &[Some(php_str("a")), Some(php_str("name")), Some(need_str(0, self)?)],
+            ),
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.

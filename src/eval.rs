@@ -7395,6 +7395,10 @@ fn string_method(s: &str, m: &str, args: &[Value], span: Span) -> R<Value> {
         return err(span, "string search needs a string, not a regular expression");
     }
     Ok(match m {
+        "anchor" => {
+            let attribute = to_string_checked(&arg(0), span)?.replace('"', "&quot;");
+            Value::str(&format!("<a name=\"{attribute}\">{s}</a>"))
+        }
         "toLowerCase" => Value::str(&s.to_lowercase()),
         "toUpperCase" => Value::str(&s.to_uppercase()),
         "trim" => Value::str(s.trim_matches(crate::num::is_js_whitespace)),

@@ -172,6 +172,10 @@ export function radix() {
   return [(255).toString(16), (-255).toString(2), (0).toString(36), (35).toString(36), (4294967295).toString(16).padStart(8, "0")].join(",");
 }
 
+export function stringAnchorHtml() {
+  return ["A<&\"é".anchor("q\"r"), "x".anchor(), caught(() => "x".anchor(Symbol("s")))].join("|");
+}
+
 // files-sdk's own MD5 ETag code (its memory adapter hashes every upload with it). The inputs cover
 // the empty body, the 55/56/64-byte padding boundaries, multi-block input and non-ASCII text.
 import { md5Hex } from "./files-sdk-md5.mjs";

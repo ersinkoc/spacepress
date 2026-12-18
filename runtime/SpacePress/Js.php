@@ -1024,6 +1024,16 @@ final class Js {
 		return intdiv( strlen( self::units( $s ) ), 2 );
 	}
 
+	/** Legacy String HTML wrappers use CreateHTML: only attribute quotes are escaped. */
+	public static function htmlWrapper( string $value, string $tag, ?string $attribute = null, mixed $attribute_value = null ): string { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Preserve the compiled helper name; the local follows the attribute name.
+		$opening = '<' . $tag;
+		if ( null !== $attribute ) {
+			$escaped  = str_replace( '"', '&quot;', self::str( $attribute_value ) );
+			$opening .= ' ' . $attribute . '="' . $escaped . '"';
+		}
+		return $opening . '>' . $value . '</' . $tag . '>';
+	}
+
 	/** Map a positive UTF-16 position to bytes, reporting positions inside a surrogate pair. */
 	public static function byte_offset( string $s, int|float $index, bool &$between ): ?int {
 		if ( $index > strlen( $s ) ) {

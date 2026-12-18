@@ -595,7 +595,7 @@ final class Subtle implements Dispatch {
 		if ( ( $jwk->p['kty'] ?? null ) !== $expected
 			|| ( $extractable && false === ( $jwk->p['ext'] ?? true ) )
 			|| ( isset( $jwk->p['use'] ) && $use !== $jwk->p['use'] && array() !== $usages )
-			|| ( null !== $key_ops && ( ! $key_ops instanceof JsArray || array_diff( $usages, self::usages( $key_ops, false ) ) ) )
+			|| ( null !== $key_ops && array_diff( $usages, self::usages( $key_ops ) ) )
 		) {
 			throw new JsError( 'JWK parameters do not permit the requested usage', 'DataError' );
 		}

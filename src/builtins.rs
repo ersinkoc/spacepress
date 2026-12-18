@@ -375,7 +375,7 @@ pub const CONTRACTS: &[(&str, &[&str], Contract)] = &[
     ("weakset", &["add", "has", "delete"], overload("value: object", None, None, arity(0, 1))),
     ("constructor", &["Promise"], overload("executor: (resolve, reject) => void", None, arity(1, 1), arity(1, 1))),
     ("constructor", &["ReadableStream", "WritableStream"], overload("source?: object, strategy?: { highWaterMark }; imported JavaScript only", None, None, arity(0, 2))),
-    ("constructor", &["TransformStream"], overload("transformer?: object, writableStrategy?: object; imported JavaScript only", None, None, arity(0, 2))),
+    ("constructor", &["TransformStream"], overload("transformer?: object, writableStrategy?: object, readableStrategy?: object; imported JavaScript only", None, None, arity(0, 3))),
     ("Promise", &["resolve", "reject"], overload("value?: unknown", None, arity(0, 1), arity(0, 1))),
     ("Promise", &["all", "allSettled", "any", "race"], overload("values: iterable", None, arity(1, 1), arity(1, 1))),
     ("Promise", &["withResolvers"], overload("no arguments", None, arity(0, 0), arity(0, 0))),

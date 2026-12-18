@@ -237,7 +237,7 @@ final class Builtins {
 		'constructor.Promise'             => array( 1, 1 ),
 		'constructor.ReadableStream'      => array( 0, 2 ),
 		'constructor.WritableStream'      => array( 0, 2 ),
-		'constructor.TransformStream'     => array( 0, 1 ),
+		'constructor.TransformStream'     => array( 0, 3 ),
 		'Promise.resolve'                 => array( 0, 1 ),
 		'Promise.reject'                  => array( 0, 1 ),
 		'Promise.all'                     => array( 1, 1 ),

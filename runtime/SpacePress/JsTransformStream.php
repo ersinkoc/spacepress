@@ -13,7 +13,7 @@ final class JsTransformStream {
 	public JsReadableStream $readable;
 	public JsWritableStream $writable;
 
-	public function __construct( mixed $transformer = JsUndefined::Value, mixed $writable_strategy = JsUndefined::Value ) {
+	public function __construct( mixed $transformer = JsUndefined::Value, mixed $writable_strategy = JsUndefined::Value, mixed $readable_strategy = JsUndefined::Value ) {
 		$start     = null;
 		$transform = null;
 		$flush     = null;
@@ -28,6 +28,7 @@ final class JsTransformStream {
 				throw new JsError( 'Invalid TransformStream type', 'RangeError' );
 			}
 		}
+		$readable_strategy = self::strategy( $readable_strategy, 0, 'readableStrategy' );
 		$writable_strategy = self::strategy( $writable_strategy, 1, 'writableStrategy' );
 		if ( JsUndefined::Value !== $transformer ) {
 			// Read all hooks before validating them. A later getter may throw.
@@ -59,7 +60,7 @@ final class JsTransformStream {
 					},
 				)
 			),
-			new JsObject( array( 'highWaterMark' => 0 ) )
+			$readable_strategy
 		);
 		$controller     = new JsObject(
 			array(

@@ -611,6 +611,14 @@ export function transformStreamValidatesWritableStrategy() {
   ];
 }
 
+export function transformStreamValidatesReadableStrategy() {
+  return [
+    caught(() => new TransformStream({}, {}, { highWaterMark: -1 })),
+    caught(() => new TransformStream({}, {}, false)),
+    new TransformStream({}, {}, { highWaterMark: 0 }).readable.locked,
+  ];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

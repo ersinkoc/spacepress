@@ -196,6 +196,10 @@ export function stringFontsizeHtml() {
   return ["A<&\"é".fontsize("q\"r"), "x".fontsize(), "x".fontsize({ toString() { return "o\""; } }), caught(() => "x".fontsize(Symbol("s")))].join("|");
 }
 
+export function stringFixedHtml() {
+  return ["A<&\"é".fixed(), "x".fixed(1, 2), "".fixed()].join("|");
+}
+
 // files-sdk's own MD5 ETag code (its memory adapter hashes every upload with it). The inputs cover
 // the empty body, the 55/56/64-byte padding boundaries, multi-block input and non-ASCII text.
 import { md5Hex } from "./files-sdk-md5.mjs";

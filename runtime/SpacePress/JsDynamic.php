@@ -1106,6 +1106,7 @@ trait JsDynamic {
 				'bold' => self::htmlWrapper( $receiver, 'b' ),
 				'fontcolor' => self::htmlWrapper( $receiver, 'font', 'color', $get( 0 ) ),
 				'fontsize' => self::htmlWrapper( $receiver, 'font', 'size', $get( 0 ) ),
+				'fixed' => self::htmlWrapper( $receiver, 'tt' ),
 				'trim' => self::trim( $receiver ), 'trimStart' => self::trimStart( $receiver ), 'trimEnd' => self::trimEnd( $receiver ),
 				'charAt' => self::charAt( $receiver, self::toNumber( $get( 0, 0 ) ) ),
 				'at' => self::strAt( $receiver, self::toNumber( $get( 0, 0 ) ) ) ?? JsUndefined::Value,

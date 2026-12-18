@@ -12867,6 +12867,7 @@ impl<'a, 'p> Compiler<'a, 'p> {
                 "htmlWrapper",
                 &[Some(php_str("font")), Some(php_str("size")), Some(need_str(0, self)?)],
             ),
+            "fixed" => js("htmlWrapper", &[Some(php_str("tt"))]),
             "includes" | "startsWith" | "endsWith" => {
                 let needle = need_str(0, self)?;
                 // A TS string annotation on an unchecked property is insufficient to skip coercion.

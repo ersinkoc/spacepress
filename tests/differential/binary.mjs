@@ -619,6 +619,28 @@ export function transformStreamValidatesReadableStrategy() {
   ];
 }
 
+export async function writableWriterClosedTracksLifecycle() {
+  const stream = new WritableStream();
+  const writer = stream.getWriter();
+  let settled = false;
+  writer.closed.then(() => { settled = true; });
+  await Promise.resolve();
+  const pending = settled;
+  await writer.close();
+  const closed = await writer.closed.then(() => "fulfilled", error => error.name);
+
+  const reason = { failed: true };
+  const failed = new WritableStream({ write() { throw reason; } }).getWriter();
+  await failed.write("x").catch(() => {});
+  const rejected = await failed.closed.catch(error => error === reason);
+
+  const released = new WritableStream().getWriter();
+  const releasedClosed = released.closed;
+  released.releaseLock();
+  const releaseError = await releasedClosed.catch(error => error.name);
+  return [typeof writer.closed.then, pending, closed, rejected, releaseError];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

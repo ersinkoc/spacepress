@@ -364,6 +364,15 @@ final class JsTypedArray {
 				return JsUndefined::Value;
 			case 'fill':
 				return $this->fill( $get( 0 ), $get( 1 ), $get( 2 ) );
+			case 'copyWithin':
+				$target     = self::range( $get( 0 ), JsUndefined::Value, $this->length )[0];
+				[$from, $to] = self::range( $get( 1 ), $get( 2 ), $this->length );
+				$count      = min( $to - $from, $this->length - $target );
+				if ( $count > 0 ) {
+					$bytes               = substr( $this->buffer->bytes, $this->offset + $from * $this->size, $count * $this->size );
+					$this->buffer->bytes = substr_replace( $this->buffer->bytes, $bytes, $this->offset + $target * $this->size, strlen( $bytes ) );
+				}
+				return $this;
 			case 'indexOf':
 			case 'lastIndexOf':
 			case 'includes':

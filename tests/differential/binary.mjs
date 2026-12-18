@@ -594,6 +594,13 @@ export function typedReverseAcrossChunks() {
   return [...values.slice(0, 3), ...values.slice(-3)];
 }
 
+export function typedArrayCopyWithin() {
+  const first = Uint8Array.of(1, 2, 3, 4);
+  const overlap = Uint8Array.of(1, 2, 3, 4);
+  const empty = Uint8Array.of(1, 2, 3);
+  return [[...first.copyWithin(1, 2)], [...overlap.copyWithin(-2, 0, 3)], [...empty.copyWithin(0, 5)]];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

@@ -111,6 +111,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function import_key( mixed $format, mixed $data, mixed $algorithm, mixed $extractable, mixed $usages ): CryptoKey {
+		$format                    = \SpacePress\Js::str( $format );
 		[$name, $options] = self::algorithm( $algorithm );
 		$extractable      = \SpacePress\Js::truthy( $extractable );
 		$usages           = self::usages( $usages );
@@ -148,6 +149,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function export_key( mixed $format, mixed $key ): mixed {
+		$format = \SpacePress\Js::str( $format );
 		$key = self::require_key( $key );
 		if ( ! $key->extractable ) {
 			// Node's Web Crypto uses this DOMException name for non-extractable exports.

@@ -143,3 +143,8 @@ export async function webCryptoAlgorithmNameCoercion() {
   }
   return errors;
 }
+
+export async function webCryptoKeyFormatCoercion() {
+  const key = await subtle.importKey(["raw"], new Uint8Array(16), "AES-GCM", true, ["encrypt"]);
+  return (await subtle.exportKey(["raw"], key)).byteLength;
+}

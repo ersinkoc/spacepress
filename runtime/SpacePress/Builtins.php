@@ -443,7 +443,7 @@ final class Builtins {
 		'regex.compile'                   => null,
 		'date.toTemporalInstant'          => null,
 		'set.difference'                  => null,
-		'set.intersection'                => null,
+		'set.intersection'                => array( 1, 1 ),
 		'set.isSubsetOf'                  => null,
 		'set.isSupersetOf'                => null,
 		'set.isDisjointFrom'              => null,

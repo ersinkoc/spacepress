@@ -92,6 +92,11 @@ final class JsSet {
 		return JsIter::fromIterator( Js::invokeWithReceiver( $record['keys'], $record['object'], array() ) );
 	}
 
+	/** @param array{object: mixed, size: int|float, has: \Closure, keys: \Closure} $record */
+	private static function record_has( array $record, mixed $value ): bool {
+		return Js::truthy( Js::invokeWithReceiver( $record['has'], $record['object'], array( $value ) ) );
+	}
+
 	public function union( mixed $other ): self {
 		$record = self::record( $other );
 		$result = new self();
@@ -101,6 +106,26 @@ final class JsSet {
 		$iter = self::record_iterator( $record );
 		while ( $iter->step() ) {
 			$result->add( $iter->value );
+		}
+		return $result;
+	}
+
+	public function intersection( mixed $other ): self {
+		$record = self::record( $other );
+		$result = new self();
+		if ( $this->live <= $record['size'] ) {
+			foreach ( $this->iterate() as $value ) {
+				if ( self::record_has( $record, $value ) ) {
+					$result->add( $value );
+				}
+			}
+			return $result;
+		}
+		$iter = self::record_iterator( $record );
+		while ( $iter->step() ) {
+			if ( $this->has( $iter->value ) ) {
+				$result->add( $iter->value );
+			}
 		}
 		return $result;
 	}

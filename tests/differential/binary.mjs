@@ -565,6 +565,11 @@ export function setUnion() {
   return [...left.union(right)].join(",");
 }
 
+export function setIntersection() {
+  const left = new Set([1, 2, 3]);
+  return [[...left.intersection(new Set([3, 4]))], [...left.intersection(new Set([3]))]].join("|");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

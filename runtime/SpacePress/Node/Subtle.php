@@ -26,13 +26,13 @@ final class Subtle implements Dispatch {
 		'deriveKey'   => 'derive_key',
 	);
 
-	private const HASHES     = array(
+	private const HASHES           = array(
 		'SHA-1'   => 'sha1',
 		'SHA-256' => 'sha256',
 		'SHA-384' => 'sha384',
 		'SHA-512' => 'sha512',
 	);
-	private const ALGORITHMS = array(
+	private const ALGORITHMS       = array(
 		'HMAC'              => 'HMAC',
 		'AES-CBC'           => 'AES-CBC',
 		'AES-GCM'           => 'AES-GCM',
@@ -44,21 +44,54 @@ final class Subtle implements Dispatch {
 		'ECDSA'             => 'ECDSA',
 		'ED25519'           => 'Ed25519',
 	);
-	private const CURVES     = array(
+	private const CURVES           = array(
 		'P-256' => 'prime256v1',
 		'P-384' => 'secp384r1',
 	);
 	private const ALGORITHM_FIELDS = array(
-		'HMAC' => array( 'hash', 'length' ),
-		'AES-CBC' => array( 'iv', 'length' ),
-		'AES-GCM' => array( 'iv', 'additionalData', 'tagLength', 'length' ),
-		'PBKDF2' => array( 'salt', 'iterations', 'hash' ),
-		'HKDF' => array( 'hash', 'salt', 'info' ),
-		'RSASSA-PKCS1-v1_5' => array( 'hash', 'modulusLength', 'publicExponent' ),
-		'RSA-PSS' => array( 'hash', 'modulusLength', 'publicExponent', 'saltLength' ),
-		'RSA-OAEP' => array( 'hash', 'modulusLength', 'publicExponent', 'label' ),
-		'ECDSA' => array( 'namedCurve', 'hash' ),
-		'Ed25519' => array(),
+		'import'    => array(
+			'HMAC'              => array( 'hash', 'length' ),
+			'RSASSA-PKCS1-v1_5' => array( 'hash' ),
+			'RSA-PSS'           => array( 'hash' ),
+			'RSA-OAEP'          => array( 'hash' ),
+			'ECDSA'             => array( 'namedCurve' ),
+			'Ed25519'           => array(),
+			'AES-CBC'           => array(),
+			'AES-GCM'           => array(),
+			'PBKDF2'            => array(),
+			'HKDF'              => array(),
+		),
+		'generate'  => array(
+			'HMAC'              => array( 'hash', 'length' ),
+			'AES-CBC'           => array( 'length' ),
+			'AES-GCM'           => array( 'length' ),
+			'RSASSA-PKCS1-v1_5' => array( 'hash', 'modulusLength', 'publicExponent' ),
+			'RSA-PSS'           => array( 'hash', 'modulusLength', 'publicExponent' ),
+			'RSA-OAEP'          => array( 'hash', 'modulusLength', 'publicExponent' ),
+			'ECDSA'             => array( 'namedCurve' ),
+			'Ed25519'           => array(),
+		),
+		'signature' => array(
+			'HMAC'              => array(),
+			'RSASSA-PKCS1-v1_5' => array(),
+			'RSA-PSS'           => array( 'saltLength' ),
+			'ECDSA'             => array( 'hash' ),
+			'Ed25519'           => array(),
+		),
+		'crypt'     => array(
+			'AES-CBC'  => array( 'iv' ),
+			'AES-GCM'  => array( 'iv', 'additionalData', 'tagLength' ),
+			'RSA-OAEP' => array( 'label' ),
+		),
+		'derive'    => array(
+			'PBKDF2' => array( 'salt', 'iterations', 'hash' ),
+			'HKDF'   => array( 'hash', 'salt', 'info' ),
+		),
+		'derived'   => array(
+			'HMAC'    => array( 'hash', 'length' ),
+			'AES-CBC' => array( 'length' ),
+			'AES-GCM' => array( 'length' ),
+		),
 	);
 
 	/** The global crypto object and node:crypto's webcrypto member share these values. */
@@ -111,8 +144,8 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function import_key( mixed $format, mixed $data, mixed $algorithm, mixed $extractable, mixed $usages ): CryptoKey {
-		$format                    = \SpacePress\Js::str( $format );
-		[$name, $options] = self::algorithm( $algorithm );
+		$format           = \SpacePress\Js::str( $format );
+		[$name, $options] = self::algorithm( $algorithm, 'import' );
 		$extractable      = \SpacePress\Js::truthy( $extractable );
 		$usages           = self::usages( $usages );
 		if ( $extractable && in_array( $name, array( 'PBKDF2', 'HKDF' ), true ) ) {
@@ -139,9 +172,9 @@ final class Subtle implements Dispatch {
 			throw new JsError( 'Invalid key data', 'DataError' );
 		}
 		$metadata = self::with_key_details( $metadata, $options, $key, $type );
-		if ( 'jwk' === $format && isset( $data->p['alg'] ) ) {
+		if ( 'jwk' === $format && isset( $data->p['alg'] ) && JsUndefined::Value !== $data->p['alg'] ) {
 			$identifier = self::jwk_identifier( $metadata );
-			if ( null !== $identifier && $identifier !== \SpacePress\Js::str( $data->p['alg'] ) ) {
+			if ( null !== $identifier && \SpacePress\Js::str( $data->p['alg'] ) !== $identifier ) {
 				throw new JsError( 'JWK alg does not match the requested algorithm', 'DataError' );
 			}
 		}
@@ -150,7 +183,7 @@ final class Subtle implements Dispatch {
 
 	private static function export_key( mixed $format, mixed $key ): mixed {
 		$format = \SpacePress\Js::str( $format );
-		$key = self::require_key( $key );
+		$key    = self::require_key( $key );
 		if ( ! $key->extractable ) {
 			// Node's Web Crypto uses this DOMException name for non-extractable exports.
 			throw new JsError( 'Key is not extractable', 'InvalidAccessException' );
@@ -200,7 +233,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function generate_key( mixed $algorithm, mixed $extractable, mixed $usages ): mixed {
-		[$name, $options] = self::algorithm( $algorithm );
+		[$name, $options] = self::algorithm( $algorithm, 'generate' );
 		$extractable      = \SpacePress\Js::truthy( $extractable );
 		$usages           = self::usages( $usages );
 		$metadata         = self::metadata( $name, $options );
@@ -241,7 +274,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function sign( mixed $algorithm, mixed $key, mixed $data ): JsArrayBuffer {
-		[$name, $options] = self::algorithm( $algorithm );
+		[$name, $options] = self::algorithm( $algorithm, 'signature' );
 		$key              = self::require_key( $key, $name, 'sign' );
 		$bytes            = self::bytes( $data );
 		if ( 'HMAC' === $name ) {
@@ -252,7 +285,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function verify( mixed $algorithm, mixed $key, mixed $signature, mixed $data ): bool {
-		[$name, $options] = self::algorithm( $algorithm );
+		[$name, $options] = self::algorithm( $algorithm, 'signature' );
 		$key              = self::require_key( $key, $name, 'verify' );
 		$signature        = self::bytes( $signature );
 		$bytes            = self::bytes( $data );
@@ -307,7 +340,7 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function crypt( mixed $algorithm, mixed $key, mixed $data, bool $encrypt ): JsArrayBuffer {
-		[$name, $options] = self::algorithm( $algorithm );
+		[$name, $options] = self::algorithm( $algorithm, 'crypt' );
 		$key              = self::require_key( $key, $name, $encrypt ? 'encrypt' : 'decrypt' );
 		$bytes            = self::bytes( $data );
 		if ( 'RSA-OAEP' === $name ) {
@@ -364,14 +397,14 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function derive_bits( mixed $algorithm, mixed $key, mixed $length ): JsArrayBuffer {
-		[$name, $options] = self::algorithm( $algorithm );
+		[$name, $options] = self::algorithm( $algorithm, 'derive' );
 		return new JsArrayBuffer( self::derive( $name, $options, self::require_key( $key, $name, 'deriveBits' ), $length ) );
 	}
 
 	private static function derive_key( mixed $algorithm, mixed $key, mixed $derived, mixed $extractable, mixed $usages ): CryptoKey {
-		[$name, $options]          = self::algorithm( $algorithm );
+		[$name, $options]          = self::algorithm( $algorithm, 'derive' );
 		$key                       = self::require_key( $key, $name, 'deriveKey' );
-		[$target, $target_options] = self::algorithm( $derived );
+		[$target, $target_options] = self::algorithm( $derived, 'derived' );
 		$metadata                  = self::metadata( $target, $target_options );
 		$length                    = self::key_length( $metadata, $target_options );
 		$bytes                     = self::derive( $name, $options, $key, $length );
@@ -393,9 +426,9 @@ final class Subtle implements Dispatch {
 		};
 	}
 
-	private static function algorithm( mixed $algorithm ): array {
-		$object  = $algorithm instanceof JsObject || $algorithm instanceof JsArray;
-		$name    = $object ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
+	private static function algorithm( mixed $algorithm, string $operation ): array {
+		$object = $algorithm instanceof JsObject || $algorithm instanceof JsArray;
+		$name   = $object ? \SpacePress\Js::dynamicGet( $algorithm, 'name' ) : $algorithm;
 		if ( JsUndefined::Value === $name ) {
 			throw new JsError( 'Algorithm name must be a string', 'TypeError' );
 		}
@@ -403,7 +436,7 @@ final class Subtle implements Dispatch {
 		$name    = self::ALGORITHMS[ strtoupper( $name ) ] ?? throw new JsError( 'Unrecognized algorithm name', 'NotSupportedError' );
 		$options = array();
 		if ( $object ) {
-			foreach ( self::ALGORITHM_FIELDS[ $name ] as $field ) {
+			foreach ( self::ALGORITHM_FIELDS[ $operation ][ $name ] ?? array() as $field ) {
 				$value = \SpacePress\Js::dynamicGet( $algorithm, $field );
 				if ( JsUndefined::Value !== $value ) {
 					$options[ $field ] = $value;
@@ -586,13 +619,13 @@ final class Subtle implements Dispatch {
 		}
 	}
 
-	private static function usages( mixed $usages, bool $iterable = true ): array {
-		return array_values( array_unique( self::usage_list( $usages, $iterable ) ) );
+	private static function usages( mixed $usages, bool $allow_iterable = true ): array {
+		return array_values( array_unique( self::usage_list( $usages, $allow_iterable ) ) );
 	}
 
-	private static function usage_list( mixed $usages, bool $iterable = true ): array {
+	private static function usage_list( mixed $usages, bool $allow_iterable = true ): array {
 		if ( ! $usages instanceof JsArray ) {
-			if ( ! $iterable ) {
+			if ( ! $allow_iterable ) {
 				throw new JsError( 'Key usages must be an array', 'TypeError' );
 			}
 			$usages = \SpacePress\Js::dynamicIterable( $usages );
@@ -622,6 +655,9 @@ final class Subtle implements Dispatch {
 		};
 		$use     = str_starts_with( $name, 'AES-' ) || 'RSA-OAEP' === $name ? 'enc' : 'sig';
 		$key_ops = $jwk->p['key_ops'] ?? null;
+		if ( JsUndefined::Value === $key_ops ) {
+			$key_ops = null;
+		}
 		if ( null !== $key_ops ) {
 			$key_ops = self::usage_list( $key_ops );
 			if ( count( $key_ops ) !== count( array_unique( $key_ops ) ) ) {
@@ -629,7 +665,7 @@ final class Subtle implements Dispatch {
 			}
 		}
 		if ( ( $jwk->p['kty'] ?? null ) !== $expected
-			|| ( $extractable && false === ( $jwk->p['ext'] ?? true ) )
+			|| ( $extractable && array_key_exists( 'ext', $jwk->p ) && JsUndefined::Value !== $jwk->p['ext'] && ! \SpacePress\Js::truthy( $jwk->p['ext'] ) )
 			|| ( isset( $jwk->p['use'] ) && $use !== $jwk->p['use'] && array() !== $usages )
 			|| ( null !== $key_ops && array_diff( $usages, $key_ops ) )
 		) {

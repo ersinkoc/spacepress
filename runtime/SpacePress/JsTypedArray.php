@@ -432,6 +432,11 @@ final class JsTypedArray {
 				foreach ( $this->sorted( $get( 0 ) ) as $i => $value ) {
 					$this->put( $i, $value ); }
 				return $this;
+			case 'toSorted':
+				$out = self::allocate( $this->kind, $this->length );
+				foreach ( $this->sorted( $get( 0 ) ) as $i => $value ) {
+					$out->put( $i, $value ); }
+				return $out;
 			case 'forEach':
 				$f = Js::callback( $a[0] ?? null, $get( 1 ) );
 				for ( $i = 0; $i < $this->length; $i++ ) {

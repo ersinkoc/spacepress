@@ -619,6 +619,11 @@ export function typedArraySort() {
   ];
 }
 
+export function typedArrayToSorted() {
+  const value = Uint8Array.of(10, 2, 1);
+  return [[...value.toSorted()], [...value.toSorted((a, b) => b - a)], [...value]];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

@@ -114,3 +114,9 @@ export async function webCryptoJwkAlgorithmCoercion() {
   const key = await subtle.importKey("jwk", jwk, "AES-GCM", true, ["encrypt"]);
   return key.algorithm;
 }
+
+export async function webCryptoIterableUsages() {
+  const key = await subtle.importKey("raw", new Uint8Array(16), "AES-GCM", true, new Set(["encrypt", "encrypt"]));
+  const generated = await subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, true, new Set(["sign", "verify"]));
+  return [key.usages, generated.usages];
+}

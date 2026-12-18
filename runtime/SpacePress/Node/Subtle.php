@@ -560,9 +560,12 @@ final class Subtle implements Dispatch {
 		}
 	}
 
-	private static function usages( mixed $usages ): array {
+	private static function usages( mixed $usages, bool $iterable = true ): array {
 		if ( ! $usages instanceof JsArray ) {
-			throw new JsError( 'Key usages must be an array', 'TypeError' );
+			if ( ! $iterable ) {
+				throw new JsError( 'Key usages must be an array', 'TypeError' );
+			}
+			$usages = \SpacePress\Js::dynamicIterable( $usages );
 		}
 		foreach ( $usages->a as $usage ) {
 			if ( ! is_string( $usage ) ) {
@@ -592,7 +595,7 @@ final class Subtle implements Dispatch {
 		if ( ( $jwk->p['kty'] ?? null ) !== $expected
 			|| ( $extractable && false === ( $jwk->p['ext'] ?? true ) )
 			|| ( isset( $jwk->p['use'] ) && $use !== $jwk->p['use'] && array() !== $usages )
-			|| ( null !== $key_ops && ( ! $key_ops instanceof JsArray || array_diff( $usages, self::usages( $key_ops ) ) ) )
+			|| ( null !== $key_ops && ( ! $key_ops instanceof JsArray || array_diff( $usages, self::usages( $key_ops, false ) ) ) )
 		) {
 			throw new JsError( 'JWK parameters do not permit the requested usage', 'DataError' );
 		}

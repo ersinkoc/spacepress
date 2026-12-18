@@ -28,6 +28,7 @@ final class JsWritableStream {
 	private JsObject $controller;
 	private mixed $sink;
 	private ?\Closure $write_callback = null;
+	private ?\Closure $close_callback = null;
 
 	public function __construct( mixed $sink = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->sink = JsUndefined::Value === $sink ? new JsObject() : $sink;
@@ -35,6 +36,7 @@ final class JsWritableStream {
 		$this->controller = new JsObject( array( 'error' => fn ( mixed $e = JsUndefined::Value ) => $this->fail( $e ) ) );
 		$start            = $this->sink_method( 'start' );
 		$this->write_callback = $this->sink_method( 'write' );
+		$this->close_callback = $this->sink_method( 'close' );
 		if ( null === $start ) {
 			$this->tail = JsPromise::from( JsUndefined::Value );
 			return;
@@ -132,7 +134,7 @@ final class JsWritableStream {
 		$this->close_request = $this->chain(
 			function () {
 				$this->close_started = true;
-				$close               = $this->sink_method( 'close' );
+				$close               = $this->close_callback;
 				$result              = null === $close ? JsUndefined::Value : $this->call_sink( $close, array() );
 				return JsPromise::from( $result )->then(
 					function () {

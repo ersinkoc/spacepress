@@ -577,6 +577,19 @@ export function writableStreamExtractsWriteAtConstruction() {
   return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads];
 }
 
+class WritableCloseFixture {
+  reads = 0;
+  constructor(value) { this.value = value; }
+  get close() { this.reads++; return this.value; }
+}
+
+export function writableStreamExtractsCloseAtConstruction() {
+  const valid = new WritableCloseFixture(() => {});
+  new WritableStream(valid);
+  const invalid = new WritableCloseFixture(7);
+  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

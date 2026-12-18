@@ -29,6 +29,7 @@ final class JsWritableStream {
 	private mixed $sink;
 	private ?\Closure $write_callback = null;
 	private ?\Closure $close_callback = null;
+	private ?\Closure $abort_callback = null;
 
 	public function __construct( mixed $sink = JsUndefined::Value, mixed $strategy = JsUndefined::Value ) {
 		$this->sink = JsUndefined::Value === $sink ? new JsObject() : $sink;
@@ -37,6 +38,7 @@ final class JsWritableStream {
 		$start            = $this->sink_method( 'start' );
 		$this->write_callback = $this->sink_method( 'write' );
 		$this->close_callback = $this->sink_method( 'close' );
+		$this->abort_callback = $this->sink_method( 'abort' );
 		if ( null === $start ) {
 			$this->tail = JsPromise::from( JsUndefined::Value );
 			return;
@@ -73,7 +75,7 @@ final class JsWritableStream {
 
 	private function sink_method( string $name ): ?\Closure {
 		$method = Js::dynamicGet( $this->sink, $name );
-		if ( Js::isNullish( $method ) ) {
+		if ( ! Js::truthy( $method ) ) {
 			return null; }
 		if ( ! $method instanceof \Closure ) {
 			throw new JsError( "WritableStream sink $name is not a function", 'TypeError' ); }
@@ -166,7 +168,7 @@ final class JsWritableStream {
 	}
 
 	private function abort_sink( mixed $reason ): JsPromise {
-		$abort  = $this->sink_method( 'abort' );
+		$abort  = $this->abort_callback;
 		$result = null === $abort ? JsUndefined::Value : $this->call_sink( $abort, array( $reason ) );
 		return JsPromise::from( $result )->then( static fn () => JsUndefined::Value );
 	}

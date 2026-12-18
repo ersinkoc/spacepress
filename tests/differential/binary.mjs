@@ -548,7 +548,7 @@ export function readableStreamExtractsPullAtConstruction() {
   const valid = new ReadablePullFixture(() => {});
   new ReadableStream(valid);
   const invalid = new ReadablePullFixture(7);
-  return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads];
+  return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads, new ReadableStream({ pull: false }).locked];
 }
 
 class ReadableCancelFixture {
@@ -561,7 +561,7 @@ export function readableStreamExtractsCancelAtConstruction() {
   const valid = new ReadableCancelFixture(() => {});
   new ReadableStream(valid);
   const invalid = new ReadableCancelFixture(7);
-  return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads];
+  return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads, new ReadableStream({ cancel: false }).locked];
 }
 
 class WritableWriteFixture {
@@ -574,7 +574,7 @@ export function writableStreamExtractsWriteAtConstruction() {
   const valid = new WritableWriteFixture(() => {});
   new WritableStream(valid);
   const invalid = new WritableWriteFixture(7);
-  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads];
+  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads, new WritableStream({ write: false }).locked];
 }
 
 class WritableCloseFixture {
@@ -587,7 +587,20 @@ export function writableStreamExtractsCloseAtConstruction() {
   const valid = new WritableCloseFixture(() => {});
   new WritableStream(valid);
   const invalid = new WritableCloseFixture(7);
-  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads];
+  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads, new WritableStream({ close: false }).locked];
+}
+
+class WritableAbortFixture {
+  reads = 0;
+  constructor(value) { this.value = value; }
+  get abort() { this.reads++; return this.value; }
+}
+
+export function writableStreamExtractsAbortAtConstruction() {
+  const valid = new WritableAbortFixture(() => {});
+  new WritableStream(valid);
+  const invalid = new WritableAbortFixture(7);
+  return [valid.reads, caught(() => new WritableStream(invalid)), invalid.reads, new WritableStream({ abort: false }).locked];
 }
 
 export function nullBinaryArguments() {

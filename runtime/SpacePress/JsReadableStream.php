@@ -152,7 +152,7 @@ final class JsReadableStream {
 
 	private function source_method( string $name ): ?\Closure {
 		$method = Js::dynamicGet( $this->source, $name );
-		if ( Js::isNullish( $method ) ) {
+		if ( ! Js::truthy( $method ) ) {
 			return null; }
 		if ( ! $method instanceof \Closure ) {
 			throw new JsError( "ReadableStream source $name is not a function", 'TypeError' ); }

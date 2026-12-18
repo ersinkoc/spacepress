@@ -384,9 +384,9 @@ final class JsTypedArray {
 			case 'fill':
 				return $this->fill( $get( 0 ), $get( 1 ), $get( 2 ) );
 			case 'copyWithin':
-				$target     = self::range( $get( 0 ), JsUndefined::Value, $this->length )[0];
+				$target      = self::range( $get( 0 ), JsUndefined::Value, $this->length )[0];
 				[$from, $to] = self::range( $get( 1 ), $get( 2 ), $this->length );
-				$count      = min( $to - $from, $this->length - $target );
+				$count       = min( $to - $from, $this->length - $target );
 				if ( $count > 0 ) {
 					$bytes               = substr( $this->buffer->bytes, $this->offset + $from * $this->size, $count * $this->size );
 					$this->buffer->bytes = substr_replace( $this->buffer->bytes, $bytes, $this->offset + $target * $this->size, strlen( $bytes ) );
@@ -395,10 +395,10 @@ final class JsTypedArray {
 			case 'with':
 				$index = Js::toInteger( Js::toNumber( $get( 0 ) ) );
 				$index = $index < 0 ? $this->length + $index : $index;
+				$value = Js::toNumber( $get( 1 ) );
 				if ( $index < 0 || $index >= $this->length ) {
 					throw new JsError( 'Invalid typed array index', 'RangeError' ); }
-				$value = Js::toNumber( $get( 1 ) );
-				$out   = new self( $this->kind, new JsArrayBuffer( $this->bytes() ), 0, $this->length );
+				$out = new self( $this->kind, new JsArrayBuffer( $this->bytes() ), 0, $this->length );
 				$out->put( (int) $index, $value );
 				return $out;
 			case 'indexOf':

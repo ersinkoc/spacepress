@@ -134,6 +134,7 @@ final class JsBinary {
 			$value instanceof JsArrayBuffer => match ( $key ) {
 				'byteLength', 'maxByteLength' => $value->byteLength(), 'resizable', 'detached' => false, default => null,
 			},
+			$value instanceof JsTypedArray && 'constructor' === $key => $value->node_buffer ? Node\Buffer::class() : JsConstructor::of( $value->kind ),
 			default => $value->get( $key ),
 		};
 		if ( null !== $own ) {

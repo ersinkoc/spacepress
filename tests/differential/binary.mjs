@@ -1,5 +1,7 @@
 // Byte values in imported JavaScript: each exported function runs under Node and as compiled PHP, and the
 // results must be identical. Results are strings so the comparison is exact.
+import { Buffer } from "node:buffer";
+
 const textEncoder = new TextEncoder();
 const SINES = Uint32Array.of(3614090360, 4294967295, -1, 4294967296.5);
 const SHIFTS = Uint8Array.of(7, 12, 256, -1);
@@ -613,7 +615,7 @@ export function typedArraySort() {
   const value = Float64Array.of(NaN, 0, -0, 2, -1);
   const result = value.sort();
   return [
-    [...result].map((item) => Number.isNaN(item) ? "NaN" : Object.is(item, -0) ? "-0" : item),
+    [...result].map((item) => Number.isNaN(item) ? "NaN" : item === 0 && 1 / item < 0 ? "-0" : item),
     [...Uint8Array.of(3, 1, 2).sort((a, b) => b - a)],
     result === value,
   ];
@@ -632,7 +634,11 @@ export function typedArrayToReversed() {
 
 export function typedArrayWith() {
   const value = Uint8Array.of(1, 2, 3);
-  return [[...value.with(-1, 260)], [...value], caught(() => value.with(3, 9))];
+  const mutated = Uint8Array.of(1, 2, 3);
+  const copy = mutated.with(1, { valueOf() { mutated[0] = 9; return 7; } });
+  let touched = 0;
+  const invalid = caught(() => value.with(3, { valueOf() { touched++; return 9; } }));
+  return [[...value.with(-1, 260)], [...value], invalid, [...copy], [...mutated], touched];
 }
 
 export function typedArrayToLocaleString() {
@@ -641,6 +647,13 @@ export function typedArrayToLocaleString() {
     Float64Array.of(1234.5, -0).toLocaleString("en-US", { useGrouping: false }),
     new Uint8Array().toLocaleString("en-US"),
   ];
+}
+
+export function typedArrayConstructorIdentity() {
+  const value = Uint8Array.of(1);
+  const buffer = Buffer.from([1]);
+  return [value.constructor.name, value.constructor === Uint8Array, new Float64Array().constructor.name,
+    buffer.constructor.name, buffer.constructor === Buffer];
 }
 
 export function typedPrimitiveLengths() {

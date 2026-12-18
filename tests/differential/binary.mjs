@@ -538,6 +538,19 @@ export async function transformStartupRejection() {
   return [await read, await write];
 }
 
+class ReadablePullFixture {
+  reads = 0;
+  constructor(value) { this.value = value; }
+  get pull() { this.reads++; return this.value; }
+}
+
+export function readableStreamExtractsPullAtConstruction() {
+  const valid = new ReadablePullFixture(() => {});
+  new ReadableStream(valid);
+  const invalid = new ReadablePullFixture(7);
+  return [valid.reads, caught(() => new ReadableStream(invalid)), invalid.reads];
+}
+
 export function nullBinaryArguments() {
   const b = new ArrayBuffer(8);
   const view = new DataView(b);

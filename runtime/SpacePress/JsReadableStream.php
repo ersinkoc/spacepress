@@ -35,6 +35,7 @@ final class JsReadableStream {
 	private ?JsPromise $closed   = null;
 	private JsObject $controller;
 	private mixed $source;
+	private ?\Closure $pull = null;
 	private int|float $highWaterMark; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase -- Preserve the existing PHP property name.
 
 	/** Readable and writable streams observe strategy getters in different orders. */
@@ -73,6 +74,7 @@ final class JsReadableStream {
 			)
 		);
 		$start            = $this->source_method( 'start' );
+		$this->pull       = $this->source_method( 'pull' );
 		$started          = null === $start ? JsUndefined::Value : $this->call_source( $start, array( $this->controller ) );
 		JsPromise::from( $started )->then(
 			function (): JsUndefined {
@@ -236,7 +238,7 @@ final class JsReadableStream {
 		if ( $this->pulling ) {
 			$this->pullAgain = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			return; }
-		$pull = $this->source_method( 'pull' );
+		$pull = $this->pull;
 		if ( null === $pull ) {
 			return; }
 		$this->pulling = true;

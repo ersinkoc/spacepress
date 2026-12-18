@@ -268,17 +268,23 @@ final class JsIntl {
 
 		// Resolve calendar once and apply to ICU locale for pattern generation, formatting, and resolvedOptions().
 		if ( isset( $opts['calendar'] ) && JsUndefined::Value !== $opts['calendar'] ) {
-			$calendar   = strtolower( Js::str( $opts['calendar'] ) );
-			$icu_cal    = self::to_icu_calendar( $calendar );
-			$icu_locale = self::with_unicode_ext( $icu_locale, 'calendar', $icu_cal );
-			if ( isset( $u_keywords['ca'] ) && $u_keywords['ca'] === $calendar ) {
-				$kept_u_ext['ca'] = $calendar;
+			$requested = strtolower( Js::str( $opts['calendar'] ) );
+			if ( preg_match( '/^[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*$/D', $requested ) !== 1 ) {
+				throw new JsError( "Invalid calendar: $requested", 'RangeError' );
+			}
+			[$calendar, $icu_cal] = self::supported_calendar( $requested, $icu_locale, $tz );
+			if ( null !== $icu_cal ) {
+				$icu_locale = self::with_unicode_ext( $icu_locale, 'calendar', $icu_cal );
+				if ( isset( $u_keywords['ca'] ) && $u_keywords['ca'] === $calendar ) {
+					$kept_u_ext['ca'] = $calendar;
+				}
 			}
 		} elseif ( isset( $u_keywords['ca'] ) ) {
-			$calendar         = $u_keywords['ca'];
-			$icu_cal          = self::to_icu_calendar( $calendar );
-			$icu_locale       = self::with_unicode_ext( $icu_locale, 'calendar', $icu_cal );
-			$kept_u_ext['ca'] = $calendar;
+			[$calendar, $icu_cal] = self::supported_calendar( $u_keywords['ca'], $icu_locale, $tz );
+			if ( null !== $icu_cal ) {
+				$icu_locale       = self::with_unicode_ext( $icu_locale, 'calendar', $icu_cal );
+				$kept_u_ext['ca'] = $calendar;
+			}
 		} else {
 			$cal_obj  = \IntlCalendar::createInstance( $tz, $icu_locale );
 			$calendar = null !== $cal_obj ? self::from_icu_calendar( $cal_obj->getType() ) : 'gregory';
@@ -352,8 +358,21 @@ final class JsIntl {
 		return match ( $icu_calendar ) {
 			'gregorian'           => 'gregory',
 			'ethiopic-amete-alem' => 'ethioaa',
+			'islamic-civil'       => 'islamicc',
 			default               => $icu_calendar,
 		};
+	}
+
+	/** @return array{string, ?string} resolved BCP calendar and supported ICU calendar, if any */
+	private static function supported_calendar( string $requested, string $icu_locale, \DateTimeZone $tz ): array {
+		$icu_cal   = self::to_icu_calendar( $requested );
+		$available = iterator_to_array( \IntlCalendar::getKeywordValuesForLocale( 'calendar', $icu_locale, false ), false );
+		if ( in_array( $icu_cal, $available, true ) ) {
+			return array( self::from_icu_calendar( $icu_cal ), $icu_cal );
+		}
+		$calendar = \IntlCalendar::createInstance( $tz, $icu_locale );
+		$fallback = null !== $calendar ? self::from_icu_calendar( $calendar->getType() ) : 'gregory';
+		return array( $fallback, null );
 	}
 
 	private static function date_time_style_const( ?string $style ): int {

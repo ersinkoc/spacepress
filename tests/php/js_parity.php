@@ -2107,6 +2107,12 @@ $deviations = array_merge(
 		}, array( '9 in the morning', 'long' ) ),
 		array( 'Intl DateTimeFormat rejects an invalid format matcher', fn () => \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'formatMatcher' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl DateTimeFormat validates hourCycle even with a date style', fn () => \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'dateStyle' => 'short', 'hourCycle' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl DateTimeFormat rejects malformed calendar identifiers', fn () => \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'calendar' => '!' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl DateTimeFormat falls back from unsupported calendars', function () {
+			$unknown = \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'calendar' => 'unknown' ) ) );
+			$valid   = \SpacePress\JsIntl::construct( 'DateTimeFormat', 'en-US', new JsObject( array( 'calendar' => 'buddhist' ) ) );
+			return array( $unknown->resolvedOptions()->p['calendar'], $valid->resolvedOptions()->p['calendar'] );
+		}, array( 'gregory', 'buddhist' ) ),
 		array( 'Intl supportedLocalesOf filters unsupported tags, canonicalizes aliases, and rejects malformed tags', function () {
 			$filtered = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'zz-ZZ', 'fr' ) ), new JsObject( array( 'localeMatcher' => 'lookup' ) ) )->a;
 			$dedup    = \SpacePress\JsIntl::supported_locales_of( 'NumberFormat', new JsArray( array( 'iw-IL', 'he-IL' ) ) )->a;

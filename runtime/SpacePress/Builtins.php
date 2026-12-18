@@ -442,7 +442,7 @@ final class Builtins {
 		'number.toPrecision'              => null,
 		'regex.compile'                   => null,
 		'date.toTemporalInstant'          => null,
-		'set.difference'                  => null,
+		'set.difference'                  => array( 1, 1 ),
 		'set.intersection'                => array( 1, 1 ),
 		'set.isSubsetOf'                  => null,
 		'set.isSupersetOf'                => null,

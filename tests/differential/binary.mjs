@@ -570,6 +570,11 @@ export function setIntersection() {
   return [[...left.intersection(new Set([3, 4]))], [...left.intersection(new Set([3]))]].join("|");
 }
 
+export function setDifference() {
+  const left = new Set([1, 2, 3]);
+  return [[...left.difference(new Set([3, 4]))], [...left.difference(new Set([2]))]].join("|");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

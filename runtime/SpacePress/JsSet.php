@@ -130,6 +130,27 @@ final class JsSet {
 		return $result;
 	}
 
+	public function difference( mixed $other ): self {
+		$record = self::record( $other );
+		$result = new self();
+		foreach ( $this->iterate() as $value ) {
+			$result->add( $value );
+		}
+		if ( $this->live <= $record['size'] ) {
+			foreach ( $result->iterate() as $value ) {
+				if ( self::record_has( $record, $value ) ) {
+					$result->delete( $value );
+				}
+			}
+			return $result;
+		}
+		$iter = self::record_iterator( $record );
+		while ( $iter->step() ) {
+			$result->delete( $iter->value );
+		}
+		return $result;
+	}
+
 	public function entriesIterator(): \Generator { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing PHP method name.
 		foreach ( $this->iterate() as $value ) {
 			yield new JsArray( array( $value, $value ) ); } }

@@ -75,6 +75,10 @@ trait JsDynamic {
 	}
 
 	public static function builtin_method_value( string $owner, string $name, bool $is_static = false ): \Closure {
+		// Set.prototype.keys is the same function object as Set.prototype.values.
+		if ( 'Set' === $owner && 'keys' === $name ) {
+			$name = 'values';
+		}
 		$key = ( $is_static ? 'static:' : '' ) . $owner . ':' . $name;
 		if ( ! isset( self::$dynamicMethods[ $key ] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Preserve the existing PHP property name.
 			$invoke = match ( true ) {

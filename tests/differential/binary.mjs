@@ -594,6 +594,11 @@ export function setDisjoint() {
   return [left.isDisjointFrom(new Set([8, 9])), left.isDisjointFrom(new Set([3, 9])), new Set().isDisjointFrom(left)].join(",");
 }
 
+export function setIteratorAliases() {
+  const set = new Set([1, 2]);
+  return [set.keys === set.values, [...set.keys()]].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

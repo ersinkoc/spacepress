@@ -1033,6 +1033,7 @@ trait JsDynamic {
 				'difference' => $receiver->difference( $get( 0 ) ),
 				'symmetricDifference' => $receiver->symmetricDifference( $get( 0 ) ),
 				'isSubsetOf' => $receiver->isSubsetOf( $get( 0 ) ),
+				'isSupersetOf' => $receiver->isSupersetOf( $get( 0 ) ),
 				'clear' => self::cleared( $receiver ),
 				'forEach' => self::collectionForEach( $receiver, self::callback( $get( 0 ), $get( 1 ) ) ),
 				'values', 'keys' => new JsIterator( $receiver->valuesIterator(), 'Set Iterator' ),

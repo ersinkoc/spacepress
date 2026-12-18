@@ -584,6 +584,11 @@ export function setSubset() {
   return [left.isSubsetOf(new Set([1, 2, 3, 4])), left.isSubsetOf(new Set([1, 2])), new Set().isSubsetOf(left)].join(",");
 }
 
+export function setSuperset() {
+  const left = new Set([1, 2, 3]);
+  return [left.isSupersetOf(new Set([2, 3])), left.isSupersetOf(new Set([2, 4])), left.isSupersetOf(new Set())].join(",");
+}
+
 export function typedSetArrayLikeBounds() {
   const values = Uint8Array.of(3, 5);
   const empty = { length: -5, 0: 99 };

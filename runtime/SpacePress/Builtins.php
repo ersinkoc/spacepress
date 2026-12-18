@@ -445,7 +445,7 @@ final class Builtins {
 		'set.difference'                  => array( 1, 1 ),
 		'set.intersection'                => array( 1, 1 ),
 		'set.isSubsetOf'                  => array( 1, 1 ),
-		'set.isSupersetOf'                => null,
+		'set.isSupersetOf'                => array( 1, 1 ),
 		'set.isDisjointFrom'              => null,
 		'set.symmetricDifference'         => array( 1, 1 ),
 		'set.union'                       => array( 1, 1 ),

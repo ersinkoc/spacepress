@@ -148,3 +148,10 @@ export async function webCryptoKeyFormatCoercion() {
   const key = await subtle.importKey(["raw"], new Uint8Array(16), "AES-GCM", true, ["encrypt"]);
   return (await subtle.exportKey(["raw"], key)).byteLength;
 }
+
+export async function webCryptoDuplicateJwkKeyOps() {
+  const jwk = { kty: "oct", k: "AAAAAAAAAAAAAAAAAAAAAA", key_ops: ["encrypt", "encrypt"], ext: true };
+  try { await subtle.importKey("jwk", jwk, "AES-GCM", true, ["encrypt"]); }
+  catch (error) { return error.name; }
+  return "resolved";
+}

@@ -587,6 +587,10 @@ final class Subtle implements Dispatch {
 	}
 
 	private static function usages( mixed $usages, bool $iterable = true ): array {
+		return array_values( array_unique( self::usage_list( $usages, $iterable ) ) );
+	}
+
+	private static function usage_list( mixed $usages, bool $iterable = true ): array {
 		if ( ! $usages instanceof JsArray ) {
 			if ( ! $iterable ) {
 				throw new JsError( 'Key usages must be an array', 'TypeError' );
@@ -598,7 +602,7 @@ final class Subtle implements Dispatch {
 				throw new JsError( 'Invalid key usage', 'TypeError' );
 			}
 		}
-		return array_values( array_unique( $usages->a ) );
+		return $usages->a;
 	}
 
 	private static function require_key( mixed $key, ?string $name = null, ?string $usage = null ): CryptoKey {
@@ -618,10 +622,16 @@ final class Subtle implements Dispatch {
 		};
 		$use     = str_starts_with( $name, 'AES-' ) || 'RSA-OAEP' === $name ? 'enc' : 'sig';
 		$key_ops = $jwk->p['key_ops'] ?? null;
+		if ( null !== $key_ops ) {
+			$key_ops = self::usage_list( $key_ops );
+			if ( count( $key_ops ) !== count( array_unique( $key_ops ) ) ) {
+				throw new JsError( 'Duplicate key operation', 'DataError' );
+			}
+		}
 		if ( ( $jwk->p['kty'] ?? null ) !== $expected
 			|| ( $extractable && false === ( $jwk->p['ext'] ?? true ) )
 			|| ( isset( $jwk->p['use'] ) && $use !== $jwk->p['use'] && array() !== $usages )
-			|| ( null !== $key_ops && array_diff( $usages, self::usages( $key_ops ) ) )
+			|| ( null !== $key_ops && array_diff( $usages, $key_ops ) )
 		) {
 			throw new JsError( 'JWK parameters do not permit the requested usage', 'DataError' );
 		}

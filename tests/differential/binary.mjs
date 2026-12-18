@@ -601,6 +601,14 @@ export function typedArrayCopyWithin() {
   return [[...first.copyWithin(1, 2)], [...overlap.copyWithin(-2, 0, 3)], [...empty.copyWithin(0, 5)]];
 }
 
+export function typedArrayReduceRight() {
+  return [
+    Uint8Array.of(1, 2, 3).reduceRight((acc, item) => acc * 10 + item, 0),
+    Uint8Array.of(7).reduceRight((acc, item) => acc + item),
+    caught(() => new Uint8Array().reduceRight((acc, item) => acc + item)),
+  ];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

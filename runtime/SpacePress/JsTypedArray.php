@@ -466,6 +466,19 @@ final class JsTypedArray {
 				for ( ; $i < $this->length; $i++ ) {
 					$acc = $f( $acc, $this->at( $i ), $i, $this ); }
 				return $acc;
+			case 'reduceRight':
+				$f = Js::callback( $a[0] ?? null );
+				$i = $this->length - 1;
+				if ( count( $a ) < 2 ) {
+					if ( 0 === $this->length ) {
+						throw new JsError( 'Reduce of empty array with no initial value', 'TypeError' ); }
+					$acc = $this->at( $i );
+					--$i;
+				} else {
+					$acc = $a[1]; }
+				for ( ; $i >= 0; --$i ) {
+					$acc = $f( $acc, $this->at( $i ), $i, $this ); }
+				return $acc;
 		}
 		throw new JsError( $name . ' is not a function', 'TypeError' );
 	}

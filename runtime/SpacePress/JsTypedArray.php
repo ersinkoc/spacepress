@@ -392,6 +392,15 @@ final class JsTypedArray {
 					$this->buffer->bytes = substr_replace( $this->buffer->bytes, $bytes, $this->offset + $target * $this->size, strlen( $bytes ) );
 				}
 				return $this;
+			case 'with':
+				$index = Js::toInteger( Js::toNumber( $get( 0 ) ) );
+				$index = $index < 0 ? $this->length + $index : $index;
+				if ( $index < 0 || $index >= $this->length ) {
+					throw new JsError( 'Invalid typed array index', 'RangeError' ); }
+				$value = Js::toNumber( $get( 1 ) );
+				$out   = new self( $this->kind, new JsArrayBuffer( $this->bytes() ), 0, $this->length );
+				$out->put( (int) $index, $value );
+				return $out;
 			case 'indexOf':
 			case 'lastIndexOf':
 			case 'includes':

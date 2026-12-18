@@ -630,6 +630,11 @@ export function typedArrayToReversed() {
   return [[...reversed], [...value], reversed instanceof Uint16Array];
 }
 
+export function typedArrayWith() {
+  const value = Uint8Array.of(1, 2, 3);
+  return [[...value.with(-1, 260)], [...value], caught(() => value.with(3, 9))];
+}
+
 export function typedPrimitiveLengths() {
   return [caught(() => new Uint8Array(3n)), caught(() => new Uint8Array(Symbol("length"))), new Uint8Array(null).length];
 }

@@ -2164,6 +2164,11 @@ $deviations = array_merge(
 			return array( $formatter->format( 1.1 ), $formatter->format( -1.1 ), $formatter->resolvedOptions()->p['roundingMode'] );
 		}, array( '2', '-1', 'ceil' ) ),
 		array( 'Intl NumberFormat rejects invalid rounding modes', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'roundingMode' => 'bad' ) ) ), array( '$err' => 'RangeError' ) ),
+		array( 'Intl NumberFormat validates and applies rounding increments', function () {
+			$formatter = \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'minimumFractionDigits' => 2, 'maximumFractionDigits' => 2, 'roundingIncrement' => 5 ) ) );
+			return array( $formatter->format( 1.22 ), $formatter->format( 1.23 ), $formatter->resolvedOptions()->p['roundingIncrement'] );
+		}, array( '1.20', '1.25', 5 ) ),
+		array( 'Intl NumberFormat rejects unsupported rounding increments', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en', new JsObject( array( 'roundingIncrement' => 3 ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects invalid currency even with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'currency' => 'X!' ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat rejects an invalid unit display with decimal style', fn () => \SpacePress\JsIntl::construct( 'NumberFormat', 'en-US', new JsObject( array( 'unitDisplay' => null ) ) ), array( '$err' => 'RangeError' ) ),
 		array( 'Intl NumberFormat min2 grouping applies to numbers and BigInts', function () {

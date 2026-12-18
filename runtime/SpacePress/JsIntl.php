@@ -84,6 +84,7 @@ final class JsIntl {
 	private string $compact_display             = 'short';
 	private string|false $use_grouping          = 'auto';
 	private string $rounding_mode               = 'halfExpand';
+	private int $rounding_increment             = 1;
 	private int $min_int                        = 1;
 	private int $min_frac                       = 0;
 	private int $max_frac                       = 3;
@@ -767,6 +768,14 @@ final class JsIntl {
 		$compact_display = self::string_option( $opts, 'compactDisplay', array( 'short', 'long' ), 'short' );
 		$sign_display    = self::string_option( $opts, 'signDisplay', array( 'auto', 'always', 'never', 'exceptZero', 'negative' ), 'auto' );
 		$rounding_mode   = self::string_option( $opts, 'roundingMode', array( 'ceil', 'floor', 'expand', 'trunc', 'halfCeil', 'halfFloor', 'halfExpand', 'halfTrunc', 'halfEven' ), 'halfExpand' );
+		$increment_value = array_key_exists( 'roundingIncrement', $opts ) && JsUndefined::Value !== $opts['roundingIncrement']
+			? (float) Js::toNumber( $opts['roundingIncrement'] )
+			: 1.0;
+		$valid_increments = array( 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000 );
+		if ( ! is_finite( $increment_value ) || floor( $increment_value ) !== $increment_value || ! in_array( (int) $increment_value, $valid_increments, true ) ) {
+			throw new JsError( 'roundingIncrement value is out of range', 'RangeError' );
+		}
+		$rounding_increment = (int) $increment_value;
 
 		$nf_style = match ( $style ) {
 			'currency' => 'accounting' === $currency_sign ? \NumberFormatter::CURRENCY_ACCOUNTING : \NumberFormatter::CURRENCY,
@@ -825,6 +834,9 @@ final class JsIntl {
 		$explicit_frac = false;
 
 		if ( $has_sig ) {
+			if ( 1 !== $rounding_increment ) {
+				throw new JsError( 'roundingIncrement cannot be combined with significant digits', 'TypeError' );
+			}
 			$min_sig = array_key_exists( 'minimumSignificantDigits', $opts ) && JsUndefined::Value !== $opts['minimumSignificantDigits']
 				? self::digit_opt( $opts['minimumSignificantDigits'], 1, 21, 'minimumSignificantDigits' )
 				: 1;
@@ -862,6 +874,12 @@ final class JsIntl {
 			}
 			$min_frac = (int) $nf->getAttribute( \NumberFormatter::MIN_FRACTION_DIGITS );
 			$max_frac = (int) $nf->getAttribute( \NumberFormatter::MAX_FRACTION_DIGITS );
+			if ( 1 !== $rounding_increment && $min_frac !== $max_frac ) {
+				throw new JsError( 'roundingIncrement requires equal fraction digit bounds', 'RangeError' );
+			}
+			if ( 1 !== $rounding_increment ) {
+				$nf->setAttribute( \NumberFormatter::ROUNDING_INCREMENT, $rounding_increment / ( 10 ** $max_frac ) );
+			}
 		}
 
 		$resolved = array(
@@ -873,6 +891,7 @@ final class JsIntl {
 			'notation'             => $notation,
 			'signDisplay'          => $sign_display,
 			'roundingMode'         => $rounding_mode,
+			'roundingIncrement'    => $rounding_increment,
 		);
 		if ( 'currency' === $style ) {
 			$resolved['currency']        = $currency;
@@ -912,6 +931,7 @@ final class JsIntl {
 		$instance->compact_display  = $compact_display;
 		$instance->use_grouping     = $use_grouping;
 		$instance->rounding_mode    = $rounding_mode;
+		$instance->rounding_increment = $rounding_increment;
 		$instance->min_int          = $min_int;
 		$instance->min_frac         = $min_frac ?? 0;
 		$instance->max_frac         = $max_frac ?? 3;
@@ -993,7 +1013,9 @@ final class JsIntl {
 			$tokens[] = 'integer-width/+' . str_repeat( '0', $this->min_int );
 		}
 
-		if ( null !== $this->min_sig && null !== $this->max_sig ) {
+		if ( 1 !== $this->rounding_increment ) {
+			$tokens[] = 'precision-increment/' . self::increment_decimal( $this->rounding_increment, $this->max_frac );
+		} elseif ( null !== $this->min_sig && null !== $this->max_sig ) {
 			$tokens[] = str_repeat( '@', $this->min_sig ) . str_repeat( '#', $this->max_sig - $this->min_sig );
 		} elseif ( $this->explicit_frac || 'compact' !== $this->notation ) {
 			$tokens[] = '.' . str_repeat( '0', $this->min_frac ) . str_repeat( '#', max( 0, $this->max_frac - $this->min_frac ) );
@@ -1037,6 +1059,14 @@ final class JsIntl {
 		}
 
 		return implode( ' ', $tokens );
+	}
+
+	private static function increment_decimal( int $increment, int $fraction_digits ): string {
+		if ( 0 === $fraction_digits ) {
+			return (string) $increment;
+		}
+		$digits = str_pad( (string) $increment, $fraction_digits + 1, '0', STR_PAD_LEFT );
+		return substr( $digits, 0, -$fraction_digits ) . '.' . substr( $digits, -$fraction_digits );
 	}
 
 	private function format_float_with_skeleton( float $num ): string {

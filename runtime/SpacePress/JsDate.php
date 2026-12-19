@@ -130,6 +130,10 @@ final class JsDate {
 			}
 			$trimmed = rtrim( $trimmed, ' .' );
 		}
+		// In legacy YYYY-DDD the second number is a month, not a day of year.
+		if ( preg_match( '/^(\d{4})-(\d{3})$/D', $trimmed, $numeric ) ) {
+			$fields = $numeric;
+		}
 		// In legacy numeric dates, a possible day in the first position means month/day/year.
 		// Missing fields default to 1, so "12" is December 2001 and "32" is January 2032.
 		if ( isset( $fields ) || preg_match( '~^@?[+-]?(\d{1,4})(?:(?:\s+|/)(\d{1,2})(?:(?:\s+|/)(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {

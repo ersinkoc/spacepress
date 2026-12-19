@@ -152,7 +152,7 @@ final class JsDate {
 		}
 		// In legacy numeric dates, a possible day in the first position means month/day/year.
 		// Missing fields default to 1, so "12" is December 2001 and "32" is January 2032.
-		if ( isset( $fields ) || preg_match( '~^@?[+-]?(\d+)(?:(?:\s+|[.,/])(\d{1,2})(?:(?:\s+|[.,/])(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {
+		if ( isset( $fields ) || preg_match( '~^@?[+-]?(\d+)(?:(?:\s+|[.,/-])(\d{1,2})(?:(?:\s+|[.,/-])(\d{1,4})(\s+.*)?)?)?$~D', $trimmed, $fields ) ) {
 			$year  = (int) $fields[1];
 			$month = (int) ( $fields[2] ?? 1 );
 			$day   = (int) ( $fields[3] ?? 1 );

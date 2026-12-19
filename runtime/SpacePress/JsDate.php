@@ -112,6 +112,9 @@ final class JsDate {
 		if ( preg_match( '/^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:am|pm|z|gmt|utc|[+-]\d{2}:?\d{2}))?$/i', $trimmed ) ) {
 			return NAN;
 		}
+		if ( preg_match( '/^[+-]?\d+(?:-\d+){0,2}T\d/i', $trimmed ) ) {
+			return NAN;
+		}
 		// Ignore trailing timezone comments before choosing a legacy date format.
 		if ( str_contains( $trimmed, '(' ) ) {
 			$trimmed = preg_replace( '/\s*\([^)]*\)\.*$/', '', $trimmed ) ?? $trimmed;
